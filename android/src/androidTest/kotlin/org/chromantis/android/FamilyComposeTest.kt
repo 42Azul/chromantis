@@ -8,11 +8,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.util.Log
 import android.view.accessibility.AccessibilityEvent
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,7 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.*
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -41,7 +44,11 @@ import org.junit.runner.RunWith
 /** Hosts production composables without opening the activity's saved family preferences. */
 @RunWith(AndroidJUnit4::class)
 class FamilyComposeTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private fun setWindowContent(content: @Composable () -> Unit) {
+        compose.activityRule.scenario.onActivity { it.setContent(content = content) }
+    }
 
     private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
         Log.i("ChromantisFixture", "Capture $name")
@@ -125,7 +132,7 @@ class FamilyComposeTest {
         fun click(text: String) = compose.onNodeWithText(text).performClick()
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
-            compose.setContent {
+            setWindowContent {
                 MaterialTheme(
                     colorScheme =
                         if (appearance.value == Appearance.DARK) darkPalette else lightPalette
@@ -509,9 +516,12 @@ class FamilyComposeTest {
                 .performSemanticsAction(SemanticsActions.OnClick)
             for (entry in listOf(otherPhoto, photo, extraPhoto, unavailablePhoto)) {
                 compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(entry.title))
-                click(entry.title)
+                compose.onNodeWithText(entry.title).performSemanticsAction(SemanticsActions.OnClick)
             }
-            click(label(R.string.make_collage))
+            await(context.resources.getQuantityString(R.plurals.selected_photo_count, 4, 4))
+            compose
+                .onNodeWithText(label(R.string.make_collage))
+                .performSemanticsAction(SemanticsActions.OnClick)
             await(label(R.string.content_unavailable))
             compose.onNodeWithText(label(R.string.save_collage)).assertDoesNotExist()
             compose.onNodeWithText(label(R.string.collage_thumbnail_failed)).assertExists()
@@ -726,6 +736,15 @@ class FamilyComposeTest {
             click(label(R.string.back))
             click(label(R.string.new_search))
             click(label(R.string.confirmed_photo_search))
+            click(label(R.string.choose_search_person))
+            await("Ana · Anita")
+            capture("confirmed-person-picker-dark", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("confirmed-person-picker-light", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            click("Ana · Anita")
+            await(photo.title)
+            compose.onNodeWithText(label(R.string.people_filter)).performTextClearance()
             compose.onNodeWithText(label(R.string.people_filter)).performTextInput("Anita")
             compose.onNodeWithText(label(R.string.confirmed_photo_tag)).performTextInput("Romería")
             compose.onNodeWithText(label(R.string.confirmed_photo_tag)).performImeAction()

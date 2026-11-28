@@ -1,10 +1,14 @@
 package org.chromantis.android
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -41,6 +45,7 @@ internal fun ConfirmedPhotoSearch(
     var tag by rememberSaveable { mutableStateOf(savedPersonSearch?.tag.orEmpty()) }
     var draftYear by rememberSaveable { mutableStateOf("") }
     var year by rememberSaveable { mutableStateOf(initialBookmark?.year) }
+    var showPeople by rememberSaveable { mutableStateOf(false) }
     val focus = LocalFocusManager.current
     val validYear = draftYear.toIntOrNull()?.takeIf { it in 1000..9999 }
     fun applyYear() {
@@ -74,6 +79,39 @@ internal fun ConfirmedPhotoSearch(
         TextButton(onClick = ::submit, enabled = draft.isNotBlank()) {
             Text(stringResource(R.string.search))
         }
+    }
+    if (exactTag == null && person.isEmpty()) {
+        TextButton(
+            onClick = {
+                focus.clearFocus()
+                showPeople = true
+            }
+        ) {
+            Text(stringResource(R.string.choose_search_person))
+        }
+    }
+    if (showPeople) {
+        AlertDialog(
+            onDismissRequest = { showPeople = false },
+            title = { Text(stringResource(R.string.choose_search_person)) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    LoadContent(onExpired, load = { api.people() }) { people ->
+                        var query by rememberSaveable { mutableStateOf("") }
+                        PhotoPersonPicker(people, query, { query = it }) { selected ->
+                            draft = selected.name
+                            submit()
+                            showPeople = false
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { showPeople = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
     }
     if (exactTag == null) {
         OutlinedTextField(
