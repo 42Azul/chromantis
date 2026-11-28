@@ -98,6 +98,8 @@ The family app cannot start a scan. The owner can use **Administration → Find 
 2. Tap **Tag photos** (*Etiquetar fotos*). Choose **Add** (*Añadir*) or **Remove** (*Quitar*), then choose an existing person by name or alias, enter a one-word tag, or do both. Confirm to apply the change to the selection. Back exits selection before any change is saved.
 3. Open **Search → Photos by person** (*Buscar → Fotos por persona*) and enter a name or alias. These results use confirmations recorded on individual photos. The album search still includes people linked to an album.
 
+If you are unsure of the saved name, tap **Elegir persona** before searching to open the directory and see its aliases.
+
 To narrow the confirmed photos, enter a one-word manual photo tag in **Etiqueta manual opcional**, then search. For example, use `Anita` and `romería`. Clear the tag field and search again to see all confirmed photos for that person. Changing the person or tag starts from the first results page. This combined filter requires the updated local service that supports `person` together with `tag`.
 
 After the person search, use **Año del álbum** to narrow the results by year. Tap the active year to remove that filter.
