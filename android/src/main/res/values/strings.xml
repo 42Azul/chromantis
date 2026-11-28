@@ -111,6 +111,7 @@
     <string name="photo_tags_batch_too_large">Selecciona menos fotos y vuelve a intentarlo.</string>
     <string name="photo_tags_invalid">Comprueba que la persona siga en el directorio y que la etiqueta tenga solo letras.</string>
     <string name="reselect_photos">Actualizar galería</string>
+    <string name="choose_search_person">Elegir persona</string>
     <string name="confirmed_photo_search">Fotos por persona</string>
     <string name="confirmed_photo_explanation">Busca por nombre o alias. Verás las fotos en las que se ha confirmado la persona.</string>
     <string name="confirmed_photo_results">Fotos confirmadas de %s</string>
