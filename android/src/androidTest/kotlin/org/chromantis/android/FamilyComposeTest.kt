@@ -509,9 +509,12 @@ class FamilyComposeTest {
                 .performSemanticsAction(SemanticsActions.OnClick)
             for (entry in listOf(otherPhoto, photo, extraPhoto, unavailablePhoto)) {
                 compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(entry.title))
-                click(entry.title)
+                compose.onNodeWithText(entry.title).performSemanticsAction(SemanticsActions.OnClick)
             }
-            click(label(R.string.make_collage))
+            await(context.resources.getQuantityString(R.plurals.selected_photo_count, 4, 4))
+            compose
+                .onNodeWithText(label(R.string.make_collage))
+                .performSemanticsAction(SemanticsActions.OnClick)
             await(label(R.string.content_unavailable))
             compose.onNodeWithText(label(R.string.save_collage)).assertDoesNotExist()
             compose.onNodeWithText(label(R.string.collage_thumbnail_failed)).assertExists()
@@ -726,6 +729,15 @@ class FamilyComposeTest {
             click(label(R.string.back))
             click(label(R.string.new_search))
             click(label(R.string.confirmed_photo_search))
+            click(label(R.string.choose_search_person))
+            await("Ana · Anita")
+            capture("confirmed-person-picker-dark", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("confirmed-person-picker-light", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            click("Ana · Anita")
+            await(photo.title)
+            compose.onNodeWithText(label(R.string.people_filter)).performTextClearance()
             compose.onNodeWithText(label(R.string.people_filter)).performTextInput("Anita")
             compose.onNodeWithText(label(R.string.confirmed_photo_tag)).performTextInput("Romería")
             compose.onNodeWithText(label(R.string.confirmed_photo_tag)).performImeAction()
