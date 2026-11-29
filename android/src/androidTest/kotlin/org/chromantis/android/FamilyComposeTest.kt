@@ -46,6 +46,9 @@ class FamilyComposeTest {
     @get:Rule val compose = createComposeRule(effectContext = Dispatchers.Main)
 
     private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
+        if (!compose.mainClock.autoAdvance) {
+            compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
+        }
         Log.i("ChromantisFixture", "Capture $name")
         if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
         if (Build.VERSION.SDK_INT < 29) return
@@ -94,6 +97,7 @@ class FamilyComposeTest {
 
     @Test
     fun signInBrowseCurateAndFindAnaInBothAppearances() {
+        compose.mainClock.autoAdvance = false
         withAndroidWindowRecomposer(::runWalkthrough)
     }
 
@@ -121,6 +125,7 @@ class FamilyComposeTest {
         fun label(id: Int) = context.getString(id)
         fun await(text: String) {
             compose.waitUntil(15000) {
+                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
             }
         }
