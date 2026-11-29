@@ -1,0 +1,51 @@
+name: Publish Android APK
+
+on:
+  workflow_run:
+    workflows: ['Android verification']
+    types: [completed]
+    branches: [main]
+  push:
+    branches: [main]
+    paths: ['.github/workflows/android-release.yml']
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: android-release
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Publish the latest verified signed APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          run_json="$(gh api "repos/$GH_REPO/actions/workflows/android.yml/runs?branch=main&status=success&per_page=1")"
+          run_id="$(jq -r '.workflow_runs[0].id // empty' <<< "$run_json")"
+          commit="$(jq -r '.workflow_runs[0].head_sha // empty' <<< "$run_json")"
+          test -n "$run_id"
+          artifact="chromantis-debug-$commit"
+          mkdir apk
+          gh run download "$run_id" --name "$artifact" --dir apk
+          cd apk
+          sha256sum --check SHA256SUMS.txt
+          test -s Chromantis-debug.apk
+          tag="android-$run_id"
+          printf 'Android preview built and verified from commit %s.\n\nDownload Chromantis-debug.apk below and open it on Android.\n\nBuild and tests: https://github.com/%s/actions/runs/%s\n' "$commit" "$GH_REPO" "$run_id" > notes.md
+          if ! gh release view "$tag" > /dev/null 2>&1; then
+            gh release create "$tag" --target "$commit" --draft \
+              --title "Chromantis Android preview $run_id" --notes-file notes.md
+          fi
+          gh release upload "$tag" Chromantis-debug.apk SHA256SUMS.txt --clobber
+          gh release edit "$tag" --draft=false --latest
+          printf 'Download APK: https://github.com/%s/releases/latest/download/Chromantis-debug.apk\n' "$GH_REPO" >> "$GITHUB_STEP_SUMMARY"
