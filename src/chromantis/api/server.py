@@ -185,7 +185,7 @@ def _dispatch(
             if path == ALBUM_REVIEW_PATH or path.startswith(ALBUM_REVIEW_PATH + "/"):
                 return _album_review_route(method, path, app_service, session, body or {}, params)
             if method == "GET" and path in {
-                "/api/v1/folders", "/api/v1/years", "/api/v1/album-tags", "/api/v1/photo-tag-catalog", ALBUM_IMAGES_PATH, CONFIRMED_IMAGES_PATH,
+                "/api/v1/people", "/api/v1/folders", "/api/v1/years", "/api/v1/album-tags", "/api/v1/photo-tag-catalog", ALBUM_IMAGES_PATH, CONFIRMED_IMAGES_PATH,
             }:
                 return _query_route(path, params, app_service)
             return 403, {"error": "El acceso familiar solo permite consultar y etiquetar álbumes."}
@@ -882,7 +882,18 @@ def _query_route(
         count = _bounded_limit(params.get("count", ["1"])[0], default=1)
         return 200, {"items": [asdict(item) for item in app_service.random_images(query, count=count)]}
     if path == "/api/v1/people":
-        return 200, {"items": [asdict(item) for item in app_service.list_people()]}
+        if not params.keys() & {"name", "limit", "offset"}:
+            return 200, {"items": [asdict(item) for item in app_service.list_people()]}
+        name = params.get("name", [""])[0]
+        limit = _bounded_limit(params.get("limit", ["20"])[0], default=20)
+        offset = _optional_int(params.get("offset", [None])[0]) or 0
+        if len(name) > 100 or not 0 <= offset < 2**63 - limit - 1:
+            raise ValueError("Invalid people name filter or offset.")
+        people = app_service.list_people(name=name, limit=limit + 1, offset=offset)
+        return 200, {
+            "items": [asdict(item) for item in people[:limit]],
+            "next_offset": offset + limit if len(people) > limit else None,
+        }
     if path.startswith("/api/v1/people/"):
         identifier = unquote(path.removeprefix("/api/v1/people/"))
         detail = app_service.get_person_detail(_positive_id(identifier))

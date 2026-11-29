@@ -1046,20 +1046,25 @@ class Repository:
             )
             connection.commit()
 
-    def list_people(self) -> list[PersonSummary]:
+    def list_people(
+        self, *, name: str = "", limit: int = -1, offset: int = 0,
+    ) -> list[PersonSummary]:
+        name = normalize_text(name)
         with self.connect() as connection:
             rows = connection.execute(
                 """
-                SELECT p.id,
-                       p.display_name,
-                       COUNT(DISTINCT pa.id) AS aliases_count,
-                       COUNT(DISTINCT fp.folder_id) AS folder_count
+                SELECT p.id, p.display_name,
+                       (SELECT COUNT(*) FROM person_aliases pa WHERE pa.person_id = p.id) AS aliases_count,
+                       (SELECT COUNT(*) FROM folder_people fp WHERE fp.person_id = p.id) AS folder_count
                 FROM people p
-                LEFT JOIN person_aliases pa ON pa.person_id = p.id
-                LEFT JOIN folder_people fp ON fp.person_id = p.id
-                GROUP BY p.id
-                ORDER BY p.display_name ASC
-                """
+                WHERE ? = '' OR instr(p.normalized_name, ?) > 0 OR EXISTS (
+                    SELECT 1 FROM person_aliases a WHERE a.person_id = p.id
+                    AND instr(a.alias_normalized, ?) > 0
+                )
+                ORDER BY p.display_name, p.id
+                LIMIT ? OFFSET ?
+                """,
+                (name, name, name, limit, offset),
             ).fetchall()
         return [
             PersonSummary(

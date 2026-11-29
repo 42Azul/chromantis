@@ -811,6 +811,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android people lookup:** From an empty **Photos by person** search, the family can open the existing people directory on demand, see names and aliases, and tap a person to start photo-level search. The synthetic Compose flow selects Ana from the directory and finds her confirmed photo. The lookup uses the existing family permission and leaves edits in Organize. Next: evaluate dedicated native people tools for alias corrections after the phone checks.
 
+**Shared directory paging:** The authenticated people-summary endpoint supports partial name and alias lookup before paging, using independent alias and album counts to avoid multiplying linked rows. The synthetic family HTTP test verifies normalized alias matches across pages, accurate counts, and the original unpaged response. Android and web still use their existing directory views. Next: use the paged summaries to build a native People directory with a selected-person detail.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

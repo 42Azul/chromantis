@@ -332,6 +332,39 @@ except ScanBusy:
         self.assertEqual(self.request("GET", f"/people/{person_id}", "read-token")[1]["item"]["folder_paths"], [])
         self.assertEqual(self.repository.list_audit_events()[0].actor_chat_id, 102)
 
+    def test_family_people_directory_filters_aliases_before_paging(self) -> None:
+        reader = Mock(side_effect=AssertionError("People lookup must only use SQLite"))
+        self.start_api(image_fetcher=reader)
+        ana = self.repository.create_person("Ana")
+        ines = self.repository.create_person("Inés")
+        self.repository.create_person("Luis")
+        self.repository.add_person_alias(ana.id, "Aníta")
+        self.repository.add_person_alias(ana.id, "Anitilla")
+        self.repository.add_person_alias(ines.id, "Anitón")
+        for folder in ("2021/2021-08-15_city_trip", "2019/2019-07-10_beach_day"):
+            self.repository.link_person_to_folder(ana.id, folder)
+        _, code = self.app_service.family_access.invite("synthetic")
+        secret = self.app_service.family_access.redeem(code)
+        route = "/people?" + urlencode({"name": "ANÍT", "limit": 1})
+        self.assertEqual(self.request("GET", route)[0], 401)
+        self.assertEqual(self.request("GET", route, family_secret=secret), (200, {
+            "items": [{"id": ana.id, "display_name": "Ana", "aliases_count": 2, "folder_count": 2}],
+            "next_offset": 1,
+        }))
+        self.assertEqual(self.request("GET", route + "&offset=1", family_secret=secret), (200, {
+            "items": [{"id": ines.id, "display_name": "Inés", "aliases_count": 1, "folder_count": 0}],
+            "next_offset": None,
+        }))
+        self.assertEqual(self.request("GET", "/people?name=IN%C3%89S", family_secret=secret)[1]["items"][0]["id"],
+                         ines.id)
+        self.assertEqual(self.request("GET", "/people?name=%25", family_secret=secret)[1]["items"], [])
+        self.assertEqual(self.request("GET", "/people?offset=-1", family_secret=secret)[0], 400)
+        self.assertEqual(len(self.request("GET", "/people", family_secret=secret)[1]["items"]), 3)
+        self.assertEqual(self.request("GET", f"/people/{ana.id}", family_secret=secret)[0], 403)
+        self.assertEqual(self.request("PATCH", f"/admin/people/{ana.id}", body={"display_name": "Other"},
+                                      family_secret=secret)[0], 403)
+        reader.assert_not_called()
+
     def test_interpretation_and_indexed_image_download(self) -> None:
         self.start_api()
         status, data = self.request("POST", "/interpret", "read-token", {"text": "show me 2 city photos from 2021"})

@@ -16,6 +16,8 @@ Rutas de solo lectura:
 - `GET /api/v1/random?q=city&count=3`
 - `GET /api/v1/people`
 
+Para paginar el directorio, usa `GET /api/v1/people?name=Anita&limit=20&offset=0`. El filtro opcional `name` busca por parte del nombre o de un alias, sin distinguir mayúsculas ni tildes. La respuesta añade `next_offset`. Cada resultado incluye el identificador, el nombre y el recuento de alias y álbumes. Las sesiones familiares pueden consultar esta lista. El detalle y la edición siguen requiriendo sus credenciales de API.
+
 Usa `Authorization: Bearer <token>` o `X-API-Token: <token>`. Si hay un token configurado, la API exige autenticación salvo para `/api/v1/health`. `API_TOKEN` permite búsquedas en modo lectura. Los tokens por chat respetan el rol actual de Telegram y dejan de funcionar si el chat pierde el acceso.
 
 Las sesiones familiares pueden explorar el índice mediante `/api/v1/years`, `/api/v1/folders` y `/api/v1/album-images`. Esta última ruta recibe la ruta exacta del álbum, codificada para URL, y devuelve `{"items": [...], "next_offset": ...}` ordenado por ruta de archivo. El máximo es de 50 elementos por página. `next_offset` vale `null` en la última. La consulta solo lee SQLite. El cliente puede solicitar las miniaturas por separado.

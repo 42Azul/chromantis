@@ -68,8 +68,8 @@ class SearchService:
         )
         return summaries
 
-    def list_people(self) -> list[PersonSummary]:
-        people = self.repository.list_people()
+    def list_people(self, *, name: str = "", limit: int = -1, offset: int = 0) -> list[PersonSummary]:
+        people = self.repository.list_people(name=name, limit=limit, offset=offset)
         logger.debug("Listing curated people: %s", people)
         return people
 

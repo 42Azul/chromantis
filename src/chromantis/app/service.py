@@ -205,8 +205,8 @@ class ApplicationService:
             return self.related_images(folder_path, year, count, exclude_paths, randomize=True)
         return []
 
-    def list_people(self) -> list[PersonSummary]:
-        return self.search.list_people()
+    def list_people(self, *, name: str = "", limit: int = -1, offset: int = 0) -> list[PersonSummary]:
+        return self.search.list_people(name=name, limit=limit, offset=offset)
 
     def can_curate_albums(self, principal: AuthorizedPrincipal) -> bool:
         return principal.role in {"owner", "admin"} or (
