@@ -4,6 +4,10 @@ Turn an existing photo archive into a searchable family library. Chromantis inde
 
 **[Documentation](https://42azul.github.io/chromantis/)** · [Español](https://42azul.github.io/chromantis/es/) · [Installation](docs/src/content/docs/start/install.md) · [Android APK](docs/src/content/docs/use/android.md) · [Family guide](docs/src/content/docs/use/family.md) · [Roadmap](PLANNING.md)
 
+**[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis-debug.apk)**
+
+The Android release workflow publishes the signed APK from a successful verification run on `main`. Open the downloaded APK on Android to install or update. Keep the same signing key for future updates.
+
 ## What you can do
 
 - Browse albums by year, title, place, tags, and curated people.
