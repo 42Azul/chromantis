@@ -30,7 +30,10 @@ def main():
             with open_fixture(
                 args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True, missing_preview=True
             ) as (ui_server, ui_db, _, ui_invite):
-                _, launcher_invite = ApplicationService(Repository(ui_db)).family_access.invite(
+                repository = Repository(ui_db)
+                for number in range(1, 32):
+                    repository.create_person(f"Persona de prueba {number:02d}")
+                _, launcher_invite = ApplicationService(repository).family_access.invite(
                     "Android launcher fixture"
                 )
                 worker = Thread(target=ui_server.serve_forever, daemon=True)
