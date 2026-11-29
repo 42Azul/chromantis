@@ -86,12 +86,14 @@ internal fun SettingsDialog(
     onClose: () -> Unit,
     onSignOut: () -> Unit,
     onIndex: () -> Unit,
+    onPeople: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.settings)) },
         text = {
             Column(Modifier.selectableGroup()) {
+                TextButton(onClick = onPeople) { Text(stringResource(R.string.people_directory)) }
                 TextButton(onClick = onIndex) { Text(stringResource(R.string.index_title)) }
                 Text(stringResource(R.string.appearance))
                 Appearance.entries.forEach { mode ->

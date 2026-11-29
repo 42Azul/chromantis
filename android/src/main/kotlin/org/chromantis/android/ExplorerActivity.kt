@@ -225,6 +225,7 @@ internal enum class Level {
     ALBUM_TAG,
     PHOTO_TAG,
     INDEX,
+    PEOPLE,
     PHOTOS,
     ORIGINAL,
     REVIEW,
@@ -263,6 +264,7 @@ internal fun Explorer(
     val search = stringResource(R.string.search)
     val confirmedTitle = stringResource(R.string.confirmed_photo_search)
     val indexTitle = stringResource(R.string.index_title)
+    val peopleTitle = stringResource(R.string.people_directory)
     val reviewTitle = stringResource(R.string.review_albums)
     val pickAlbum = stringResource(R.string.pick_album_for_review)
     val classifyPhotos = stringResource(R.string.classify_album_photos)
@@ -358,6 +360,10 @@ internal fun Explorer(
                     showSettings = false
                     pages = pages + Page(Level.INDEX, indexTitle)
                 },
+                onPeople = {
+                    showSettings = false
+                    pages = pages + Page(Level.PEOPLE, peopleTitle)
+                },
                 onSignOut = {
                     showSettings = false
                     signingOut = true
@@ -379,6 +385,10 @@ internal fun Explorer(
             savedScreens.SaveableStateProvider(screenKey) {
                 when (page.level) {
                     Level.INDEX -> IndexStatusScreen(api, expire)
+                    Level.PEOPLE ->
+                        PeopleDirectory(api, expire) { person ->
+                            pages = pages + Page(Level.CONFIRMED, confirmedTitle, person.title)
+                        }
                     Level.ASK -> {
                         AlbumSearch(
                             api,
@@ -428,6 +438,10 @@ internal fun Explorer(
                         ConfirmedPhotoSearch(
                             api,
                             expire,
+                            initialBookmark =
+                                page.path?.let {
+                                    PhotoSearchBookmark("", it, null, personFirst = true)
+                                },
                             onSaveBookmark =
                                 onSavePhotoSearch?.let { save ->
                                     { bookmark -> save(bookmark, false) }

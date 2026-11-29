@@ -813,6 +813,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Shared directory paging:** The authenticated people-summary endpoint supports partial name and alias lookup before paging, using independent alias and album counts to avoid multiplying linked rows. The synthetic family HTTP test verifies normalized alias matches across pages, accurate counts, and the original unpaged response. Android and web still use their existing directory views. Next: use the paged summaries to build a native People directory with a selected-person detail.
 
+**Android paged people directory:** **Settings → People** uses the shared paged endpoint and opens confirmed-photo results for the selected name. The synthetic walkthrough searches by an accented alias, opens the matching person, and checks the directory filter on return. The web keeps its existing people view. Next: test a larger directory on-device and evaluate a permission-scoped alias detail.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated
