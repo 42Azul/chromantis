@@ -235,10 +235,16 @@ internal class ChromantisApi(address: String, val secret: String? = null) {
         return EntryPage(
             response.getJSONArray("items").mapObjects {
                 val displayName = it.getString("display_name")
-                Entry(displayName, displayName)
+                Entry(displayName, displayName, identity = it.getLong("id").toString())
             },
             if (response.isNull("next_offset")) null else response.getInt("next_offset"),
         )
+    }
+
+    suspend fun personAliases(id: String): List<String> {
+        val response = json("/album-review/people/${encode(id)}")
+        val aliases = response.getJSONObject("item").getJSONArray("aliases")
+        return (0 until aliases.length()).map(aliases::getString)
     }
 
     suspend fun people() =
