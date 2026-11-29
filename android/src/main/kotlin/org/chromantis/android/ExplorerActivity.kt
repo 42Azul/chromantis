@@ -226,6 +226,7 @@ internal enum class Level {
     PHOTO_TAG,
     INDEX,
     PEOPLE,
+    PERSON,
     PHOTOS,
     ORIGINAL,
     REVIEW,
@@ -387,7 +388,12 @@ internal fun Explorer(
                     Level.INDEX -> IndexStatusScreen(api, expire)
                     Level.PEOPLE ->
                         PeopleDirectory(api, expire) { person ->
-                            pages = pages + Page(Level.CONFIRMED, confirmedTitle, person.title)
+                            val id = requireNotNull(person.identity)
+                            pages = pages + Page(Level.PERSON, person.title, id)
+                        }
+                    Level.PERSON ->
+                        PersonDirectoryDetail(api, requireNotNull(page.path), expire) {
+                            pages = pages + Page(Level.CONFIRMED, confirmedTitle, page.title)
                         }
                     Level.ASK -> {
                         AlbumSearch(

@@ -78,6 +78,8 @@
     <string name="edit_review_details">Personas, fotos y etiquetas</string>
     <string name="people_in_album">Personas que aparecen</string>
     <string name="album_people_explanation">Vincula personas al álbum. Puedes corregir un vínculo desmarcándolo y guardando.</string>
+    <string name="person_aliases">Alias guardados</string>
+    <string name="person_no_aliases">Sin alias guardados</string>
     <string name="people_filter">Buscar persona por nombre o alias</string>
     <string name="narrow_people">Escribe un nombre o alias para ver más personas.</string>
     <string name="new_person_hint">Añadir una persona nueva</string>
