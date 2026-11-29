@@ -447,6 +447,10 @@ def _album_review_route(
         return 200, {"item": item}
     if method == "GET" and path == f"{base}/people":
         return 200, {"items": app.album_people_directory(actor)}
+    if method == "GET" and path.startswith(f"{base}/people/"):
+        person_id = _positive_id(path.removeprefix(f"{base}/people/"))
+        people = app.album_people_directory(actor, person_id=person_id)
+        return (200, {"item": people[0]}) if people else (404, {"error": "Person not found"})
     if method == "GET" and path == f"{base}/photos" and album_path is not None:
         return 200, {"items": [asdict(item) for item in app.images_in_folder(album_path, limit=3)]}
     if method == "PATCH" and path == f"{base}/context":

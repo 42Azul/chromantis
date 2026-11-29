@@ -288,14 +288,19 @@ class ApplicationService:
                 items.append(item)
             return items
 
-    def album_people_directory(self, actor: int | FamilySession) -> list[dict]:
+    def album_people_directory(
+        self, actor: int | FamilySession, *, person_id: int | None = None,
+    ) -> list[dict]:
         self.require_album_curator(actor)
         people = {}
+        where = "WHERE p.id = ?" if person_id is not None else ""
         with self.repository.session() as connection:
             for row in connection.execute(
-                """SELECT p.id, p.display_name, a.alias FROM people p
-                   LEFT JOIN person_aliases a ON p.id = a.person_id
-                   ORDER BY p.display_name, p.id, a.alias_normalized"""
+                f"""SELECT p.id, p.display_name, a.alias FROM people p
+                    LEFT JOIN person_aliases a ON p.id = a.person_id
+                    {where}
+                    ORDER BY p.display_name, p.id, a.alias_normalized""",
+                (person_id,) if person_id is not None else (),
             ):
                 person = people.setdefault(
                     row["id"], {"id": row["id"], "display_name": row["display_name"], "aliases": []}
