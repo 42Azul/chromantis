@@ -94,6 +94,7 @@ class FamilyComposeTest {
 
     @Test
     fun signInBrowseCurateAndFindAnaInBothAppearances() {
+        compose.mainClock.autoAdvance = false
         withAndroidWindowRecomposer(::runWalkthrough)
     }
 
