@@ -227,6 +227,7 @@ internal enum class Level {
     INDEX,
     PEOPLE,
     PERSON,
+    PERSON_ALBUMS,
     PHOTOS,
     ORIGINAL,
     REVIEW,
@@ -392,9 +393,28 @@ internal fun Explorer(
                             pages = pages + Page(Level.PERSON, person.title, id)
                         }
                     Level.PERSON ->
-                        PersonDirectoryDetail(api, requireNotNull(page.path), expire) {
-                            pages = pages + Page(Level.CONFIRMED, confirmedTitle, page.title)
-                        }
+                        PersonDirectoryDetail(
+                            api,
+                            requireNotNull(page.path),
+                            expire,
+                            onPhotos = {
+                                pages = pages + Page(Level.CONFIRMED, confirmedTitle, page.title)
+                            },
+                            onAlbums = {
+                                pages = pages + Page(Level.PERSON_ALBUMS, page.title, page.path)
+                            },
+                        )
+                    Level.PERSON_ALBUMS ->
+                        EntryScreen(
+                            load = { api.albums("person:${requireNotNull(page.path)}", it) },
+                            onExpired = expire,
+                            folderApi = api,
+                            showFolderPath = true,
+                            onOpen = {
+                                galleryStartOffset = 0
+                                pages = pages + Page(Level.PHOTOS, it.title, it.path)
+                            },
+                        )
                     Level.ASK -> {
                         AlbumSearch(
                             api,
@@ -576,7 +596,7 @@ internal fun Explorer(
                         Text(page.path.orEmpty(), style = MaterialTheme.typography.bodySmall)
                         val browsingFromSearch =
                             workspace.level == Level.ASK ||
-                                pages.any { it.level == Level.ALBUM_TAG }
+                                pages.any { it.level == Level.ALBUM_TAG || it.level == Level.PERSON_ALBUMS }
                         val path = requireNotNull(page.path)
                         TagShortcuts(
                             api,
