@@ -776,7 +776,14 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("people-directory-dark")
             click("Ana")
+            await("Anita")
+            capture("person-detail-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("person-detail-light")
+            click(label(R.string.confirmed_photo_search))
             await(photo.title)
+            click(label(R.string.back))
+            await("Anita")
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             await("ANÍTA")
             click(label(R.string.clear_folder_name))

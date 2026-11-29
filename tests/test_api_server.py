@@ -361,6 +361,13 @@ except ScanBusy:
         self.assertEqual(self.request("GET", "/people?offset=-1", family_secret=secret)[0], 400)
         self.assertEqual(len(self.request("GET", "/people", family_secret=secret)[1]["items"]), 3)
         self.assertEqual(self.request("GET", f"/people/{ana.id}", family_secret=secret)[0], 403)
+        detail_route = f"/album-review/people/{ana.id}"
+        self.assertEqual(self.request("GET", detail_route)[0], 401)
+        self.assertEqual(self.request("GET", detail_route, family_secret=secret), (200, {
+            "item": {"id": ana.id, "display_name": "Ana", "aliases": ["Aníta", "Anitilla"]},
+        }))
+        self.assertEqual(self.request("GET", "/album-review/people/9999", family_secret=secret)[0], 404)
+        self.assertEqual(self.request("GET", "/album-review/people/0", family_secret=secret)[0], 400)
         self.assertEqual(self.request("PATCH", f"/admin/people/{ana.id}", body={"display_name": "Other"},
                                       family_secret=secret)[0], 403)
         reader.assert_not_called()
