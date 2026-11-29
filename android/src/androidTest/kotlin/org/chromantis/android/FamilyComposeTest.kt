@@ -31,7 +31,6 @@ import java.security.cert.CertificateFactory
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assume.assumeTrue
@@ -41,9 +40,8 @@ import org.junit.runner.RunWith
 
 /** Hosts production composables without opening the activity's saved family preferences. */
 @RunWith(AndroidJUnit4::class)
-@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 class FamilyComposeTest {
-    @get:Rule val compose = createComposeRule(effectContext = Dispatchers.Main)
+    @get:Rule val compose = createComposeRule()
 
     private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
         Log.i("ChromantisFixture", "Capture $name")
@@ -94,7 +92,7 @@ class FamilyComposeTest {
 
     @Test
     fun signInBrowseCurateAndFindAnaInBothAppearances() {
-        withAndroidWindowRecomposer(::runWalkthrough)
+        runWalkthrough()
     }
 
     private fun runWalkthrough() {
