@@ -66,6 +66,7 @@ Los administradores y propietarios pueden editar personas. Cada escritura correc
 | `POST /api/v1/admin/people` | `{"display_name":"Ana"}` |
 | `PATCH /api/v1/admin/people/{id}` | `{"display_name":"Anita"}` |
 | `POST /api/v1/admin/people/{id}/aliases` | `{"alias":"Anni"}` |
+| `DELETE /api/v1/admin/people/{id}/aliases?alias=Anni` | Solo administración, retirada idempotente |
 | `POST /api/v1/admin/people/{id}/folders` | `{"path":"2021/2021-08-15_city_trip"}` |
 | `DELETE /api/v1/admin/people/{id}/folders` | `?path=<folder-path>` codificado para URL |
 

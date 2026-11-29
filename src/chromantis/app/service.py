@@ -466,6 +466,21 @@ class ApplicationService:
         )
         return detail
 
+    def remove_person_alias(
+        self, identifier: str | int, alias: str, actor_chat_id: int | None = None
+    ) -> PersonDetail:
+        with self.repository.write_transaction() as connection:
+            detail = self.repository.remove_person_alias(identifier, alias, connection=connection)
+            self.repository.record_audit_event(
+                action="remove_person_alias",
+                target_type="person",
+                target_id=str(detail.id),
+                actor_chat_id=actor_chat_id,
+                details={"identifier": identifier, "alias": alias},
+                connection=connection,
+            )
+        return detail
+
     def link_person_to_folder(
         self, identifier: str | int, folder_path: str, actor_chat_id: int | None = None
     ) -> PersonDetail:

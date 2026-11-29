@@ -1128,6 +1128,19 @@ class Repository:
             connection.commit()
             return self._person_detail_by_id(connection, person.id)
 
+    def remove_person_alias(
+        self, identifier: str | int, alias: str, *, connection: sqlite3.Connection,
+    ) -> PersonDetail:
+        normalized_alias = self._normalize_person_value(alias)
+        person = self.resolve_person(connection, identifier)
+        if person is None:
+            raise ValueError(f"Unknown person: {identifier}")
+        connection.execute(
+            "DELETE FROM person_aliases WHERE person_id = ? AND alias_normalized = ?",
+            (person.id, normalized_alias),
+        )
+        return self._person_detail_by_id(connection, person.id)
+
     def get_person_detail(self, identifier: str | int) -> PersonDetail | None:
         with self.connect() as connection:
             person = self.resolve_person(connection, identifier)

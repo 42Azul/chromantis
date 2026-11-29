@@ -332,6 +332,43 @@ except ScanBusy:
         self.assertEqual(self.request("GET", f"/people/{person_id}", "read-token")[1]["item"]["folder_paths"], [])
         self.assertEqual(self.repository.list_audit_events()[0].actor_chat_id, 102)
 
+    def test_admin_can_remove_an_alias_without_changing_person_links(self) -> None:
+        self.start_api()
+        ana = self.repository.create_person("Ana")
+        other = self.repository.create_person("Inés")
+        self.repository.add_person_alias(ana.id, "Aníta")
+        self.repository.add_person_alias(other.id, "Inesita")
+        folder = "2021/2021-08-15_city_trip"
+        self.repository.link_person_to_folder(ana.id, folder)
+        route = f"/admin/people/{ana.id}/aliases?" + urlencode({"alias": "ANITA"})
+        _, code = self.app_service.family_access.invite("synthetic")
+        secret = self.app_service.family_access.redeem(code)
+        self.assertEqual(self.request("DELETE", route)[0], 401)
+        self.assertEqual(self.request("DELETE", route, "viewer-token")[0], 403)
+        self.assertEqual(self.request("DELETE", route, family_secret=secret)[0], 403)
+        self.assertEqual(self.request("GET", "/people?name=anita", family_secret=secret)[1]["items"][0]["id"], ana.id)
+        original_audit = self.repository.record_audit_event
+        self.repository.record_audit_event = Mock(side_effect=RuntimeError("synthetic audit failure"))
+        try:
+            with self.assertRaises(RuntimeError):
+                self.app_service.remove_person_alias(ana.id, "anita", actor_chat_id=102)
+        finally:
+            self.repository.record_audit_event = original_audit
+        self.assertEqual(self.repository.get_person_detail(ana.id).aliases, ("Aníta",))
+        status, result = self.request("DELETE", route, "admin-token")
+        self.assertEqual(status, 200)
+        self.assertEqual(result["item"]["aliases"], [])
+        self.assertEqual(result["item"]["display_name"], "Ana")
+        self.assertEqual(result["item"]["folder_paths"], [folder])
+        self.assertEqual(self.request("GET", "/people?name=anita", family_secret=secret)[1]["items"], [])
+        self.assertEqual(self.repository.get_person_detail(other.id).aliases, ("Inesita",))
+        self.assertEqual(self.request("DELETE", route, "admin-token")[0], 200)
+        event = self.repository.list_audit_events()[0]
+        self.assertEqual((event.action, event.actor_chat_id), ("remove_person_alias", 102))
+        invalid = f"/admin/people/{ana.id}/aliases?" + urlencode({"alias": " "})
+        self.assertEqual(self.request("DELETE", invalid, "admin-token")[0], 400)
+        self.assertEqual(self.request("DELETE", f"/admin/people/{ana.id}/aliases", "admin-token")[0], 400)
+
     def test_family_people_directory_filters_aliases_before_paging(self) -> None:
         reader = Mock(side_effect=AssertionError("People lookup must only use SQLite"))
         self.start_api(image_fetcher=reader)

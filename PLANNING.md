@@ -823,6 +823,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android linked albums from People:** A person may have album-level links while none of their individual photos has been confirmed. The person detail offers Linked albums alongside Photos by person. It uses the existing canonical person-ID album search, keeps gallery navigation in browsing mode and returns to the same person and directory filter. The synthetic Compose walkthrough opens Ana's linked album, visits its photos and returns before opening her confirmed photos. Both detail appearances are captured. The web retains its existing people view. Next: verify on a physical phone and evaluate authorized alias editing.
 
+**Shared alias removal:** An administrator can remove an incorrect alias through the existing people API. Name normalization matches case and accents, repeated removal succeeds, and the person and album links survive. The mutation and actor audit commit in one SQLite transaction. Synthetic HTTP checks cover anonymous, viewer and family-session denial, lookup before and after removal, repeated requests, invalid aliases and an unrelated person's alias. Android and web keep their existing alias display. Next: design the separate administrative credential flow on Android before offering alias edits there.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated
