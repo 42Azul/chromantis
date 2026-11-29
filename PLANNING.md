@@ -139,6 +139,10 @@ Reviewed against `main` and the family product requests on 2026-11-22. Keep the 
 - **On this day:** The shared folders API accepts an exact month and day across years, using indexed or corrected album dates. The family-session HTTP fixture verifies two years, date provenance, pagination, invalid dates and search with the archive disconnected. Android adds one entry in Folders using the device calendar day and shows the effective date with its provenance. The synthetic Compose fixture opens a dated album, returns to its results, and captures both appearances. Older servers require an update. Web offers the same day under the album timeline. The synthetic Chromium flow checks the exact date, provenance, both appearances, and return from the album. Next: verify on a physical phone.
 - Audit tag usefulness with a synthetic vocabulary containing similar names. Try a curator-only alias or merge workflow if duplicate labels make discovery harder. Keep curation and automation under existing roles and preserve provenance.
 
+### Signed APK distribution
+
+Delivered: persistent-key signing succeeded in Android verification run 46243837959. The Android release workflow publishes the verified APK and checksum as GitHub Release assets after successful main builds, with a permanent direct download linked in README. The initial release publication passed in run 46244564306. Keep the signing key backed up privately.
+
 ## Current State
 
 Chromantis currently provides:
