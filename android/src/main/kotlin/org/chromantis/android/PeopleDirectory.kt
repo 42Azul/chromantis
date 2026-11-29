@@ -1,9 +1,13 @@
 package org.chromantis.android
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -18,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun PeopleDirectory(api: ChromantisApi, onExpired: () -> Unit, onOpen: (Entry) -> Unit) {
@@ -53,5 +58,27 @@ internal fun PeopleDirectory(api: ChromantisApi, onExpired: () -> Unit, onOpen: 
     }
     key(name) {
         EntryScreen(load = { api.peoplePage(name, it) }, onExpired = onExpired, onOpen = onOpen)
+    }
+}
+
+@Composable
+internal fun PersonDirectoryDetail(
+    api: ChromantisApi,
+    id: String,
+    onExpired: () -> Unit,
+    onPhotos: () -> Unit,
+) {
+    Button(onClick = onPhotos) { Text(stringResource(R.string.confirmed_photo_search)) }
+    LoadContent(onExpired, load = { api.personAliases(id) }) { aliases ->
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            item {
+                Text(
+                    stringResource(
+                        if (aliases.isEmpty()) R.string.person_no_aliases else R.string.person_aliases
+                    )
+                )
+            }
+            items(aliases) { alias -> Text(alias) }
+        }
     }
 }
