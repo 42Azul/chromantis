@@ -100,7 +100,7 @@ La app familiar no permite iniciar una indexación. El propietario puede usar **
 
 Si no recuerdas el nombre guardado, pulsa **Elegir persona** antes de buscar y consulta los nombres y alias del directorio.
 
-Abre **Ajustes → Personas** para recorrer el directorio por páginas. Busca por nombre o alias y pulsa una persona para ver sus fotos confirmadas. Esta pantalla requiere el servicio local actualizado.
+Abre **Ajustes → Personas** para recorrer el directorio por páginas. Busca por nombre o alias y pulsa una persona para ver sus fotos confirmadas. Pulsa **Borrar filtro** para volver a la primera página del directorio completo. Esta pantalla requiere el servicio local actualizado.
 
 Para acotar las fotos confirmadas, escribe una etiqueta manual de una palabra en **Etiqueta manual opcional** y busca. Por ejemplo, usa `Anita` y `romería`. Borra la etiqueta y vuelve a buscar para ver todas las fotos confirmadas de esa persona. Al cambiar la persona o la etiqueta se empieza por la primera página de resultados. Este filtro requiere el servicio local actualizado que admite `person` junto con `tag`.
 

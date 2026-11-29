@@ -40,6 +40,17 @@ internal fun PeopleDirectory(api: ChromantisApi, onExpired: () -> Unit, onOpen: 
         )
         TextButton(onClick = ::filter) { Text(stringResource(R.string.search)) }
     }
+    if (name.isNotEmpty()) {
+        TextButton(
+            onClick = {
+                draft = ""
+                name = ""
+                focus.clearFocus()
+            }
+        ) {
+            Text(stringResource(R.string.clear_folder_name))
+        }
+    }
     key(name) {
         EntryScreen(load = { api.peoplePage(name, it) }, onExpired = onExpired, onOpen = onOpen)
     }
