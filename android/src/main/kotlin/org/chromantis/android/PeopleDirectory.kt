@@ -67,8 +67,10 @@ internal fun PersonDirectoryDetail(
     id: String,
     onExpired: () -> Unit,
     onPhotos: () -> Unit,
+    onAlbums: () -> Unit,
 ) {
     Button(onClick = onPhotos) { Text(stringResource(R.string.confirmed_photo_search)) }
+    TextButton(onClick = onAlbums) { Text(stringResource(R.string.person_albums)) }
     LoadContent(onExpired, load = { api.personAliases(id) }) { aliases ->
         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             item {

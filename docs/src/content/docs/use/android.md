@@ -100,7 +100,7 @@ The family app cannot start a scan. The owner can use **Administration → Find 
 
 If you are unsure of the saved name, tap **Elegir persona** before searching to open the directory and see its aliases.
 
-Open **Settings → People** (*Ajustes → Personas*) to browse the paged directory. Search by name or alias and tap a person to see their saved aliases, then choose **Photos by person** (*Fotos por persona*) to open their confirmed photos. Use **Clear filter** (*Borrar filtro*) to return to the first page of the full directory. This screen requires the updated local service.
+Open **Settings → People** (*Ajustes → Personas*) to browse the paged directory. Search by name or alias and tap a person to see their saved aliases, then choose **Photos by person** (*Fotos por persona*) to open their confirmed photos. **Linked albums** (*Álbumes vinculados*) opens albums linked to this person, including those whose individual photos have not been confirmed. Back returns to the same person and directory filter. Use **Clear filter** (*Borrar filtro*) to return to the first page of the full directory. This screen requires the updated local service.
 
 To narrow the confirmed photos, enter a one-word manual photo tag in **Etiqueta manual opcional**, then search. For example, use `Anita` and `romería`. Clear the tag field and search again to see all confirmed photos for that person. Changing the person or tag starts from the first results page. This combined filter requires the updated local service that supports `person` together with `tag`.
 

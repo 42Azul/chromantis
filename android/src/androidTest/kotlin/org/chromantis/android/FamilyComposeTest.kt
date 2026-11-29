@@ -780,6 +780,19 @@ class FamilyComposeTest {
             capture("person-detail-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             capture("person-detail-light")
+            val ana = runBlocking { client.people().single { it.name == "Ana" } }
+            val linkedAlbum =
+                runBlocking { client.albums("person:${ana.id}", 0).entries }
+                    .single { it.path == album.path }
+            val linkedTitle = albumDisplayTitle(linkedAlbum.title)
+            click(label(R.string.person_albums))
+            await(linkedTitle)
+            click(linkedTitle)
+            await(photo.title)
+            compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+            await(linkedTitle)
+            compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+            await("Anita")
             click(label(R.string.confirmed_photo_search))
             await(photo.title)
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
