@@ -332,6 +332,41 @@ except ScanBusy:
         self.assertEqual(self.request("GET", f"/people/{person_id}", "read-token")[1]["item"]["folder_paths"], [])
         self.assertEqual(self.repository.list_audit_events()[0].actor_chat_id, 102)
 
+    def test_admin_alias_correction_is_atomic_and_keeps_person_links(self) -> None:
+        self.start_api()
+        ana = self.repository.create_person("Ana")
+        self.repository.add_person_alias(ana.id, "Aníta")
+        other = self.repository.create_person("Inés")
+        folder = "2021/2021-08-15_city_trip"
+        self.repository.link_person_to_folder(ana.id, folder)
+        route = f"/admin/people/{ana.id}/aliases"
+        payload = {"alias": "ANITA", "replacement": "Ani"}
+        _, code = self.app_service.family_access.invite("synthetic")
+        secret = self.app_service.family_access.redeem(code)
+        self.assertEqual(self.request("PATCH", route, family_secret=secret, body=payload)[0], 403)
+        self.assertEqual(self.request("PATCH", route, "viewer-token", payload)[0], 403)
+        collision = {"alias": "Anita", "replacement": "Ines"}
+        self.assertEqual(self.request("PATCH", route, "admin-token", collision)[0], 400)
+        self.assertEqual(self.repository.get_person_detail(ana.id).aliases, ("Aníta",))
+        original_audit = self.repository.record_audit_event
+        self.repository.record_audit_event = Mock(side_effect=RuntimeError("synthetic audit failure"))
+        try:
+            with self.assertRaises(RuntimeError):
+                self.app_service.replace_person_alias(ana.id, "Anita", "Ani", 102)
+        finally:
+            self.repository.record_audit_event = original_audit
+        self.assertEqual(self.repository.get_person_detail(ana.id).aliases, ("Aníta",))
+        status, result = self.request("PATCH", route, "admin-token", payload)
+        self.assertEqual(status, 200)
+        self.assertEqual(result["item"]["aliases"], ["Ani"])
+        self.assertEqual(result["item"]["folder_paths"], [folder])
+        self.assertEqual(self.repository.get_person_detail(other.id).display_name, "Inés")
+        self.assertEqual(self.request("GET", "/people?name=Anita", family_secret=secret)[1]["items"], [])
+        self.assertEqual(self.request("GET", "/people?name=Ani", family_secret=secret)[1]["items"][0]["id"], ana.id)
+        self.assertEqual(self.request("PATCH", route, "admin-token", payload)[0], 400)
+        event = self.repository.list_audit_events()[0]
+        self.assertEqual((event.action, event.actor_chat_id), ("replace_person_alias", 102))
+
     def test_admin_can_remove_an_alias_without_changing_person_links(self) -> None:
         self.start_api()
         ana = self.repository.create_person("Ana")

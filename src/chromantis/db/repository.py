@@ -1117,15 +1117,16 @@ class Repository:
             connection.commit()
             return self._person_detail_by_id(connection, person.id)
 
-    def add_person_alias(self, identifier: str | int, alias: str) -> PersonDetail:
+    def add_person_alias(
+        self, identifier: str | int, alias: str, *, connection: sqlite3.Connection | None = None,
+    ) -> PersonDetail:
         normalized_alias = self._normalize_person_value(alias)
-        with self.connect() as connection:
+        with self._existing_or_session(connection) as connection:
             person = self.resolve_person(connection, identifier)
             if person is None:
                 raise ValueError(f"Unknown person: {identifier}")
             self._assert_person_name_available(connection, normalized_alias, exclude_person_id=person.id)
             self._insert_alias_if_missing(connection, person.id, alias.strip())
-            connection.commit()
             return self._person_detail_by_id(connection, person.id)
 
     def remove_person_alias(

@@ -589,6 +589,10 @@ def _people_admin_route(
         detail = app.rename_person(person_id, _text(body, "display_name"), actor_chat_id=chat_id)
     elif method == "POST" and action == "aliases":
         detail = app.add_person_alias(person_id, _text(body, "alias"), actor_chat_id=chat_id)
+    elif method == "PATCH" and action == "aliases":
+        detail = app.replace_person_alias(
+            person_id, _text(body, "alias"), _text(body, "replacement"), actor_chat_id=chat_id,
+        )
     elif method == "DELETE" and action == "aliases":
         alias = _text({"alias": params.get("alias", [""])[0]}, "alias")
         detail = app.remove_person_alias(person_id, alias, actor_chat_id=chat_id)

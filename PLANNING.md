@@ -825,6 +825,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Shared alias removal:** An administrator can remove an incorrect alias through the existing people API. Name normalization matches case and accents, repeated removal succeeds, and the person and album links survive. The mutation and actor audit commit in one SQLite transaction. Synthetic HTTP checks cover anonymous, viewer and family-session denial, lookup before and after removal, repeated requests, invalid aliases and an unrelated person's alias. Android and web keep their existing alias display. Next: design the separate administrative credential flow on Android before offering alias edits there.
 
+**Shared alias correction:** Administrators can replace an existing alias in one operation. A duplicate name, missing old alias or audit failure preserves the original state. Synthetic HTTP checks cover family/viewer denial, accent-normalized matching, collision rollback, audit rollback, updated discovery, and intact album links. Android and web display the corrected directory through their existing reads. Native editing still needs the separate administrative credential flow. Next: implement temporary administrative sign-in on Android, verify role denial and clear the credential on exit before connecting the alias editor.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

@@ -5,6 +5,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from sqlite3 import Connection
 
+from chromantis.parsing.path_parser import normalize_text
 from chromantis.app.album_review import (
     apply_tag_decisions,
     parse_tag,
@@ -465,6 +466,26 @@ class ApplicationService:
             details={"identifier": identifier, "alias": alias},
         )
         return detail
+
+    def replace_person_alias(
+        self, identifier: str | int, alias: str, replacement: str,
+        actor_chat_id: int | None = None,
+    ) -> PersonDetail:
+        with self.repository.write_transaction() as connection:
+            detail = self.repository.get_person_detail(identifier)
+            if detail is None:
+                raise ValueError(f"Unknown person: {identifier}")
+            normalized = normalize_text(alias)
+            if normalized not in {normalize_text(value) for value in detail.aliases}:
+                raise ValueError("The alias to replace no longer exists.")
+            self.repository.remove_person_alias(detail.id, alias, connection=connection)
+            updated = self.repository.add_person_alias(detail.id, replacement, connection=connection)
+            self.repository.record_audit_event(
+                action="replace_person_alias", target_type="person", target_id=str(detail.id),
+                actor_chat_id=actor_chat_id,
+                details={"alias": alias, "replacement": replacement}, connection=connection,
+            )
+        return updated
 
     def remove_person_alias(
         self, identifier: str | int, alias: str, actor_chat_id: int | None = None

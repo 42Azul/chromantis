@@ -66,6 +66,7 @@ Admins and owners can curate people with these routes. Each successful write ret
 | `POST /api/v1/admin/people` | `{"display_name":"Ana"}` |
 | `PATCH /api/v1/admin/people/{id}` | `{"display_name":"Anita"}` |
 | `POST /api/v1/admin/people/{id}/aliases` | `{"alias":"Anni"}` |
+| `PATCH /api/v1/admin/people/{id}/aliases` | `{"alias":"Anni","replacement":"Anita"}` |
 | `DELETE /api/v1/admin/people/{id}/aliases?alias=Anni` | Admin only, idempotent removal |
 | `POST /api/v1/admin/people/{id}/folders` | `{"path":"2021/2021-08-15_city_trip"}` |
 | `DELETE /api/v1/admin/people/{id}/folders` | URL-encoded `?path=<folder-path>` |
