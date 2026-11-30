@@ -564,7 +564,10 @@ class FamilyComposeTest {
             val automation = instrumentation.uiAutomation
             automation
                 .executeAndWaitForEvent(
-                    { click(label(R.string.share_collage)) },
+                    {
+                        click(label(R.string.share_collage))
+                        compose.waitForIdle()
+                    },
                     { event ->
                         event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
                             event.packageName != context.packageName
