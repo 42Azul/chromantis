@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.AndroidUiDispatcher
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -39,9 +40,10 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 /** Hosts production composables without opening the activity's saved family preferences. */
+@OptIn(androidx.compose.ui.test.ExperimentalTestApi::class)
 @RunWith(AndroidJUnit4::class)
 class FamilyComposeTest {
-    @get:Rule val compose = createComposeRule()
+    @get:Rule val compose = createComposeRule(effectContext = AndroidUiDispatcher.Main)
 
     private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
         Log.i("ChromantisFixture", "Capture $name")
@@ -780,6 +782,21 @@ class FamilyComposeTest {
             capture("person-detail-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             capture("person-detail-light")
+            click(label(R.string.add_person_alias))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-admin-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.new_person_alias))
+            compose.onNodeWithText(label(R.string.new_person_alias)).performTextInput("Ana prueba")
+            capture("person-alias-admin-light", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("person-alias-admin-dark", compose.onNode(isDialog()))
+            click(label(R.string.save_album))
+            await("Ana prueba")
+            click(label(R.string.add_person_alias))
+            await(label(R.string.admin_token))
+            click(label(R.string.cancel))
             val ana = runBlocking { client.people().single { it.name == "Ana" } }
             val linkedAlbum =
                 runBlocking { client.albums("person:${ana.id}", 0).entries }
