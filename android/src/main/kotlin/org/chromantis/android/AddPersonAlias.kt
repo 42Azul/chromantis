@@ -38,7 +38,8 @@ internal fun AddPersonAlias(
         title = {
             Text(
                 stringResource(
-                    if (originalAlias == null) R.string.add_person_alias else R.string.correct_person_alias
+                    if (originalAlias == null) R.string.add_person_alias
+                    else R.string.correct_person_alias
                 )
             )
         },
@@ -64,7 +65,13 @@ internal fun AddPersonAlias(
                         enabled = !busy && !confirming,
                     )
                     if (confirming) {
-                        Text(stringResource(R.string.confirm_alias_change, originalAlias.orEmpty(), alias.trim()))
+                        Text(
+                            stringResource(
+                                R.string.confirm_alias_change,
+                                originalAlias.orEmpty(),
+                                alias.trim(),
+                            )
+                        )
                     }
                 }
                 error?.let { Text(stringResource(it)) }
@@ -92,9 +99,9 @@ internal fun AddPersonAlias(
                                 .onFailure { error = errorLabel(it) }
                         } else {
                             attempt {
-                                if (originalAlias == null) client.addAlias(id, alias)
-                                else client.correctAlias(id, originalAlias, alias)
-                            }
+                                    if (originalAlias == null) client.addAlias(id, alias)
+                                    else client.correctAlias(id, originalAlias, alias)
+                                }
                                 .onSuccess { onSaved() }
                                 .onFailure { error = errorLabel(it) }
                         }
