@@ -14,7 +14,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -69,19 +71,35 @@ internal fun PersonDirectoryDetail(
     onPhotos: () -> Unit,
     onAlbums: () -> Unit,
 ) {
+    var editing by remember { mutableStateOf(false) }
+    var revision by remember { mutableIntStateOf(0) }
+    if (editing) {
+        AddPersonAlias(
+            api,
+            id,
+            onClose = { editing = false },
+            onSaved = {
+                revision++
+                editing = false
+            },
+        )
+    }
     Button(onClick = onPhotos) { Text(stringResource(R.string.confirmed_photo_search)) }
     TextButton(onClick = onAlbums) { Text(stringResource(R.string.person_albums)) }
-    LoadContent(onExpired, load = { api.personAliases(id) }) { aliases ->
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            item {
-                Text(
-                    stringResource(
-                        if (aliases.isEmpty()) R.string.person_no_aliases
-                        else R.string.person_aliases
+    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.add_person_alias)) }
+    key(revision) {
+        LoadContent(onExpired, load = { api.personAliases(id) }) { aliases ->
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                item {
+                    Text(
+                        stringResource(
+                            if (aliases.isEmpty()) R.string.person_no_aliases
+                            else R.string.person_aliases
+                        )
                     )
-                )
+                }
+                items(aliases) { alias -> Text(alias) }
             }
-            items(aliases) { alias -> Text(alias) }
         }
     }
 }

@@ -79,6 +79,12 @@
     <string name="people_in_album">Personas que aparecen</string>
     <string name="album_people_explanation">Vincula personas al álbum. Puedes corregir un vínculo desmarcándolo y guardando.</string>
     <string name="person_albums">Álbumes vinculados</string>
+    <string name="add_person_alias">Añadir alias</string>
+    <string name="admin_access">Acceso administrativo</string>
+    <string name="admin_token">Token de chat administrativo</string>
+    <string name="admin_temporary">Se usa solo mientras esta ventana permanece abierta.</string>
+    <string name="admin_connect">Verificar acceso</string>
+    <string name="new_person_alias">Nuevo alias</string>
     <string name="person_aliases">Alias guardados</string>
     <string name="person_no_aliases">Sin alias guardados</string>
     <string name="people_filter">Buscar persona por nombre o alias</string>
