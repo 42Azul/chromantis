@@ -477,7 +477,7 @@ class ApplicationService:
                 raise ValueError(f"Unknown person: {identifier}")
             normalized = normalize_text(alias)
             if normalized not in {normalize_text(value) for value in detail.aliases}:
-                raise ValueError("The alias to replace no longer exists.")
+                raise AuthOperationError("person_alias_changed", "The alias changed. Reload the person.", 409)
             self.repository.remove_person_alias(detail.id, alias, connection=connection)
             updated = self.repository.add_person_alias(detail.id, replacement, connection=connection)
             self.repository.record_audit_event(

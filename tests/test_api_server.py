@@ -363,7 +363,8 @@ except ScanBusy:
         self.assertEqual(self.repository.get_person_detail(other.id).display_name, "Inés")
         self.assertEqual(self.request("GET", "/people?name=Anita", family_secret=secret)[1]["items"], [])
         self.assertEqual(self.request("GET", "/people?name=Ani", family_secret=secret)[1]["items"][0]["id"], ana.id)
-        self.assertEqual(self.request("PATCH", route, "admin-token", payload)[0], 400)
+        self.assertEqual(self.request("PATCH", route, "admin-token", payload)[0], 409)
+        self.assertEqual(self.repository.get_person_detail(ana.id).aliases, ("Ani",))
         event = self.repository.list_audit_events()[0]
         self.assertEqual((event.action, event.actor_chat_id), ("replace_person_alias", 102))
 

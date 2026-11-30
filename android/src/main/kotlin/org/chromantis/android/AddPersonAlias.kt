@@ -31,6 +31,7 @@ internal fun AddPersonAlias(
     var alias by remember { mutableStateOf(originalAlias.orEmpty()) }
     var confirming by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf(false) }
+    var conflict by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
@@ -89,11 +90,16 @@ internal fun AddPersonAlias(
                     }
                 }
                 error?.let { Text(stringResource(it)) }
+                if (conflict) {
+                    TextButton(onClick = onSaved) {
+                        Text(stringResource(R.string.reload_person_aliases))
+                    }
+                }
             }
         },
         confirmButton = {
             Button(
-                enabled = !busy && if (admin == null) token.isNotBlank() else alias.isNotBlank(),
+                enabled = !busy && !conflict && if (admin == null) token.isNotBlank() else alias.isNotBlank(),
                 onClick = {
                     busy = true
                     error = null
@@ -121,7 +127,11 @@ internal fun AddPersonAlias(
                                     }
                                 }
                                 .onSuccess { onSaved() }
-                                .onFailure { error = errorLabel(it) }
+                                .onFailure {
+                                    conflict = it.hasStatus(409)
+                                    error =
+                                        if (conflict) R.string.person_alias_changed else errorLabel(it)
+                                }
                         }
                         busy = false
                     }

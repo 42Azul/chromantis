@@ -833,6 +833,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android alias removal:** After administrative verification, the alias editor offers Remove alias with a dedicated confirmation naming the alias. Cancel keeps the alias; confirming refreshes the person detail through the existing DELETE endpoint. The synthetic Compose v2 walkthrough rejects a viewer credential, recovers with an administrator, cancels one removal and confirms another, then checks the remaining alias and a fresh credential prompt. Both confirmation appearances are captured. Android delivers removal; web retains its existing tools. Next: verify stale correction feedback and credential clearing on activity recreation, and repeat alias management on a physical phone.
 
+**Android stale alias recovery:** A correction whose original alias has disappeared returns a shared 409 conflict. Android explains the concurrent change, blocks repeated confirmation and offers Reload aliases, which closes the administrative editor and reads the current person list. The synthetic HTTP test preserves the winning alias and links; the Compose v2 walkthrough changes the alias through a second synthetic admin client, checks both conflict appearances, reloads the winner and continues normal alias management. Android delivers this recovery; web receives the explicit API conflict. Next: verify credential clearing on activity recreation and alias management on a physical phone.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated
