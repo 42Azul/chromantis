@@ -45,7 +45,6 @@ class FamilyComposeTest {
     @get:Rule val compose = createComposeRule(effectContext = AndroidUiDispatcher.Main)
 
     private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
-        compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
         Log.i("ChromantisFixture", "Capture $name")
         if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
         if (Build.VERSION.SDK_INT < 29) return
@@ -98,7 +97,6 @@ class FamilyComposeTest {
 
     @Test
     fun signInBrowseCurateAndFindAnaInBothAppearances() {
-        compose.mainClock.autoAdvance = false
         runWalkthrough()
     }
 
@@ -126,15 +124,10 @@ class FamilyComposeTest {
         fun label(id: Int) = context.getString(id)
         fun await(text: String) {
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
             }
         }
-        fun click(text: String) {
-            compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
-            compose.onNodeWithText(text).performClick()
-            compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
-        }
+        fun click(text: String) = compose.onNodeWithText(text).performClick()
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
             compose.setContent {
@@ -210,7 +203,6 @@ class FamilyComposeTest {
             val album = runBlocking { client.albums("2023", 0).entries.single() }
             await(albumDisplayTitle(album.title))
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose
                     .onAllNodesWithTag("cover:${album.path}", useUnmergedTree = true)
                     .fetchSemanticsNodes()
@@ -247,7 +239,6 @@ class FamilyComposeTest {
             await(label(R.string.review_album))
             val visiblePhotos = runBlocking { client.photos(album.path, 0).entries }
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 visiblePhotos.all { photo ->
                     compose
                         .onAllNodesWithTag("thumbnail:${photo.path}", useUnmergedTree = true)
@@ -258,7 +249,6 @@ class FamilyComposeTest {
             capture("gallery-light")
             val tagShortcut = context.getString(R.string.search_album_by_tag, "excursion")
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose
                     .onAllNodesWithContentDescription(tagShortcut)
                     .fetchSemanticsNodes()
@@ -289,7 +279,6 @@ class FamilyComposeTest {
             compose.onNodeWithText(label(R.string.save_selection)).assertIsNotEnabled()
             click(label(R.string.make_collage))
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose
                     .onAllNodesWithContentDescription(label(R.string.collage_preview))
                     .fetchSemanticsNodes()
@@ -563,7 +552,6 @@ class FamilyComposeTest {
             compose.onNodeWithContentDescription(moveFirst).performScrollTo().performClick()
             compose.onNodeWithContentDescription(removeExtra).assertDoesNotExist()
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose
                     .onAllNodesWithContentDescription(label(R.string.collage_preview))
                     .fetchSemanticsNodes()
@@ -630,7 +618,6 @@ class FamilyComposeTest {
             click(photo.title)
             val photoShortcut = context.getString(R.string.search_photo_by_tag, "romeria")
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose
                     .onAllNodesWithContentDescription(photoShortcut)
                     .fetchSemanticsNodes()
@@ -810,7 +797,6 @@ class FamilyComposeTest {
             capture("person-alias-admin-dark", compose.onNode(isDialog()))
             click(label(R.string.save_album))
             compose.waitUntil(15000) {
-                compose.runOnUiThread { compose.mainClock.advanceTimeByFrame() }
                 compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
             }
             await("Ana prueba")
