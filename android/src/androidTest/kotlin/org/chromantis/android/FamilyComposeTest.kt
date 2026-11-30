@@ -796,7 +796,9 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("person-alias-admin-dark", compose.onNode(isDialog()))
             click(label(R.string.save_album))
-            compose.waitUntil(15000) { compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty() }
+            compose.waitUntil(15000) {
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
             await("Ana prueba")
             click(label(R.string.add_person_alias))
             await(label(R.string.admin_token))
