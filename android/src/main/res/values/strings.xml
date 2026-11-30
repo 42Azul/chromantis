@@ -79,6 +79,9 @@
     <string name="people_in_album">Personas que aparecen</string>
     <string name="album_people_explanation">Vincula personas al álbum. Puedes corregir un vínculo desmarcándolo y guardando.</string>
     <string name="person_albums">Álbumes vinculados</string>
+    <string name="remove_person_alias">Retirar alias</string>
+    <string name="confirm_alias_remove">Retirar «%1$s» de los alias de esta persona.</string>
+    <string name="confirm_alias_remove_action">Confirmar retirada</string>
     <string name="correct_person_alias">Corregir alias</string>
     <string name="correct_alias_action">Corregir %1$s</string>
     <string name="confirm_alias_change">Cambiar «%1$s» por «%2$s».</string>

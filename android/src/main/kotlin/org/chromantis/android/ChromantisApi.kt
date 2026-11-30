@@ -136,6 +136,12 @@ internal class ChromantisApi(
         }
     }
 
+    suspend fun removeAlias(id: String, alias: String) {
+        withContext(Dispatchers.IO) {
+            request("DELETE", "/admin/people/${encode(id)}/aliases?alias=${encode(alias)}") { Unit }
+        }
+    }
+
     suspend fun years() = EntryPage(json("/years").getJSONArray("items").mapObjects(::yearEntry))
 
     suspend fun refineAlbums(query: String, text: String, tag: String? = null): AlbumRefinement =

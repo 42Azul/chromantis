@@ -821,6 +821,45 @@ class FamilyComposeTest {
             }
             await("Ana ejemplo")
             compose.onNodeWithText("Ana prueba").assertDoesNotExist()
+            val correction = context.getString(R.string.correct_alias_action, "Ana ejemplo")
+            click(correction)
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-viewer-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.operation_forbidden))
+            compose.onNodeWithText(label(R.string.admin_token)).performTextClearance()
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-admin-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.new_person_alias))
+            click(label(R.string.remove_person_alias))
+            await(label(R.string.confirm_alias_remove_action))
+            click(label(R.string.cancel))
+            compose.waitUntil(15000) {
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithText("Ana ejemplo").assertExists()
+            click(correction)
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-admin-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.new_person_alias))
+            click(label(R.string.remove_person_alias))
+            await(label(R.string.confirm_alias_remove_action))
+            capture("person-alias-remove-light", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("person-alias-remove-dark", compose.onNode(isDialog()))
+            click(label(R.string.confirm_alias_remove_action))
+            compose.waitUntil(15000) {
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
+            compose.waitUntil(15000) {
+                compose.onAllNodesWithText("Ana ejemplo").fetchSemanticsNodes().isEmpty()
+            }
+            await("Anita")
             click(label(R.string.add_person_alias))
             await(label(R.string.admin_token))
             click(label(R.string.cancel))

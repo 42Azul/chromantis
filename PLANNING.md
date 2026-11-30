@@ -831,6 +831,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android alias correction:** A saved alias offers Correct, which reuses the temporary administrative credential dialog, preloads the current alias and asks for confirmation of the old and new values before the shared atomic replacement. The synthetic Compose v2 flow adds an alias, corrects it, confirms the refreshed list and reopens a credential-free dialog, with confirmation captures in both appearances. Android delivers correction; web keeps its existing tools. Next: add explicit alias removal and test denied roles, stale edits and cancellation in the native editor.
 
+**Android alias removal:** After administrative verification, the alias editor offers Remove alias with a dedicated confirmation naming the alias. Cancel keeps the alias; confirming refreshes the person detail through the existing DELETE endpoint. The synthetic Compose v2 walkthrough rejects a viewer credential, recovers with an administrator, cancels one removal and confirms another, then checks the remaining alias and a fresh credential prompt. Both confirmation appearances are captured. Android delivers removal; web retains its existing tools. Next: verify stale correction feedback and credential clearing on activity recreation, and repeat alias management on a physical phone.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

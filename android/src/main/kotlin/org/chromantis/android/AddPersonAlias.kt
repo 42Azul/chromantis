@@ -30,6 +30,7 @@ internal fun AddPersonAlias(
     var admin by remember { mutableStateOf<ChromantisApi?>(null) }
     var alias by remember { mutableStateOf(originalAlias.orEmpty()) }
     var confirming by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
@@ -64,7 +65,20 @@ internal fun AddPersonAlias(
                         singleLine = true,
                         enabled = !busy && !confirming,
                     )
-                    if (confirming) {
+                    if (originalAlias != null && !confirming) {
+                        TextButton(
+                            enabled = !busy,
+                            onClick = {
+                                removing = true
+                                confirming = true
+                            },
+                        ) {
+                            Text(stringResource(R.string.remove_person_alias))
+                        }
+                    }
+                    if (confirming && removing) {
+                        Text(stringResource(R.string.confirm_alias_remove, originalAlias.orEmpty()))
+                    } else if (confirming) {
                         Text(
                             stringResource(
                                 R.string.confirm_alias_change,
@@ -99,8 +113,12 @@ internal fun AddPersonAlias(
                                 .onFailure { error = errorLabel(it) }
                         } else {
                             attempt {
-                                    if (originalAlias == null) client.addAlias(id, alias)
-                                    else client.correctAlias(id, originalAlias, alias)
+                                    when {
+                                        removing ->
+                                            client.removeAlias(id, requireNotNull(originalAlias))
+                                        originalAlias == null -> client.addAlias(id, alias)
+                                        else -> client.correctAlias(id, originalAlias, alias)
+                                    }
                                 }
                                 .onSuccess { onSaved() }
                                 .onFailure { error = errorLabel(it) }
@@ -113,6 +131,7 @@ internal fun AddPersonAlias(
                     stringResource(
                         when {
                             admin == null -> R.string.admin_connect
+                            removing -> R.string.confirm_alias_remove_action
                             confirming -> R.string.confirm_alias_save
                             else -> R.string.save_album
                         }
