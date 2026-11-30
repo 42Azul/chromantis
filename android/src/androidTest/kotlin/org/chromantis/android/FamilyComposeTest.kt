@@ -780,6 +780,21 @@ class FamilyComposeTest {
             capture("person-detail-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             capture("person-detail-light")
+            click(label(R.string.add_person_alias))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-admin-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.new_person_alias))
+            compose.onNodeWithText(label(R.string.new_person_alias)).performTextInput("Ana prueba")
+            capture("person-alias-admin-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("person-alias-admin-dark")
+            click(label(R.string.save_album))
+            await("Ana prueba")
+            click(label(R.string.add_person_alias))
+            await(label(R.string.admin_token))
+            click(label(R.string.cancel))
             val ana = runBlocking { client.people().single { it.name == "Ana" } }
             val linkedAlbum =
                 runBlocking { client.albums("person:${ana.id}", 0).entries }

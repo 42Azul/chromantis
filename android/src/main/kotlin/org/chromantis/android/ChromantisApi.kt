@@ -70,7 +70,11 @@ internal data class ReviewAlbum(
     val suggestions: List<Suggestion>,
 )
 
-internal class ChromantisApi(address: String, val secret: String? = null) {
+internal class ChromantisApi(
+    address: String,
+    val secret: String? = null,
+    private val adminToken: String? = null,
+) {
     val origin = parseOrigin(address)
     private val thumbnailRequests = Semaphore(2)
     private val thumbnails =
@@ -98,6 +102,25 @@ internal class ChromantisApi(address: String, val secret: String? = null) {
             withContext(Dispatchers.IO) { request("DELETE", "/family/session") { Unit } }
         } finally {
             thumbnails.evictAll()
+        }
+    }
+
+    suspend fun administrativeClient(token: String): ChromantisApi {
+        val client = ChromantisApi(origin, adminToken = token.trim())
+        val role = client.json("/auth/me").getJSONObject("item").getString("role")
+        if (role != "owner" && role != "admin") throw HttpFailure(403)
+        return client
+    }
+
+    suspend fun addAlias(id: String, alias: String) {
+        withContext(Dispatchers.IO) {
+            request(
+                "POST",
+                "/admin/people/${encode(id)}/aliases",
+                JSONObject().put("alias", alias.trim()),
+            ) {
+                Unit
+            }
         }
     }
 
@@ -370,6 +393,7 @@ internal class ChromantisApi(address: String, val secret: String? = null) {
             connection.useCaches = false
             connection.requestMethod = method
             secret?.let { connection.setRequestProperty("Cookie", "chromantis_family=$it") }
+            adminToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             if (method != "GET") connection.setRequestProperty("Origin", origin)
             body?.let {
                 val bytes = it.toString().encodeToByteArray()
