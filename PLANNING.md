@@ -829,6 +829,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android temporary alias administration:** The person detail can verify an existing administrative chat token and add an alias through the existing admin API. The credential and editor state live only in the dialog's memory, separate from the persisted family session; reopening requires verification. The synthetic Compose walkthrough verifies access, saves an alias, observes the refreshed directory and reopens an empty credential form, with both editor appearances captured. Verification uses the stable Compose 2026.04.01 timing release, AndroidUiDispatcher.Main, isolated instrumentation processes and Android window screenshots. The full 33-JVM/13-emulator suite passed before publication. Android delivers this first editor; web retains its existing administrator tools. Next: connect alias correction/removal with explicit confirmation and check role rejection, cancellation and process recreation.
 
+**Android alias correction:** A saved alias offers Correct, which reuses the temporary administrative credential dialog, preloads the current alias and asks for confirmation of the old and new values before the shared atomic replacement. The synthetic Compose flow adds an alias, corrects it, confirms the refreshed list and reopens a credential-free dialog, with confirmation captures in both appearances. Android delivers correction; web keeps its existing tools. Next: add explicit alias removal and test denied roles, stale edits and cancellation in the native editor.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

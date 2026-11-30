@@ -124,6 +124,18 @@ internal class ChromantisApi(
         }
     }
 
+    suspend fun correctAlias(id: String, alias: String, replacement: String) {
+        withContext(Dispatchers.IO) {
+            request(
+                "PATCH",
+                "/admin/people/${encode(id)}/aliases",
+                JSONObject().put("alias", alias).put("replacement", replacement.trim()),
+            ) {
+                Unit
+            }
+        }
+    }
+
     suspend fun years() = EntryPage(json("/years").getJSONArray("items").mapObjects(::yearEntry))
 
     suspend fun refineAlbums(query: String, text: String, tag: String? = null): AlbumRefinement =

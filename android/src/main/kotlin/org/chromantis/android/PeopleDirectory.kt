@@ -72,11 +72,13 @@ internal fun PersonDirectoryDetail(
     onAlbums: () -> Unit,
 ) {
     var editing by remember { mutableStateOf(false) }
+    var originalAlias by remember { mutableStateOf<String?>(null) }
     var revision by remember { mutableIntStateOf(0) }
     if (editing) {
         AddPersonAlias(
             api,
             id,
+            originalAlias = originalAlias,
             onClose = { editing = false },
             onSaved = {
                 revision++
@@ -86,7 +88,14 @@ internal fun PersonDirectoryDetail(
     }
     Button(onClick = onPhotos) { Text(stringResource(R.string.confirmed_photo_search)) }
     TextButton(onClick = onAlbums) { Text(stringResource(R.string.person_albums)) }
-    TextButton(onClick = { editing = true }) { Text(stringResource(R.string.add_person_alias)) }
+    TextButton(
+        onClick = {
+            originalAlias = null
+            editing = true
+        }
+    ) {
+        Text(stringResource(R.string.add_person_alias))
+    }
     key(revision) {
         LoadContent(onExpired, load = { api.personAliases(id) }) { aliases ->
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -98,7 +107,19 @@ internal fun PersonDirectoryDetail(
                         )
                     )
                 }
-                items(aliases) { alias -> Text(alias) }
+                items(aliases) { alias ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(alias, Modifier.weight(1f))
+                        TextButton(
+                            onClick = {
+                                originalAlias = alias
+                                editing = true
+                            }
+                        ) {
+                            Text(stringResource(R.string.correct_alias_action, alias))
+                        }
+                    }
+                }
             }
         }
     }

@@ -800,6 +800,25 @@ class FamilyComposeTest {
                 compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
             }
             await("Ana prueba")
+            click(context.getString(R.string.correct_alias_action, "Ana prueba"))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-admin-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.new_person_alias))
+            compose.onNodeWithText(label(R.string.new_person_alias)).performTextClearance()
+            compose.onNodeWithText(label(R.string.new_person_alias)).performTextInput("Ana ejemplo")
+            click(label(R.string.save_album))
+            await(label(R.string.confirm_alias_save))
+            capture("person-alias-correction-dark", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("person-alias-correction-light", compose.onNode(isDialog()))
+            click(label(R.string.confirm_alias_save))
+            compose.waitUntil(15000) {
+                compose.onAllNodes(isDialog()).fetchSemanticsNodes().isEmpty()
+            }
+            await("Ana ejemplo")
+            compose.onNodeWithText("Ana prueba").assertDoesNotExist()
             click(label(R.string.add_person_alias))
             await(label(R.string.admin_token))
             click(label(R.string.cancel))

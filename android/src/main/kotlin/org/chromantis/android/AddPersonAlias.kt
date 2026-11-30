@@ -24,16 +24,24 @@ internal fun AddPersonAlias(
     id: String,
     onClose: () -> Unit,
     onSaved: () -> Unit,
+    originalAlias: String? = null,
 ) {
     var token by remember { mutableStateOf("") }
     var admin by remember { mutableStateOf<ChromantisApi?>(null) }
-    var alias by remember { mutableStateOf("") }
+    var alias by remember { mutableStateOf(originalAlias.orEmpty()) }
+    var confirming by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     AlertDialog(
         onDismissRequest = { if (!busy) onClose() },
-        title = { Text(stringResource(R.string.add_person_alias)) },
+        title = {
+            Text(
+                stringResource(
+                    if (originalAlias == null) R.string.add_person_alias else R.string.correct_person_alias
+                )
+            )
+        },
         text = {
             Column {
                 if (admin == null) {
@@ -53,8 +61,11 @@ internal fun AddPersonAlias(
                         onValueChange = { if (it.length <= 100) alias = it },
                         label = { Text(stringResource(R.string.new_person_alias)) },
                         singleLine = true,
-                        enabled = !busy,
+                        enabled = !busy && !confirming,
                     )
+                    if (confirming) {
+                        Text(stringResource(R.string.confirm_alias_change, originalAlias.orEmpty(), alias.trim()))
+                    }
                 }
                 error?.let { Text(stringResource(it)) }
             }
@@ -66,6 +77,11 @@ internal fun AddPersonAlias(
                     busy = true
                     error = null
                     val client = admin
+                    if (client != null && originalAlias != null && !confirming) {
+                        confirming = true
+                        busy = false
+                        return@Button
+                    }
                     scope.launch {
                         if (client == null) {
                             attempt { api.administrativeClient(token) }
@@ -75,7 +91,10 @@ internal fun AddPersonAlias(
                                 }
                                 .onFailure { error = errorLabel(it) }
                         } else {
-                            attempt { client.addAlias(id, alias) }
+                            attempt {
+                                if (originalAlias == null) client.addAlias(id, alias)
+                                else client.correctAlias(id, originalAlias, alias)
+                            }
                                 .onSuccess { onSaved() }
                                 .onFailure { error = errorLabel(it) }
                         }
@@ -85,7 +104,11 @@ internal fun AddPersonAlias(
             ) {
                 Text(
                     stringResource(
-                        if (admin == null) R.string.admin_connect else R.string.save_album
+                        when {
+                            admin == null -> R.string.admin_connect
+                            confirming -> R.string.confirm_alias_save
+                            else -> R.string.save_album
+                        }
                     )
                 )
             }
