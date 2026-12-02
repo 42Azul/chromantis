@@ -102,10 +102,9 @@ class LauncherLifecycleTest {
             requireNotNull(scenario).recreate()
             await(label(R.string.add_person_alias))
             click(label(R.string.add_person_alias))
-            compose.onNodeWithText(label(R.string.admin_token)).assertTextEquals(
-                label(R.string.admin_token),
-                "",
-            )
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .assertTextEquals(label(R.string.admin_token), "")
             click(label(R.string.cancel))
             click(label(R.string.folders))
             await("2023")
