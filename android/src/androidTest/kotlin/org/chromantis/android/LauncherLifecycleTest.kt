@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performScrollTo
@@ -106,7 +107,11 @@ class LauncherLifecycleTest {
                 .onNodeWithText(label(R.string.admin_token))
                 .assertTextEquals(label(R.string.admin_token), "")
             click(label(R.string.cancel))
-            click(label(R.string.folders))
+            repeat(2) {
+                compose
+                    .onNodeWithContentDescription(label(R.string.back))
+                    .performSemanticsAction(SemanticsActions.OnClick)
+            }
             await("2023")
 
             click("2023")
