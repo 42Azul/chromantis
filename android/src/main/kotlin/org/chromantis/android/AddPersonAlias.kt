@@ -99,7 +99,10 @@ internal fun AddPersonAlias(
         },
         confirmButton = {
             Button(
-                enabled = !busy && !conflict && if (admin == null) token.isNotBlank() else alias.isNotBlank(),
+                enabled =
+                    !busy &&
+                        !conflict &&
+                        if (admin == null) token.isNotBlank() else alias.isNotBlank(),
                 onClick = {
                     busy = true
                     error = null
@@ -130,7 +133,8 @@ internal fun AddPersonAlias(
                                 .onFailure {
                                     conflict = it.hasStatus(409)
                                     error =
-                                        if (conflict) R.string.person_alias_changed else errorLabel(it)
+                                        if (conflict) R.string.person_alias_changed
+                                        else errorLabel(it)
                                 }
                         }
                         busy = false

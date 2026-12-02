@@ -822,16 +822,15 @@ class FamilyComposeTest {
             await("Ana ejemplo")
             compose.onNodeWithText("Ana prueba").assertDoesNotExist()
             val adminClient = runBlocking { client.administrativeClient("synthetic-admin-only") }
-            val adminPersonId = runBlocking { client.people().single { it.name == "Ana" }.id }.toString()
+            val adminPersonId =
+                runBlocking { client.people().single { it.name == "Ana" }.id }.toString()
             click(context.getString(R.string.correct_alias_action, "Ana ejemplo"))
             compose
                 .onNodeWithText(label(R.string.admin_token))
                 .performTextInput("synthetic-admin-only")
             click(label(R.string.admin_connect))
             await(label(R.string.new_person_alias))
-            runBlocking {
-                adminClient.correctAlias(adminPersonId, "Ana ejemplo", "Ana actual")
-            }
+            runBlocking { adminClient.correctAlias(adminPersonId, "Ana ejemplo", "Ana actual") }
             compose.onNodeWithText(label(R.string.new_person_alias)).performTextClearance()
             compose.onNodeWithText(label(R.string.new_person_alias)).performTextInput("Ana antigua")
             click(label(R.string.save_album))
