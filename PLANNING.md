@@ -835,6 +835,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android stale alias recovery:** A correction whose original alias has disappeared returns a shared 409 conflict. Android explains the concurrent change, blocks repeated confirmation and offers Reload aliases, which closes the administrative editor and reads the current person list. The synthetic HTTP test preserves the winning alias and links; the Compose v2 walkthrough changes the alias through a second synthetic admin client, checks both conflict appearances, reloads the winner and continues normal alias management. Android delivers this recovery; web receives the explicit API conflict. Next: verify credential clearing on activity recreation and alias management on a physical phone.
 
+**Android administrative lifecycle regression:** The real launcher walkthrough now verifies an administrator, recreates the activity while the alias editor is open, reopens it and asserts an empty credential field before continuing family browsing. Validation pending Android CI; no production behavior is changed. Next: verify this check in the emulator and repeat on a physical phone.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

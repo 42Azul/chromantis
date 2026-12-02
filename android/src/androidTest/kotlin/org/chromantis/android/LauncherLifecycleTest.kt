@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -86,6 +87,28 @@ class LauncherLifecycleTest {
             await("2023")
             compose.waitUntil(15000) { settings.contains("session_encrypted") }
             assertFalse(settings.contains("session"))
+
+            click(label(R.string.settings))
+            click(label(R.string.people_directory))
+            await("Ana")
+            click("Ana")
+            await(label(R.string.add_person_alias))
+            click(label(R.string.add_person_alias))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-admin-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.new_person_alias))
+            requireNotNull(scenario).recreate()
+            await(label(R.string.add_person_alias))
+            click(label(R.string.add_person_alias))
+            compose.onNodeWithText(label(R.string.admin_token)).assertTextEquals(
+                label(R.string.admin_token),
+                "",
+            )
+            click(label(R.string.cancel))
+            click(label(R.string.folders))
+            await("2023")
 
             click("2023")
             await("Excursion")
