@@ -68,7 +68,11 @@ internal fun StartIndexScan(api: ChromantisApi, onClose: () -> Unit, onStarted: 
                     }
                 },
             ) {
-                Text(stringResource(if (owner == null) R.string.admin_connect else R.string.index_start))
+                Text(
+                    stringResource(
+                        if (owner == null) R.string.admin_connect else R.string.index_start
+                    )
+                )
             }
         },
         dismissButton = {
