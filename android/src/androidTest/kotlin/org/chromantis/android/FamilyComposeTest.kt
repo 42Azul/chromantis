@@ -939,7 +939,7 @@ class FamilyComposeTest {
             await(label(R.string.index_scan_accepted))
             compose.waitUntil(15000) {
                 runBlocking {
-                    client.albums("2025", 0).entries.any {
+                    client.albums("2025", 0, name = "recuerdo").entries.any {
                         it.path == "2025/2025-01-02_recuerdo_nuevo"
                     }
                 }
