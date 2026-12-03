@@ -242,3 +242,5 @@ Usa la misma APK para todas las filas y anota su compilación o commit, la versi
 | Abre una portada, guarda un original y una selección, y comparte una foto sintética desde el menú de Android. | Se ve la portada, los archivos guardados se abren en la galería y la app receptora abre la foto compartida. | |
 
 Para cada fallo, anota los pasos mínimos, lo que apareció en pantalla y quién hará el seguimiento. Deja pendiente cualquier fila que el archivo de prueba o el dispositivo no permitan comprobar.
+
+En Ajustes → Índice, Buscar carpetas nuevas pide una credencial temporal del propietario y una confirmación aparte. Actualiza el estado para consultar el resultado. La credencial se descarta al cerrar el diálogo.

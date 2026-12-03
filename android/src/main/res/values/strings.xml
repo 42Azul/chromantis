@@ -243,4 +243,8 @@
     <string name="discard_photo_review_message">Las decisiones de esta revisión aún no se han guardado.</string>
     <string name="discard_photo_review">Descartar</string>
     <string name="continue_photo_review">Continuar revisión</string>
+    <string name="index_start">Buscar carpetas nuevas</string>
+    <string name="index_owner_explanation">Requiere la credencial del propietario. Se usa solo mientras este diálogo está abierto.</string>
+    <string name="index_confirm_start">Se actualizará el catálogo en segundo plano, sin modificar las fotos originales.</string>
+    <string name="index_scan_accepted">Escaneo solicitado. Actualiza el estado para consultar el resultado.</string>
 </resources>

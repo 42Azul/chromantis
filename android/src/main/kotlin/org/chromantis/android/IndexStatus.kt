@@ -5,6 +5,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -41,6 +42,17 @@ internal fun indexStatus(response: JSONObject): IndexStatus {
 @Composable
 internal fun IndexStatusScreen(api: ChromantisApi, onExpired: () -> Unit) {
     var revision by remember { mutableIntStateOf(0) }
+    var starting by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(false) }
+    if (starting) {
+        StartIndexScan(api, onClose = { starting = false }, onStarted = {
+            starting = false
+            started = true
+            revision++
+        })
+    }
+    TextButton(onClick = { starting = true }) { Text(stringResource(R.string.index_start)) }
+    if (started) Text(stringResource(R.string.index_scan_accepted))
     Text(stringResource(R.string.index_explanation))
     key(revision) {
         LoadContent(onExpired, load = { api.indexStatus() }) { status ->

@@ -242,3 +242,5 @@ Use the same APK for every row and record its build or commit, the Android versi
 | Open a cover, save one original and a selection, and share a synthetic photo through the Android share sheet. | The cover appears, saved files open in the phone gallery, and the receiving app opens the shared photo. | |
 
 For each failure, record the shortest reproduction, what appeared on screen and who will follow up. Leave any row unrun if the fixture or device cannot exercise it.
+
+In Settings → Index, Search for new folders asks for a temporary owner credential and a separate confirmation. Refresh the status to see the result. The credential is discarded when closing the dialog.
