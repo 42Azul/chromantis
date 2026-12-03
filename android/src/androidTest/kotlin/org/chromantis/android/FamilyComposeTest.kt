@@ -923,6 +923,21 @@ class FamilyComposeTest {
             await("Ana")
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             click(label(R.string.settings))
+            click(label(R.string.index_title))
+            await(label(R.string.index_start))
+            click(label(R.string.index_start))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-owner-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.index_confirm_start))
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("index-owner-light", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("index-owner-dark", compose.onNode(isDialog()))
+            click(label(R.string.cancel))
+            compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+            click(label(R.string.settings))
             click(label(R.string.sign_out))
             await(label(R.string.connect_title))
         } finally {
