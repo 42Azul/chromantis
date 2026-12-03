@@ -112,6 +112,22 @@ internal class ChromantisApi(
         return client
     }
 
+    suspend fun ownerClient(token: String): ChromantisApi {
+        val client = ChromantisApi(origin, adminToken = token.trim())
+        val role = client.json("/auth/me").getJSONObject("item").getString("role")
+        if (role != "owner") throw HttpFailure(403)
+        return client
+    }
+
+    suspend fun startIndexScan(): Long =
+        withContext(Dispatchers.IO) {
+            request("POST", "/sync/runs") { connection ->
+                JSONObject(connection.inputStream.bufferedReader().use { it.readText() })
+                    .getJSONObject("item")
+                    .getLong("id")
+            }
+        }
+
     suspend fun addAlias(id: String, alias: String) {
         withContext(Dispatchers.IO) {
             request(

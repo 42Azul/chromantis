@@ -837,6 +837,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android administrative lifecycle regression:** The real launcher walkthrough now verifies an administrator, recreates the activity while the alias editor is open, reopens it and asserts an empty credential field before continuing family browsing. Verified in Android CI run 46959353019: 33 JVM and 13 emulator tests pass, including the full launcher flow after returning through People. No production behavior is changed. Web delivery is unchanged. Next: repeat alias management on a physical phone and evaluate the separate native owner-only index trigger.
 
+**Android owner scan client (pending validation):** The native client can verify an owner-only temporary credential and submit the existing option-free scan request, returning its run ID. It creates a separate bearer client and does not persist the credential. Next: add synthetic owner/admin/family denial and scan acceptance coverage, then connect a confirmation dialog in Index status and inspect both themes. This is preparation, not a delivered family action; web scan delivery is unchanged.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated
