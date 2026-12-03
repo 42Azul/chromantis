@@ -53,12 +53,15 @@ def open_fixture(
             archive.rename(root / "disconnected")
         repository.authorize_chat(101, role="admin")
         repository.authorize_chat(102, role="viewer")
+        repository.authorize_chat(103, role="owner")
         app = ApplicationService(repository)
         identity, invite = app.family_access.invite("Android fixture")
         handler = make_api_handler(
             app,
             api_token="synthetic-fixture-only",
-            api_chat_tokens=((101, "synthetic-admin-only"), (102, "synthetic-viewer-only")),
+            api_chat_tokens=((101, "synthetic-admin-only"), (102, "synthetic-viewer-only"),
+                             (103, "synthetic-owner-only")),
+            start_index_scan=lambda: 17,
             image_fetcher=lambda path: source.read_bytes(
                 path,
                 max_bytes=1 if missing_preview and path == "2024/2024-07-01_playa/Photo_04.jpg"

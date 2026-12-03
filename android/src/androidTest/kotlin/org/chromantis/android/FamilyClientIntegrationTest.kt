@@ -55,6 +55,11 @@ class FamilyClientIntegrationTest {
             assertTrue(store.save(origin, signedIn.secret!!))
             val client = ChromantisApi(origin, familySessionStore(settings, name).restore(origin))
             assertTrue(client.years().entries.any { it.title == "2024" })
+            expectStatus(403) { client.ownerClient("synthetic-admin-only") }
+            expectStatus(403) { client.ownerClient("synthetic-viewer-only") }
+            expectStatus(403) { client.startIndexScan() }
+            val owner = client.ownerClient("synthetic-owner-only")
+            assertEquals(17L, owner.startIndexScan())
             val album = client.albums("2024", 0).entries.single()
             val first = client.photos(album.path, 0)
             assertEquals(30, first.entries.size)
