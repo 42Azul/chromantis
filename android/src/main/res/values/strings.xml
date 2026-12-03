@@ -247,4 +247,5 @@
     <string name="index_owner_explanation">Requiere la credencial del propietario. Se usa solo mientras este diálogo está abierto.</string>
     <string name="index_confirm_start">Se actualizará el catálogo en segundo plano, sin modificar las fotos originales.</string>
     <string name="index_scan_accepted">Escaneo solicitado. Actualiza el estado para consultar el resultado.</string>
+    <string name="index_confirm_action">Iniciar escaneo</string>
 </resources>

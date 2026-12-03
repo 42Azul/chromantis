@@ -935,7 +935,16 @@ class FamilyComposeTest {
             capture("index-owner-light", compose.onNode(isDialog()))
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("index-owner-dark", compose.onNode(isDialog()))
-            click(label(R.string.cancel))
+            click(label(R.string.index_confirm_action))
+            await(label(R.string.index_scan_accepted))
+            compose.waitUntil(15000) {
+                runBlocking {
+                    client.albums("2025", 0).entries.any {
+                        it.path == "2025/2025-01-02_recuerdo_nuevo"
+                    }
+                }
+            }
+            click(label(R.string.index_refresh))
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             click(label(R.string.settings))
             click(label(R.string.sign_out))

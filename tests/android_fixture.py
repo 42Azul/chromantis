@@ -56,12 +56,21 @@ def open_fixture(
         repository.authorize_chat(103, role="owner")
         app = ApplicationService(repository)
         identity, invite = app.family_access.invite("Android fixture")
+        def start_scan():
+            if index_only:
+                return 17
+            added = archive / "2025/2025-01-02_recuerdo_nuevo"
+            added.mkdir(parents=True, exist_ok=True)
+            with Image.new("RGB", (64, 64), "green") as image:
+                image.save(added / "Nueva.jpg")
+            return ArchiveScanner(source, repository, PathParser()).start_incremental()
+
         handler = make_api_handler(
             app,
             api_token="synthetic-fixture-only",
             api_chat_tokens=((101, "synthetic-admin-only"), (102, "synthetic-viewer-only"),
                              (103, "synthetic-owner-only")),
-            start_index_scan=lambda: 17,
+            start_index_scan=start_scan,
             image_fetcher=lambda path: source.read_bytes(
                 path,
                 max_bytes=1 if missing_preview and path == "2024/2024-07-01_playa/Photo_04.jpg"
