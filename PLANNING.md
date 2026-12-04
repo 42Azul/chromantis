@@ -143,6 +143,24 @@ Reviewed against `main` and the family product requests on 2026-11-22. Keep the 
 
 Delivered: persistent-key signing succeeded in Android verification run 46243837959. The Android release workflow publishes the verified APK and checksum as GitHub Release assets after successful main builds, with a permanent direct download linked in README. The initial release publication passed in run 46244564306. Keep the signing key backed up privately.
 
+## Simple private setup and reconnection
+
+**Status:** `Ready Next` for a setup spike and Android onboarding. Audit the actual home deployment before choosing a network provider.
+
+**Family outcome:** The owner configures private connectivity and HTTPS once. A family member installs the signed APK, pairs once, and subsequently opens the app without typing an address or starting a terminal. After a NAS or phone restart, connectivity and the existing scoped session recover automatically where the platform supports it.
+
+**Preferred trial:** Evaluate Tailscale on the NAS and Android, with MagicDNS and Tailscale Serve proxying HTTPS to the existing loopback API. Keep application invitations and revocation as the app access layer, and restrict network policy to the required server/port. Check the household size against the current Personal plan and test compatibility with another VPN on Android. Offer Android always-on VPN guidance and a connection-settings shortcut where supported. Verify Serve proxy headers against Chromantis origin and local-proxy checks before recommending configuration. Keep any existing private-network deployment usable.
+
+**One-time owner setup:** Extend the existing setup with a resumable connect/check command that detects existing configuration, preserves secrets, reports the stable HTTPS address, and checks startup after reboot. Show the proposed changes before applying host or network settings. Generate a short-lived pairing QR/link containing the intended server and an expiring one-time family invitation. Avoid owner credentials in pairing output. Validate HTTPS origin and show the server identity before redemption; keep QR secrets out of logs and third-party QR services.
+
+**Android daily experience:** Pair by QR or manual fallback, retain the server address and existing Keystore-protected session, and reconnect on app open. Distinguish an unreachable NAS, unavailable private network, expired session and an HTTPS error. Offer a specific recovery action, preserve the current navigation and avoid repeated sign-in for temporary outages. The app should not claim a VPN is disconnected based solely on a failed API request.
+
+**SSH alternative:** Document a saved SSH host alias with a dedicated key and verified host fingerprint for owner maintenance and the existing desktop tunnel. Assess automatic reconnection for that maintenance workflow. Compare WireGuard configuration if existing household infrastructure supports it. Evaluate phone setup, certificate maintenance, revocation and recovery cost before choosing an alternative.
+
+**Spike acceptance:** Record first setup and repeat-use steps on one NAS and Android phone. Test NAS reboot, phone reboot, Wi-Fi to mobile-data transition, temporary outage, device revocation and recovery with a new invitation. Verify only the intended application service is reachable under the network policy. Report CPU/idle memory, external dependencies and actual free-plan limits. Publish a small implementation decision and one executable next increment. Physical deployment is a separate authorized operation.
+
+**Official references checked 2026-12-04:** [Serve](https://tailscale.com/docs/features/tailscale-serve), [HTTPS](https://tailscale.com/docs/how-to/set-up-https-certificates), [Android](https://tailscale.com/docs/install/android), and [Personal plan](https://tailscale.com/docs/account/manage-plans/free-plans-discounts).
+
 ## Current State
 
 Chromantis currently provides:
