@@ -936,6 +936,20 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("index-owner-dark", compose.onNode(isDialog()))
             click(label(R.string.index_confirm_action))
+            await(label(R.string.index_already_running))
+            capture("index-busy-dark", compose.onNode(isDialog()))
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("index-busy-light", compose.onNode(isDialog()))
+            click(label(R.string.index_refresh))
+            await(label(R.string.index_start))
+            click(label(R.string.index_start))
+            await(label(R.string.admin_token))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-owner-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.index_confirm_start))
+            click(label(R.string.index_confirm_action))
             await(label(R.string.index_scan_accepted))
             compose.waitUntil(15000) {
                 runBlocking {

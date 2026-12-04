@@ -56,9 +56,20 @@ def open_fixture(
         repository.authorize_chat(103, role="owner")
         app = ApplicationService(repository)
         identity, invite = app.family_access.invite("Android fixture")
+        first_scan_request = True
+
         def start_scan():
+            nonlocal first_scan_request
             if index_only:
                 return 17
+            if first_scan_request:
+                first_scan_request = False
+                scanner = ArchiveScanner(source, repository, PathParser())
+                lock = scanner._acquire_scan_lock()
+                try:
+                    return scanner.start_incremental()
+                finally:
+                    lock.close()
             added = archive / "2025/2025-01-02_recuerdo_nuevo"
             added.mkdir(parents=True, exist_ok=True)
             with Image.new("RGB", (64, 64), "green") as image:
