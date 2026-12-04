@@ -17,9 +17,15 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import kotlinx.coroutines.launch
 
 @Composable
-internal fun StartIndexScan(api: ChromantisApi, onClose: () -> Unit, onStarted: () -> Unit) {
+internal fun StartIndexScan(
+    api: ChromantisApi,
+    onClose: () -> Unit,
+    onStarted: () -> Unit,
+    onInspect: () -> Unit,
+) {
     var token by remember { mutableStateOf("") }
     var owner by remember { mutableStateOf<ChromantisApi?>(null) }
+    var conflict by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
@@ -48,6 +54,10 @@ internal fun StartIndexScan(api: ChromantisApi, onClose: () -> Unit, onStarted: 
             Button(
                 enabled = !busy && (owner != null || token.isNotBlank()),
                 onClick = {
+                    if (conflict) {
+                        onInspect()
+                        return@Button
+                    }
                     busy = true
                     error = null
                     scope.launch {
@@ -62,7 +72,12 @@ internal fun StartIndexScan(api: ChromantisApi, onClose: () -> Unit, onStarted: 
                         } else {
                             attempt { client.startIndexScan() }
                                 .onSuccess { onStarted() }
-                                .onFailure { error = errorLabel(it) }
+                                .onFailure {
+                                    conflict = it.hasStatus(409)
+                                    error =
+                                        if (conflict) R.string.index_already_running
+                                        else errorLabel(it)
+                                }
                         }
                         busy = false
                     }
@@ -70,7 +85,11 @@ internal fun StartIndexScan(api: ChromantisApi, onClose: () -> Unit, onStarted: 
             ) {
                 Text(
                     stringResource(
-                        if (owner == null) R.string.admin_connect else R.string.index_confirm_action
+                        when {
+                            conflict -> R.string.index_refresh
+                            owner == null -> R.string.admin_connect
+                            else -> R.string.index_confirm_action
+                        }
                     )
                 )
             }

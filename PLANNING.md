@@ -839,6 +839,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android owner scan delivery:** The native client can verify an owner-only temporary credential and submit the existing option-free scan request, returning its run ID. It creates a separate bearer client and does not persist the credential. Owner/admin/family denial and simulated acceptance passed Android CI. Index status now opens a temporary owner credential dialog with a separate confirmation and read-only refresh after acceptance. Verified in Android CI run 47223255981: 33 JVM and 13 emulator tests pass. The Compose flow confirms a real incremental scan, discovers a newly added synthetic album among more than 40 albums and refreshes the status. Confirmation captures were inspected in light and dark. Android now delivers the owner scan action; web scan delivery is unchanged. Next: verify on a physical phone, improve feedback for an already-running scan and verify cancellation leaves the index untouched.
 
+**Android scan contention recovery (pending validation):** A 409 scan conflict explains that another scan is running and changes confirmation into a read-only status refresh. Closing the dialog drops the temporary owner client. Next: exercise real scan-lock contention from Compose, inspect both themes and verify no second mutation on refresh before publication. Web remains unchanged.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

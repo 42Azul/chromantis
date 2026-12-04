@@ -248,4 +248,5 @@
     <string name="index_confirm_start">Se actualizará el catálogo en segundo plano, sin modificar las fotos originales.</string>
     <string name="index_scan_accepted">Escaneo solicitado. Actualiza el estado para consultar el resultado.</string>
     <string name="index_confirm_action">Iniciar escaneo</string>
+    <string name="index_already_running">Ya hay un escaneo en curso. Consulta el estado antes de iniciar otro.</string>
 </resources>

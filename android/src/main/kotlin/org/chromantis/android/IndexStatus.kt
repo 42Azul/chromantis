@@ -48,6 +48,10 @@ internal fun IndexStatusScreen(api: ChromantisApi, onExpired: () -> Unit) {
         StartIndexScan(
             api,
             onClose = { starting = false },
+            onInspect = {
+                starting = false
+                revision++
+            },
             onStarted = {
                 starting = false
                 started = true
