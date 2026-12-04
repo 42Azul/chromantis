@@ -86,7 +86,7 @@ internal fun StartIndexScan(
                 Text(
                     stringResource(
                         when {
-                            conflict -> R.string.index_refresh
+                            conflict -> R.string.index_view_status
                             owner == null -> R.string.admin_connect
                             else -> R.string.index_confirm_action
                         }

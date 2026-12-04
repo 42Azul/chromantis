@@ -940,7 +940,7 @@ class FamilyComposeTest {
             capture("index-busy-dark", compose.onNode(isDialog()))
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             capture("index-busy-light", compose.onNode(isDialog()))
-            click(label(R.string.index_refresh))
+            click(label(R.string.index_view_status))
             await(label(R.string.index_start))
             click(label(R.string.index_start))
             await(label(R.string.admin_token))
