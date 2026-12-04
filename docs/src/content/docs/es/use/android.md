@@ -244,3 +244,5 @@ Usa la misma APK para todas las filas y anota su compilación o commit, la versi
 Para cada fallo, anota los pasos mínimos, lo que apareció en pantalla y quién hará el seguimiento. Deja pendiente cualquier fila que el archivo de prueba o el dispositivo no permitan comprobar.
 
 En Ajustes → Índice, Buscar carpetas nuevas pide una credencial temporal del propietario y una confirmación aparte. Actualiza el estado para consultar el resultado. La credencial se descarta al cerrar el diálogo.
+
+Si ya hay un escaneo activo, pulsa **Ver estado** para consultarlo sin iniciar otro. Al cerrar el diálogo se descarta la credencial temporal.

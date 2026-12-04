@@ -244,3 +244,5 @@ Use the same APK for every row and record its build or commit, the Android versi
 For each failure, record the shortest reproduction, what appeared on screen and who will follow up. Leave any row unrun if the fixture or device cannot exercise it.
 
 In Settings → Index, Search for new folders asks for a temporary owner credential and a separate confirmation. Refresh the status to see the result. The credential is discarded when closing the dialog.
+
+If a scan is already active, choose **View status** to inspect it without starting another. Closing the dialog discards the temporary credential.
