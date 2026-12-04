@@ -875,6 +875,8 @@ Use the [Android guide recording sheet](docs/src/content/docs/use/android.md#phy
 
 **Android scan contention recovery:** A 409 scan conflict explains that another scan is running and changes confirmation into a read-only status refresh. Closing the dialog drops the temporary owner client. Verified in Android CI run 47349421837: 33 JVM and 13 emulator tests pass. The synthetic flow acquires the real scanner lock, receives the conflict, opens read-only status, requires a fresh credential and completes a later scan. Both conflict appearances were inspected. Android delivers this recovery; web remains unchanged. Next: verify on a physical phone and add explicit cancellation/no-write coverage.
 
+**Android scan cancellation regression (pending validation):** The synthetic Compose flow cancels after owner verification, compares index status before and after, reopens a fresh credential prompt and continues through the first-request lock conflict and successful scan. Next: verify this regression in CI; physical-phone checks remain open. No production behavior changes.
+
 ### MVP 19D — Chat Search and Local Model Comparison
 
 **Status:** `In Progress` — rules-first chat delivered; bounded model comparison deferred until the family flow is validated

@@ -32,6 +32,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
+import org.junit.Assert.assertEquals
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -926,6 +927,17 @@ class FamilyComposeTest {
             click(label(R.string.index_title))
             await(label(R.string.index_start))
             click(label(R.string.index_start))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-owner-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.index_confirm_start))
+            val beforeCancel = runBlocking { client.indexStatus() }
+            click(label(R.string.cancel))
+            await(label(R.string.index_start))
+            assertEquals(beforeCancel, runBlocking { client.indexStatus() })
+            click(label(R.string.index_start))
+            await(label(R.string.admin_token))
             compose
                 .onNodeWithText(label(R.string.admin_token))
                 .performTextInput("synthetic-owner-only")
