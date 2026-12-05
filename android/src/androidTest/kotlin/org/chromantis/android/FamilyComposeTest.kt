@@ -83,6 +83,44 @@ class FamilyComposeTest {
     }
 
     @Test
+    fun retriesTemporaryOutageWithoutExpiringSession() {
+        val dark = mutableStateOf(false)
+        var attempts = 0
+        var expirations = 0
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark.value) darkPalette else lightPalette) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(16.dp)) {
+                        LoadContent(
+                            onExpired = { expirations++ },
+                            load = {
+                                attempts++
+                                if (attempts == 1)
+                                    throw java.net.ConnectException("synthetic outage")
+                                "Playa · 2024"
+                            },
+                        ) {
+                            androidx.compose.material3.Text(it)
+                        }
+                    }
+                }
+            }
+        }
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        compose.onNodeWithText(context.getString(R.string.server_unreachable)).assertIsDisplayed()
+        capture("connection-retry-light")
+        compose.runOnIdle { dark.value = true }
+        compose.onNodeWithText(context.getString(R.string.server_unreachable)).assertIsDisplayed()
+        capture("connection-retry-dark")
+        compose.onNodeWithText(context.getString(R.string.retry)).performClick()
+        compose.onNodeWithText("Playa · 2024").assertIsDisplayed()
+        compose.runOnIdle {
+            assertEquals(2, attempts)
+            assertEquals(0, expirations)
+        }
+    }
+
+    @Test
     fun rendersDarkSignIn() {
         compose.setContent {
             MaterialTheme(colorScheme = darkPalette) {
