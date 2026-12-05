@@ -1311,6 +1311,10 @@ internal fun errorLabel(error: Throwable) =
         error is FolderNameUnsupported -> R.string.folder_name_unsupported
         error is AnniversaryUnsupported -> R.string.album_anniversary_unsupported
         error is SSLException -> R.string.untrusted_certificate
+        error is java.net.UnknownHostException ||
+            error is java.net.ConnectException ||
+            error is java.net.SocketTimeoutException ||
+            error is java.net.NoRouteToHostException -> R.string.server_unreachable
         error.hasStatus(404) || error.hasStatus(422) -> R.string.content_unavailable
         error.hasStatus(403) -> R.string.operation_forbidden
         else -> R.string.request_failed
