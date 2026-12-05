@@ -4,6 +4,8 @@ This file tracks delivery status, upcoming MVPs, and the implementation directio
 
 `README.md` is the project index. The [documentation sources](docs/src/content/docs/) cover installation, usage, maintenance, and development. This document explains what is already shipped, what is ready next, and what is intentionally deferred.
 
+**Signed APK installation gate:** CI now installs the final, persistently signed APK on its disposable emulator and requires a successful launcher start and a running app process before uploading it for release. Shell syntax is checked; the first signed main run must confirm device execution. This does not replace physical-phone upgrade/session checks. Web is unchanged.
+
 ## Status Legend
 
 - `Done`: shipped and reflected in the current codebase

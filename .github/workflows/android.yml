@@ -143,6 +143,13 @@ jobs:
           cd "$output"
           sha256sum Chromantis-debug.apk > SHA256SUMS.txt
           sha256sum --check SHA256SUMS.txt
+          # Only the disposable CI emulator is cleared, after the integration suite.
+          adb uninstall org.chromantis.android
+          adb install -t "$output/Chromantis-debug.apk"
+          launch="$(adb shell am start -W -n org.chromantis.android/.ExplorerActivity)"
+          printf '%s\n' "$launch"
+          grep -Eq '^Status: ok' <<< "$launch"
+          adb shell pidof org.chromantis.android
           echo "verified=true" >> "$GITHUB_OUTPUT"
       - name: Upload verified test APK
         if: steps.sign-apk.outputs.verified == 'true'
