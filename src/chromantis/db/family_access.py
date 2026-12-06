@@ -30,7 +30,9 @@ class FamilyAccess:
     def __init__(self, repository: Repository):
         self.repository = repository
 
-    def invite(self, label: str) -> tuple[int, str]:
+    def invite(self, label: str, *, expires_in_seconds: int = 86400) -> tuple[int, str]:
+        if type(expires_in_seconds) is not int or not 60 <= expires_in_seconds <= 86400:
+            raise ValueError("La invitación debe durar entre 60 y 86400 segundos.")
         label = label.strip()
         if not 1 <= len(label) <= 80:
             raise ValueError("Escribe un nombre de entre 1 y 80 caracteres.")
@@ -41,7 +43,7 @@ class FamilyAccess:
             row = connection.execute(
                 """INSERT INTO family_access (label, secret_hash, kind, expires_at)
                    VALUES (?, ?, 'invite', ?)""",
-                (label, _digest(code), (now + timedelta(days=1)).isoformat()),
+                (label, _digest(code), (now + timedelta(seconds=expires_in_seconds)).isoformat()),
             )
             return int(row.lastrowid), code
 
