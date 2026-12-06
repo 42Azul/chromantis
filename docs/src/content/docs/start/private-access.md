@@ -55,3 +55,5 @@ Chromantis stores hashes of the invitation and session secrets in SQLite. Redeem
 The link expires in seven days. Anyone holding it can view that album and its details until expiry or revocation. Choose **Revoke** (*Revocar*) in the same panel to block the next gallery, thumbnail, or original request. Sharing an album grants access only to that album, through your existing private network or tunnel.
 
 For a short invitation, run `python scripts/family_access.py invite "Family phone" --minutes 10` on the owner host. The code works with existing Android/manual sign-in, expires after ten minutes and can be redeemed once. The default remains 24 hours. Treat the displayed code as a secret.
+
+Add `--server https://photos.example` to the invitation command to output versioned pairing JSON. It contains the one-time code and is secret. Android JSON import is not available yet; use the server and invitation fields in manual sign-in. Only an HTTPS origin without credentials or a path is accepted.

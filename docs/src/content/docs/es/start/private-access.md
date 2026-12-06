@@ -55,3 +55,5 @@ Chromantis guarda en SQLite los hashes de los secretos de invitación y sesión.
 El enlace caduca a los siete días. Quien lo tenga puede ver el álbum y sus detalles hasta que caduque o lo revoques. Pulsa **Revocar** para bloquear la siguiente solicitud de la galería, una miniatura o un original. El acceso se limita a ese álbum y funciona a través de la red privada o el túnel que ya usas.
 
 Para una invitación breve, ejecuta `python scripts/family_access.py invite "Móvil familiar" --minutes 10` en el equipo del propietario. El código funciona con el acceso manual actual de Android, caduca a los diez minutos y solo se puede canjear una vez. Por defecto sigue durando 24 horas. Trata el código mostrado como un secreto.
+
+Añade `--server https://photos.example` al comando de invitación para obtener JSON de emparejado versionado. Contiene el código de un solo uso y es secreto. Android todavía no importa este JSON; usa los campos de servidor e invitación en el acceso manual. Solo se acepta un origen HTTPS sin credenciales ni ruta.
