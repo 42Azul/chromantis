@@ -13,10 +13,15 @@ from chromantis.db.repository import Repository
 def main() -> None:
     parser = argparse.ArgumentParser(description="Gestiona el acceso familiar local de Chromantis.")
     commands = parser.add_subparsers(dest="command", required=True)
-    commands.add_parser("invite", help="Crea un código de un solo uso durante 24 horas.").add_argument("label")
+    invite = commands.add_parser("invite", help="Crea un código de un solo uso.")
+    invite.add_argument("label")
+    invite.add_argument("--minutes", type=int, default=1440, help="Validez entre 1 y 1440 minutos (por defecto: 1440).")
     commands.add_parser("list", help="Lista invitaciones y sesiones vigentes.")
     commands.add_parser("revoke", help="Elimina una invitación o sesión.").add_argument("id", type=int)
     args = parser.parse_args()
+
+    if args.command == "invite" and not 1 <= args.minutes <= 1440:
+        parser.error("--minutes debe estar entre 1 y 1440.")
 
     config = AppConfig.from_env()
     repository = Repository(config.sqlite_path)
@@ -26,10 +31,10 @@ def main() -> None:
         if not (config.api_chat_tokens or config.api_token):
             parser.error("Configura primero un token de API para proteger el archivo.")
         try:
-            identity, code = access.invite(args.label)
+            identity, code = access.invite(args.label, expires_in_seconds=args.minutes * 60)
         except ValueError as error:
             parser.error(str(error))
-        print(f"Invitación {identity}. Abre «Acceso familiar» en el navegador y pega el código en 24 horas.")
+        print(f"Invitación {identity}. Pega el código en Acceso familiar antes de {args.minutes} minutos.")
         print(code)
     elif args.command == "revoke":
         if not 1 <= args.id < 2**63 or not access.revoke(args.id):
