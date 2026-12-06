@@ -251,4 +251,7 @@
     <string name="index_already_running">Ya hay un escaneo en curso. Consulta el estado antes de iniciar otro.</string>
     <string name="index_view_status">Ver estado</string>
     <string name="server_unreachable">No se puede conectar con el servidor. Comprueba la conexión y, si usas una red privada, que esté disponible. Después pulsa Reintentar; no necesitas volver a vincular la app.</string>
+    <string name="pairing_input">Invitación de configuración (opcional)</string>
+    <string name="apply_pairing">Rellenar y revisar servidor</string>
+    <string name="invalid_pairing">La invitación de configuración no es válida.</string>
 </resources>

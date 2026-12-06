@@ -742,6 +742,7 @@ private fun Heading(title: String, back: (() -> Unit)? = null) {
 internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisApi) -> Unit) {
     var origin by rememberSaveable { mutableStateOf(address) }
     var code by remember { mutableStateOf("") }
+    var pairingInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(if (expired) R.string.expired_session else null) }
     val scope = rememberCoroutineScope()
@@ -810,6 +811,30 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                 )
+                OutlinedTextField(
+                    value = pairingInput,
+                    onValueChange = { pairingInput = it.take(4096) },
+                    label = { Text(stringResource(R.string.pairing_input)) },
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(
+                    enabled = !busy && pairingInput.isNotBlank(),
+                    onClick = {
+                        try {
+                            val invitation = parsePairingInvitation(pairingInput)
+                            origin = invitation.server
+                            code = invitation.invitation
+                            pairingInput = ""
+                            error = null
+                        } catch (_: Exception) {
+                            error = R.string.invalid_pairing
+                        }
+                    },
+                ) {
+                    Text(stringResource(R.string.apply_pairing))
+                }
                 OutlinedTextField(
                     value = origin,
                     onValueChange = { origin = it },
