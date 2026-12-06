@@ -183,6 +183,22 @@ Delivered: persistent-key signing succeeded in Android verification run 46243837
 
 **Deliverable and acceptance:** Commit a comparison and go/no-go decision with measured results, remaining risks and the smallest Android-first implementation increment. Demonstrate pairing once and reopening the synthetic app without manual VPN interaction, denial of anonymous and revoked image requests, and recovery after an outage. Production exposure of the family NAS requires the owner's separate deployment instruction.
 
+## Local server administration console
+
+**Status:** `Ready Next` for an initial read-only console. Reuse existing administration, scan history, configuration and audit services. Keep Android family delivery priorities and use this console to simplify owner setup and diagnosis.
+
+**Owner outcome:** Open a local web page on the NAS to inspect server health, API activity and configuration, and carry out bounded maintenance tasks. Support remote owner access through the existing authenticated SSH local-forward workflow.
+
+**Network boundary:** Run the console on a dedicated loopback listener bound explicitly to 127.0.0.1 and, if enabled, ::1. Keep its routes outside the family API listener and every HTTPS tunnel/proxy publication. Validate the actual socket peer and an explicit Host allowlist; forwarded headers cannot grant local access. Protect the console with owner authentication or a CLI-issued short-lived local session, exact-origin checks and CSRF protection for writes. Test cross-origin requests and DNS rebinding defenses. A loopback bind alone does not establish owner identity.
+
+**First increment — status and calls:** Show version, uptime, API/bot state, last successful index, current scan, SQLite readiness, preview-cache usage and recent sanitized errors. Add a bounded API-call summary by route template, response status, latency and time window. Reuse existing measurements where possible; otherwise introduce a small bounded in-memory aggregate. Redact query strings, tokens, invitation codes, headers, photo paths and family identities. Offer manual refresh and modest optional polling while the page is visible. Mark missing or unavailable measurements clearly and measure monitoring overhead.
+
+**Configuration increment:** Display effective safe settings and their source, with secrets masked. Add a small allowlist of editable settings, input validation, previewed changes and an explicit indication of restart requirements. Save atomically with restrictive file permissions and a recoverable prior configuration. Reuse existing parsing and restart mechanisms; expose only supported operations. Initial candidates are preview budgets, indexing settings and connection diagnostics. Secret rotation uses a dedicated write-only flow.
+
+**Maintenance increment:** Reuse the owner scan trigger and lock, scan history, invitation/session revocation and backup verification tools. Show progress and actionable failures. Keep restore and other destructive recovery in the CLI until a separate reviewed workflow is defined. Every action must check authorization server-side and use service calls with fixed arguments.
+
+**Acceptance:** Synthetic fixtures demonstrate a healthy instance, failed source, scan in progress and recovered failure; the last complete index stays visible. Verify request summaries are bounded and redacted. Confirm the console is unreachable from LAN interfaces and the family tunnel, and rejects unauthenticated writes, unapproved Host headers and cross-origin requests. Validate configuration failure and rollback without corrupting existing settings. Complete a synthetic browser walkthrough in light/dark mode and document the local address and SSH-forward command.
+
 ## Current State
 
 Chromantis currently provides:
