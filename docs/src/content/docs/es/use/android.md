@@ -250,3 +250,5 @@ Para cada fallo, anota los pasos mínimos, lo que apareció en pantalla y quién
 En Ajustes → Índice, Buscar carpetas nuevas pide una credencial temporal del propietario y una confirmación aparte. Actualiza el estado para consultar el resultado. La credencial se descarta al cerrar el diálogo.
 
 Si ya hay un escaneo activo, pulsa **Ver estado** para consultarlo sin iniciar otro. Al cerrar el diálogo se descarta la credencial temporal.
+
+Para importar el JSON del propietario en Android, pégalo en **Invitación de configuración (opcional)** y pulsa **Rellenar y revisar servidor**. Revisa la dirección HTTPS visible y pulsa el botón de acceso para canjear la invitación. Rellenar los campos no contacta con el servidor. Sigue disponible la entrada manual de dirección y código.

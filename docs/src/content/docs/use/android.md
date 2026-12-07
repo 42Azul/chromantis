@@ -250,3 +250,5 @@ For each failure, record the shortest reproduction, what appeared on screen and 
 In Settings → Index, Search for new folders asks for a temporary owner credential and a separate confirmation. Refresh the status to see the result. The credential is discarded when closing the dialog.
 
 If a scan is already active, choose **View status** to inspect it without starting another. Closing the dialog discards the temporary credential.
+
+To import the owner pairing JSON on Android, paste it into **Invitación de configuración (opcional)** and select **Rellenar y revisar servidor**. Review the displayed HTTPS address, then select the sign-in button to redeem the invitation. Filling the fields does not contact the server. Manual address/code entry remains available.
