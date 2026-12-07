@@ -205,9 +205,27 @@ class FamilyComposeTest {
             compose.onNodeWithTag("chromantis-mark").assertIsDisplayed()
             capture("sign-in-light")
             compose
-                .onNodeWithText(label(R.string.code_label))
+                .onNodeWithText(label(R.string.pairing_input))
                 .performScrollTo()
-                .performTextInput(config.getString("ui_code"))
+                .performTextInput("invalid")
+            compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
+            compose.onNodeWithText(label(R.string.invalid_pairing)).assertExists()
+            val pairing =
+                JSONObject()
+                    .put("version", 1)
+                    .put("server", config.getString("ui_origin"))
+                    .put("invitation", config.getString("ui_code"))
+                    .toString()
+            compose.onNodeWithText(label(R.string.pairing_input)).performTextReplacement(pairing)
+            compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
+            compose
+                .onNodeWithText(label(R.string.address_label))
+                .assertTextContains(config.getString("ui_origin"))
+            compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().assertExists()
+            capture("pairing-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("pairing-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await("2023")
             capture("folders-light")
