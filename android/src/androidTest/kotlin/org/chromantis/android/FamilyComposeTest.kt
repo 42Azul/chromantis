@@ -210,6 +210,23 @@ class FamilyComposeTest {
                 .performTextInput("invalid")
             compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
             compose.onNodeWithText(label(R.string.invalid_pairing)).assertExists()
+            val rejectedPairing =
+                JSONObject()
+                    .put("version", 1)
+                    .put("server", config.getString("ui_origin"))
+                    .put("invitation", "a".repeat(43))
+                    .toString()
+            compose
+                .onNodeWithText(label(R.string.pairing_input))
+                .performTextReplacement(rejectedPairing)
+            compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
+            compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
+            await(label(R.string.invalid_code))
+            compose.runOnIdle { assertEquals(null, api.value) }
+            compose
+                .onNodeWithText(label(R.string.address_label))
+                .assertTextContains(config.getString("ui_origin"))
+            compose.onNodeWithText(label(R.string.pairing_input)).performScrollTo()
             val pairing =
                 JSONObject()
                     .put("version", 1)
