@@ -763,7 +763,7 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
                 .fold(
                     onSuccess = onConnected,
                     onFailure = {
-                        error = if (it.hasStatus(401)) R.string.invalid_code else errorLabel(it)
+                        error = signInErrorLabel(it)
                         busy = false
                     },
                 )
@@ -1343,4 +1343,11 @@ internal fun errorLabel(error: Throwable) =
         error.hasStatus(404) || error.hasStatus(422) -> R.string.content_unavailable
         error.hasStatus(403) -> R.string.operation_forbidden
         else -> R.string.request_failed
+    }
+
+internal fun signInErrorLabel(error: Throwable) =
+    when {
+        error.hasStatus(401) -> R.string.invalid_code
+        errorLabel(error) == R.string.server_unreachable -> R.string.sign_in_connection_failed
+        else -> errorLabel(error)
     }
