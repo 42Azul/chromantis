@@ -29,9 +29,10 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 
 ### 3. Short spike for family mobile access without a VPN
 
-**Ready next after the setup check.** Compare Cloudflare Tunnel with a stable HTTPS hostname, one viable alternative, and the existing private-network option as a baseline. Use a disposable service with synthetic data. Record setup steps, whether a domain or account is required, costs, HTTPS termination, provider access to traffic, and how to remove the connector. Prefer a flow where relatives pair once and then open Android over Wi-Fi or mobile data without installing a VPN or managing another account for routine use.
+**Loopback prototype verified.** A disposable HTTPS relay fronts the existing family API and starts paused. The test enabled it, redeemed an invitation once and opened a synthetic photo. Pausing returned 503 for new requests while the direct local API and the separate owner dashboard stayed available. Resuming recovered the same session, and revocation immediately blocked the next photo request. The photo response kept `Cache-Control: no-store`, relay logs held only status codes, and stopping the relay left the local API available.
 
-- Prototype owner controls for enable, pause and resume, with clear status and rollback. Pausing must block remote family requests while preserving local access and the private dashboard.
+- **Decision.** Keep private access as the default. The [provider comparison](docs/src/content/docs/start/private-access.md#mobile-access-spike) identifies Tailscale Funnel as the first candidate for an isolated field trial because it offers a managed hostname without requiring provider accounts on family devices. Public production access remains a no-go pending a separately authorized trial.
+- **Next.** Exercise pause and resume with the existing Android HTTPS client in the emulator. Then verify Wi-Fi and mobile data on a physical device with an approved disposable endpoint before adding controls to the owner dashboard.
 - **Acceptance.** Pair once in Android, reopen the app, switch networks, and recover after an outage or restart. Anonymous and revoked devices cannot load photos. The family endpoint cannot reach the dashboard or unrelated NAS services. Check that private images are not shared-cached and that invitations or session credentials stay out of request logs. Record a go/no-go decision and one follow-up backed by the results.
 - Production exposure or deployment on the family NAS requires separate authorization.
 

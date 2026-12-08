@@ -57,3 +57,21 @@ Chromantis stores hashes of the invitation and session secrets in SQLite. Redeem
 3. Send it privately to someone who can already reach your Chromantis server.
 
 The link expires in seven days. Anyone holding it can view that album and its details until expiry or revocation. Choose **Revoke** (*Revocar*) in the same panel to block the next gallery, thumbnail, or original request. Sharing an album grants access only to that album, through your existing private network or tunnel.
+
+## Mobile access spike
+
+The loopback prototype exercises invitation redemption, a photo request, pausing and resuming access with the same session, revocation and rollback. It uses synthetic data and keeps the owner dashboard on its separate listener. Run it from the checkout with Python and OpenSSL.
+
+```bash
+python -m unittest discover -s tests -p test_family_relay.py -v
+```
+
+Provider documentation reviewed on December 8, 2026.
+
+| Route | Setup and cost | HTTPS and operator controls |
+| --- | --- | --- |
+| Tailscale Serve | Private baseline. The owner and participating devices use a tailnet with HTTPS enabled. The Personal plan includes up to six users. [Serve](https://tailscale.com/docs/features/tailscale-serve) · [Personal plan](https://tailscale.com/pricing) | The node serves HTTPS to authorized tailnet clients. Inspect, turn off or remove the Serve configuration locally. [CLI](https://tailscale.com/docs/reference/tailscale-cli/serve) |
+| Tailscale Funnel | First candidate for a trial. The owner uses a tailnet with MagicDNS, HTTPS and Funnel permission. The family uses a `ts.net` address without a provider account. Funnel is in beta, available on all plans and has bandwidth limits. [Funnel](https://tailscale.com/docs/features/tailscale-funnel) | TLS terminates on the serving node. The relays carry encrypted traffic. Inspect the exact route with `status` and turn it off with `off`. [CLI](https://tailscale.com/docs/reference/tailscale-cli/funnel) |
+| Cloudflare Tunnel | Alternative for a custom hostname. The owner needs a Cloudflare account, a domain on Cloudflare and an outbound `cloudflared` connector. Tunnel is available across plans. Domain registration and terms for large media transfers can affect cost. [Setup](https://developers.cloudflare.com/tunnel/get-started/) · [Routing](https://developers.cloudflare.com/tunnel/concepts/routing/) | HTTPS terminates at the Cloudflare edge for a proxied hostname. Test that the family API stays uncached under the chosen rules. Rollback removes the published route and its DNS mapping, and stops a dedicated connector. [TLS](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full/) · [Cache behavior](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/) |
+
+Keep the private route as the default. The loopback test covers the shared API from an HTTPS client. Provider behavior, Android recovery after a network change and the owner dashboard controls still need their own checks. A public provider trial requires separate approval and a disposable synthetic service.

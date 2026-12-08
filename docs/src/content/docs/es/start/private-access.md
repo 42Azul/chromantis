@@ -57,3 +57,21 @@ Chromantis guarda en SQLite los hashes de los secretos de invitación y sesión.
 3. Envíalo en privado a alguien que ya pueda acceder al servidor de Chromantis.
 
 El enlace caduca a los siete días. Quien lo tenga puede ver el álbum y sus detalles hasta que caduque o lo revoques. Pulsa **Revocar** para bloquear la siguiente solicitud de la galería, una miniatura o un original. El acceso se limita a ese álbum y funciona a través de la red privada o el túnel que ya usas.
+
+## Prueba de acceso desde el móvil
+
+El prototipo local comprueba el canje de una invitación, la apertura de una foto, la pausa y reanudación con la misma sesión, la revocación y la retirada del proxy. Usa datos sintéticos y conserva el panel de propietario en su puerto separado. Ejecuta la prueba desde el repositorio con Python y OpenSSL.
+
+```bash
+python -m unittest discover -s tests -p test_family_relay.py -v
+```
+
+Documentación de los proveedores consultada el 8 de diciembre de 2026.
+
+| Ruta | Configuración y coste | HTTPS y controles del propietario |
+| --- | --- | --- |
+| Tailscale Serve | Referencia privada. El propietario y los dispositivos participantes usan una tailnet con HTTPS habilitado. El plan Personal admite hasta seis usuarios. [Serve](https://tailscale.com/docs/features/tailscale-serve) · [Plan Personal](https://tailscale.com/pricing) | El nodo sirve HTTPS a los clientes autorizados en la tailnet. La configuración de Serve se consulta, desactiva o retira desde el nodo. [CLI](https://tailscale.com/docs/reference/tailscale-cli/serve) |
+| Tailscale Funnel | Primera opción para una prueba. El propietario usa una tailnet con MagicDNS, HTTPS y permiso de Funnel. La familia abre la dirección `ts.net` sin cuenta del proveedor. Funnel está en beta, disponible en todos los planes y sujeto a límites de ancho de banda. [Funnel](https://tailscale.com/docs/features/tailscale-funnel) | TLS termina en el nodo que sirve la aplicación. Los relés transportan tráfico cifrado. Consulta la ruta concreta con `status` y desactívala con `off`. [CLI](https://tailscale.com/docs/reference/tailscale-cli/funnel) |
+| Cloudflare Tunnel | Alternativa con dominio propio. El propietario necesita una cuenta, un dominio en Cloudflare y un conector saliente `cloudflared`. Tunnel está disponible en todos los planes. El registro del dominio y las condiciones para transferir archivos grandes pueden afectar al coste. [Configuración](https://developers.cloudflare.com/tunnel/get-started/) · [Enrutamiento](https://developers.cloudflare.com/tunnel/concepts/routing/) | HTTPS termina en Cloudflare cuando el dominio usa su proxy. Comprueba que las reglas elegidas dejan la API familiar fuera de caché. Para revertir, retira la ruta publicada y su entrada DNS, y detén el conector si está dedicado a ella. [TLS](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full/) · [Caché](https://developers.cloudflare.com/cache/concepts/default-cache-behavior/) |
+
+La ruta privada sigue siendo la opción por defecto. La prueba local cubre la API compartida desde un cliente HTTPS. Quedan por comprobar el proveedor elegido, la recuperación Android al cambiar de red y los controles en el panel. Una prueba pública requiere autorización aparte y un servicio desechable con datos sintéticos.
