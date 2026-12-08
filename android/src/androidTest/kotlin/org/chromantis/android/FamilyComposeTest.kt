@@ -235,6 +235,7 @@ class FamilyComposeTest {
             compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await(label(R.string.sign_in_connection_failed))
+            compose.onNodeWithText(label(R.string.sign_in_connection_failed)).performScrollTo()
             capture("signin-interrupted-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("signin-interrupted-dark")
