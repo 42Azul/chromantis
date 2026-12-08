@@ -12,7 +12,6 @@ import javax.net.ssl.TrustManagerFactory
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -21,39 +20,15 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FamilyClientIntegrationTest {
     @Test
-    fun offlineAlbumCurationSurvivesSessionRestoreAndSignOutRevokesAccess() = runBlocking {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val assets = instrumentation.context.assets
-        assumeTrue(
-            "Start the synthetic HTTPS fixture first.",
-            assets.list("")!!.contains("fixture.json"),
-        )
-        val config = assets.open("fixture.json").bufferedReader().use { JSONObject(it.readText()) }
-        // Trust only the generated fixture certificate in this test process; keep hostname checks.
-        val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null) }
-        val certificate =
-            CertificateFactory.getInstance("X.509")
-                .generateCertificate(config.getString("certificate").byteInputStream())
-        trust.setCertificateEntry("synthetic", certificate)
-        val managers =
-            TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
-                init(trust)
-            }
-        val tls = SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
-        val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
-        val context = instrumentation.targetContext
-        val name = "chromantis_client_test_${UUID.randomUUID()}"
-        val settings = context.getSharedPreferences(name, Context.MODE_PRIVATE)
-        val store = familySessionStore(settings, name)
-        try {
-            HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
+    fun offlineAlbumCurationSurvivesSessionRestoreAndSignOutRevokesAccess() =
+        withFixture { config, store ->
             val origin = config.getString("origin")
             val guest = ChromantisApi(origin)
             expectStatus(401) { guest.years() }
             val signedIn = guest.signIn(config.getString("code"))
             expectStatus(401) { guest.signIn(config.getString("code")) }
             assertTrue(store.save(origin, signedIn.secret!!))
-            val client = ChromantisApi(origin, familySessionStore(settings, name).restore(origin))
+            val client = ChromantisApi(origin, store.restore(origin))
             assertTrue(client.years().entries.any { it.title == "2024" })
             expectStatus(403) { client.ownerClient("synthetic-admin-only") }
             expectStatus(403) { client.ownerClient("synthetic-viewer-only") }
@@ -90,16 +65,72 @@ class FamilyClientIntegrationTest {
             client.signOut()
             expectStatus(401) { client.years() }
             store.clear()
-            assertFalse(settings.contains("session_encrypted"))
-        } finally {
-            HttpsURLConnection.setDefaultSSLSocketFactory(previous)
-            context.deleteSharedPreferences(name)
-            KeyStore.getInstance("AndroidKeyStore").apply {
-                load(null)
-                deleteEntry(name)
+            assertEquals(null, store.restore(origin))
+        }
+
+    @Test
+    fun familyHttpsRelayResumesWithTheStoredSession() = withFixture { config, store ->
+        val origin = config.getString("relay_origin")
+        val guest = ChromantisApi(origin)
+        assertEquals(FamilyAddressStatus.READY, guest.checkFamilyAddress())
+        val code = config.getString("relay_code")
+        val signedIn = guest.signIn(code)
+        expectStatus(401) { guest.signIn(code) }
+        assertTrue(store.save(origin, signedIn.secret!!))
+        val album = signedIn.albums("2024", 0).entries.single()
+        val photo = signedIn.photos(album.path, 0).entries.single()
+        expectStatus(401) { guest.photo(photo.path) }
+
+        // The relay pauses immediately after the first successful photo response.
+        assertEquals(640, signedIn.photo(photo.path).width)
+        expectStatus(503) { signedIn.photo(photo.path) }
+
+        val restored = ChromantisApi(origin, store.restore(origin))
+        assertEquals(640, restored.photo(photo.path).width)
+        restored.signOut()
+        expectStatus(401) { restored.photo(photo.path) }
+    }
+
+    private fun withFixture(action: suspend (JSONObject, FamilySessionStore) -> Unit) =
+        runBlocking {
+            val instrumentation = InstrumentationRegistry.getInstrumentation()
+            val assets = instrumentation.context.assets
+            assumeTrue(
+                "Start the synthetic HTTPS fixture first.",
+                assets.list("")!!.contains("fixture.json"),
+            )
+            val config =
+                assets.open("fixture.json").bufferedReader().use { JSONObject(it.readText()) }
+            // Trust only the generated fixture certificate in this test process; keep hostname
+            // checks.
+            val trust = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null) }
+            val certificate =
+                CertificateFactory.getInstance("X.509")
+                    .generateCertificate(config.getString("certificate").byteInputStream())
+            trust.setCertificateEntry("synthetic", certificate)
+            val managers =
+                TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply {
+                    init(trust)
+                }
+            val tls =
+                SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
+            val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
+            val context = instrumentation.targetContext
+            val name = "chromantis_client_test_${UUID.randomUUID()}"
+            val settings = context.getSharedPreferences(name, Context.MODE_PRIVATE)
+            val store = familySessionStore(settings, name)
+            try {
+                HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
+                action(config, store)
+            } finally {
+                HttpsURLConnection.setDefaultSSLSocketFactory(previous)
+                context.deleteSharedPreferences(name)
+                KeyStore.getInstance("AndroidKeyStore").apply {
+                    load(null)
+                    deleteEntry(name)
+                }
             }
         }
-    }
 
     private suspend fun expectStatus(status: Int, action: suspend () -> Unit) {
         val failure =

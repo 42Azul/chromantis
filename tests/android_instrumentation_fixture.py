@@ -1,15 +1,18 @@
-"""Run an index-only HTTPS fixture and prepare test-APK assets, never app assets."""
+"""Run synthetic HTTPS fixtures and prepare test-APK assets."""
 from __future__ import annotations
 
 import argparse
+from contextlib import ExitStack
 import json
 import signal
+import ssl
 from pathlib import Path
-from threading import Thread
+from threading import Event
 
 from android_fixture import drop_redemption_reply, open_fixture
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
+from family_relay_fixture import family_relay, serve
 
 
 def interrupt(*_):
@@ -26,36 +29,57 @@ def main():
     config.parent.mkdir(parents=True, exist_ok=True)
     signal.signal(signal.SIGTERM, interrupt)
     try:
-        with open_fixture(args.cert, args.key, index_only=True) as (server, _, _, invite):
-            with open_fixture(
+        with ExitStack() as fixtures:
+            server, _, _, invite = fixtures.enter_context(open_fixture(args.cert, args.key, index_only=True))
+            ui_server, ui_db, _, ui_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True, missing_preview=True
-            ) as (ui_server, ui_db, _, ui_invite):
-                repository = Repository(ui_db)
-                for number in range(1, 32):
-                    repository.create_person(f"Persona de prueba {number:02d}")
-                access = FamilyAccess(repository)
-                _, launcher_invite = access.invite("Android launcher fixture")
-                _, interrupted_invite = access.invite("Android interrupted redemption fixture")
-                drop_redemption_reply(ui_server, interrupted_invite)
-                worker = Thread(target=ui_server.serve_forever, daemon=True)
-                worker.start()
-                config.write_text(json.dumps({
-                    'origin': 'https://10.0.2.2:8443',
-                    'code': invite,
-                    'ui_origin': 'https://10.0.2.2:8444',
-                    'ui_code': ui_invite,
-                    'interrupted_code': interrupted_invite,
-                    'launcher_code': launcher_invite,
-                    'certificate': Path(args.cert).read_text(),
-                }))
-                print('Synthetic index-only and visual HTTPS fixtures ready.', flush=True)
-                try:
-                    server.serve_forever()
-                except KeyboardInterrupt:
-                    pass
-                finally:
-                    ui_server.shutdown()
-                    worker.join(timeout=5)
+            ))
+            upstream, _, _, relay_invite = fixtures.enter_context(open_fixture(
+                args.cert, args.key, port=0, beach_photos=1, behind_local_proxy=True
+            ))
+            repository = Repository(ui_db)
+            for number in range(1, 32):
+                repository.create_person(f"Persona de prueba {number:02d}")
+            access = FamilyAccess(repository)
+            _, launcher_invite = access.invite("Android launcher fixture")
+            _, interrupted_invite = access.invite("Android interrupted redemption fixture")
+            drop_redemption_reply(ui_server, interrupted_invite)
+
+            tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            tls.load_cert_chain(args.cert, args.key)
+            enabled = Event()
+            enabled.set()
+            paused_once = False
+
+            def pause_after_first_photo(path, status):
+                nonlocal paused_once
+                if path.startswith("/api/v1/image?"):
+                    if status == 200 and not paused_once:
+                        paused_once = True
+                        enabled.clear()
+                    elif status == 503:
+                        enabled.set()
+
+            for fixture in (ui_server, upstream, family_relay(
+                upstream.server_port, tls, enabled, port=8445, before_response=pause_after_first_photo
+            )):
+                fixtures.enter_context(serve(fixture))
+            config.write_text(json.dumps({
+                'origin': 'https://10.0.2.2:8443',
+                'code': invite,
+                'ui_origin': 'https://10.0.2.2:8444',
+                'ui_code': ui_invite,
+                'interrupted_code': interrupted_invite,
+                'launcher_code': launcher_invite,
+                'relay_origin': 'https://10.0.2.2:8445',
+                'relay_code': relay_invite,
+                'certificate': Path(args.cert).read_text(),
+            }))
+            print('Synthetic index-only, visual and relay HTTPS fixtures ready.', flush=True)
+            try:
+                server.serve_forever()
+            except KeyboardInterrupt:
+                pass
     finally:
         config.unlink(missing_ok=True)
 

@@ -66,6 +66,8 @@ The loopback prototype exercises invitation redemption, a photo request, pausing
 python -m unittest discover -s tests -p test_family_relay.py -v
 ```
 
+Android CI also runs the existing HTTPS client through the local relay. It opens a synthetic photo, receives a temporary 503 and uses the stored session to open the photo again after access resumes. This verifies recovery in the emulator. Switching between Wi-Fi and mobile data still needs a physical phone and an approved test endpoint.
+
 Provider documentation reviewed on December 8, 2026.
 
 | Route | Setup and cost | HTTPS and operator controls |

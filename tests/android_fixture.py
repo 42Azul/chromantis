@@ -38,6 +38,7 @@ def drop_redemption_reply(server, invitation: str) -> None:
 def open_fixture(
     cert, key, bind="127.0.0.1", port=8443, *,
     index_only=False, beach_photos=33, split_year=False, tagged_albums=False, missing_preview=False,
+    behind_local_proxy=False,
 ):
     with TemporaryDirectory(prefix="chromantis-android-") as directory:
         root = Path(directory)
@@ -105,11 +106,13 @@ def open_fixture(
             ),
             export_reader=lambda path, limit: source.read_bytes(path, max_bytes=limit),
             thumbnails=None if index_only else build_thumbnail_cache(db, 8, source),
+            trust_local_proxy=behind_local_proxy,
         )
-        context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        context.load_cert_chain(cert, key)
         with ApiServer((bind, port), handler) as server:
-            server.socket = context.wrap_socket(server.socket, server_side=True)
+            if not behind_local_proxy:
+                context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+                context.load_cert_chain(cert, key)
+                server.socket = context.wrap_socket(server.socket, server_side=True)
             yield server, db, identity, invite
 
 
