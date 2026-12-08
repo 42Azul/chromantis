@@ -29,6 +29,8 @@ Check an exact album path in the existing index with `.venv/bin/python scripts/d
 
 Start the private owner dashboard with `.venv/bin/python scripts/run_owner_dashboard.py`. The [maintenance guide](docs/src/content/docs/operate/maintenance.md#open-the-private-owner-dashboard) covers credentials and local access.
 
+Run `.venv/bin/python scripts/check_setup.py` for a read-only check after installation or a configuration change.
+
 ## Development
 
 Run the service suite in an isolated Python 3.11+ environment so the MCP stdio subprocess uses the same installed SDK as the test runner. The service verification workflow runs these Python and Node checks.

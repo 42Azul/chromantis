@@ -1,0 +1,83 @@
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from threading import Thread
+import unittest
+
+from chromantis.api.server import ApiServer, make_api_handler
+from chromantis.app import ApplicationService
+from chromantis.db.repository import Repository
+from chromantis.parsing.path_parser import PathParser
+from chromantis.source import ArchiveScanner, LocalArchiveSource
+
+
+COMMAND = Path(__file__).resolve().parents[1] / "scripts" / "check_setup.py"
+
+
+class CheckSetupTests(unittest.TestCase):
+    def test_setup_check_recovers_from_fresh_installation_and_preserves_existing_state(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            archive = root / "synthetic-archive"
+            database = root / "data" / "index.db"
+            config = root / ".env"
+            config_settings = (
+                f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={database}\n"
+                "API_TOKEN=synthetic-local-setup-token\n"
+            )
+            clean_environment = {key: value for key, value in os.environ.items()
+                                 if key in {"PATH", "SYSTEMROOT"}}
+
+            def run():
+                return subprocess.run([sys.executable, str(COMMAND)], cwd=root, env=clean_environment,
+                                      capture_output=True, text=True, timeout=5)
+
+            config.write_text(config_settings + "API_PORT=0\n", encoding="utf-8")
+            fresh = run()
+            self.assertEqual(fresh.returncode, 1)
+            self.assertIn("API local sin respuesta", fresh.stdout)
+            self.assertIn("SQLite inaccesible", fresh.stdout)
+            self.assertFalse(database.parent.exists())
+
+            repository = Repository(str(database))
+            repository.init_schema()
+            app_service = ApplicationService(repository)
+            with ApiServer(("127.0.0.1", 0), make_api_handler(
+                app_service, api_token="synthetic-local-setup-token"
+            )) as server:
+                thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
+                thread.start()
+                try:
+                    config.write_text(config_settings + f"API_PORT={server.server_port}\n", encoding="utf-8")
+                    unindexed = run()
+                    self.assertEqual(unindexed.returncode, 1)
+                    self.assertIn("Falta el primer índice correcto", unindexed.stdout)
+                    self.assertIn("API local disponible", unindexed.stdout)
+
+                    album = archive / "2024" / "20240101 - Synthetic"
+                    album.mkdir(parents=True)
+                    (album / "synthetic.jpg").write_bytes(b"synthetic fixture")
+                    ArchiveScanner(LocalArchiveSource(str(archive)), repository, PathParser()).scan()
+                    before_config = config.read_bytes()
+                    before_database = database.read_bytes()
+                    for _ in range(2):
+                        installed = run()
+                        self.assertEqual(installed.returncode, 0)
+                        self.assertIn("Comprobación local superada", installed.stdout)
+                        self.assertNotIn("synthetic-local-setup-token", installed.stdout)
+                    self.assertEqual(config.read_bytes(), before_config)
+                    self.assertEqual(database.read_bytes(), before_database)
+
+                    server.RequestHandlerClass = make_api_handler(app_service)
+                    unprotected = run()
+                    self.assertEqual(unprotected.returncode, 1)
+                    self.assertIn("La API no confirma la autenticación", unprotected.stdout)
+                finally:
+                    server.shutdown()
+                    thread.join()
+
+
+if __name__ == "__main__":
+    unittest.main()

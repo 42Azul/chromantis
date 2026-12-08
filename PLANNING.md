@@ -16,9 +16,10 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 
 ### 2. Guided owner setup
 
-**Ready next after the initial dashboard.** Reuse the installer, configuration and invitation service. Start with a read-only setup check available from the dashboard or CLI. Report API readiness, SQLite and index state, and the next step for any failed check.
+**Read-only setup check delivered.** Run `scripts/check_setup.py` to check the local API, SQLite, the first successful index and access protection. A failing check gives the owner the next step. The check starts from the existing configuration and never rewrites it.
 
-- Follow with a resumable setup flow that detects an existing installation, previews proposed changes, preserves settings and credentials, and verifies the stable HTTPS address and service startup after reboot. Use the existing short-lived invitation format so the owner can hand the family one invitation containing the server address.
+- **Verified.** A synthetic fresh installation reported the missing API and database, then the missing first index. It passed after indexing and continued to pass with the existing configuration and SQLite left byte-for-byte intact. The check failed when the running API allowed unauthenticated reads even with a token in the configuration.
+- **Next.** Add a preview for the resumable setup flow that detects existing installations and preserves settings and credentials. Verify the stable HTTPS address and service startup after reboot in later increments. Use the existing short-lived invitation format so the owner can hand the family one invitation containing the server address.
 - **Acceptance.** A synthetic fresh installation and an existing installation can both reach the same ready state. Rerunning setup preserves working settings and credentials. A failure identifies what to fix and leaves the previous configuration usable. Android can use the generated invitation and enter after the user confirms the displayed server.
 
 ### 3. Short spike for family mobile access without a VPN
@@ -39,6 +40,8 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 | Shared service | Read-only FTP or local archive, SQLite index and curation, deterministic search, bounded media reads, backups and recovery, limited revocable sessions, Telegram access and local MCP curation. |
 
 The Android import, invalid-invitation recovery and interrupted sign-in guidance have synthetic coverage. The Android guides describe how to retry and when to request a replacement invitation. The [full delivery ledger](https://github.com/42Azul/chromantis/blob/7fd4edcd01b5e184b5b21128db2b08771a978fc5/PLANNING.md) preserves the shipped milestones, evidence and previous proposals.
+
+The [signed Android build for interrupted sign-in recovery](https://github.com/42Azul/chromantis/releases/tag/android-48015296239) passed installation and startup in CI. The downloaded APK matched the release SHA-256 and passed signature verification.
 
 ## Important checks still open
 

@@ -21,6 +21,16 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8788:127.0.0.1:8788 user@nas
 
 Open the same address on your computer while SSH is running. If port 8788 is occupied, start the dashboard with `--port` and use the same new port in both places in the SSH command and in the URL. Keep the family proxy pointed at the family API. The dashboard checks local readiness. Remote family access remains unverified, and invitations and revocation are administered through `scripts/family_access.py`.
 
+## Check the local setup
+
+After installation or after changing configuration, run from the checkout:
+
+```bash
+.venv/bin/python scripts/check_setup.py
+```
+
+The command checks the local API, SQLite, the first successful index and whether the running service rejects unauthenticated access to the index status endpoint. It returns 1 for an incomplete check and prints the next step. It leaves files and settings untouched. Verify the HTTPS address separately from the family phone.
+
 ## Pick up new folders
 
 In the browser, sign in with an owner token and open **Admin → Recent indexing runs**. Click **Find new folders** to start an incremental scan and **Refresh status** to check the run number, outcome and counts. The scan uses the configured archive and runs in the background. Family and admin credentials without the owner role cannot start it.

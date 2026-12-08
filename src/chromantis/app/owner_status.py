@@ -20,7 +20,7 @@ class OwnerStatus:
 
 
 def read_owner_status(sqlite_path: str, api_port: int) -> OwnerStatus:
-    api_responding = _api_responding(api_port)
+    api_responding = _check_api(api_port, "/api/v1/health", 200, {"status": "ok"})
     repository = Repository(sqlite_path, read_only=True)
     try:
         with closing(repository.connect()) as connection:
@@ -34,13 +34,17 @@ def read_owner_status(sqlite_path: str, api_port: int) -> OwnerStatus:
                        latest_run=runs[0] if runs else None, family_access=tuple(access))
 
 
-def _api_responding(port: int) -> bool:
+def family_api_requires_auth(port: int) -> bool:
+    return _check_api(port, "/api/v1/archive-status", 401, {"error": "Unauthorized"})
+
+
+def _check_api(port: int, path: str, status: int, payload: dict[str, str]) -> bool:
     if not 1 <= port <= 65535:
         return False
     with closing(HTTPConnection("127.0.0.1", port, timeout=1)) as connection:
         try:
-            connection.request("GET", "/api/v1/health")
+            connection.request("GET", path)
             response = connection.getresponse()
-            return response.status == 200 and json.loads(response.read(256)) == {"status": "ok"}
+            return response.status == status and json.loads(response.read(256)) == payload
         except (OSError, HTTPException, ValueError):
             return False

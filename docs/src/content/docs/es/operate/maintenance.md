@@ -21,6 +21,16 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8788:127.0.0.1:8788 usuario@nas
 
 Abre la misma dirección en tu equipo mientras SSH esté conectado. Si el puerto 8788 está ocupado, inicia el panel con `--port` y usa el mismo puerto nuevo en los dos lugares del comando SSH y en la URL. Mantén el proxy familiar apuntando a la API familiar. El panel comprueba el estado local. El acceso familiar remoto queda por verificar. Las invitaciones y revocaciones se administran con `scripts/family_access.py`.
 
+## Comprueba la instalación local
+
+Después de instalar o cambiar la configuración, ejecuta desde el repositorio:
+
+```bash
+.venv/bin/python scripts/check_setup.py
+```
+
+El comando comprueba la API local, SQLite, el primer índice correcto y si el servicio en ejecución rechaza las consultas sin credenciales al estado del índice. Devuelve 1 si falta alguna comprobación e indica el siguiente paso. Lee los archivos y ajustes existentes sin modificarlos. Comprueba la dirección HTTPS por separado desde el móvil de un familiar.
+
 ## Incorpora las carpetas nuevas
 
 En la web, entra con un token de propietario y abre **Admin → Recent indexing runs**. Pulsa **Find new folders** para iniciar un escaneo incremental y **Refresh status** para consultar su número, resultado y recuentos. El escaneo usa el archivo configurado y se ejecuta en segundo plano. Solo el propietario puede iniciarlo.
