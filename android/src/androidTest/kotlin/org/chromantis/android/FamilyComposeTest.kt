@@ -155,6 +155,7 @@ class FamilyComposeTest {
             }
         val tls = SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
         val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
+        var interruptFirstRedemption = true
         val api = mutableStateOf<ChromantisApi?>(null)
         val appearance = mutableStateOf(Appearance.LIGHT)
         val bookmark = mutableStateOf(emptyList<PhotoSearchBookmark>())
@@ -177,7 +178,19 @@ class FamilyComposeTest {
                         Column(Modifier.padding(16.dp)) {
                             val client = api.value
                             if (client == null)
-                                SignIn(config.getString("ui_origin"), false) { api.value = it }
+                                SignIn(
+                                    config.getString("ui_origin"),
+                                    false,
+                                    redeem = { endpoint, code ->
+                                        if (interruptFirstRedemption) {
+                                            interruptFirstRedemption = false
+                                            throw java.net.SocketTimeoutException("synthetic")
+                                        }
+                                        endpoint.signIn(code)
+                                    },
+                                ) {
+                                    api.value = it
+                                }
                             else
                                 Explorer(
                                     client,
@@ -220,6 +233,12 @@ class FamilyComposeTest {
                 .onNodeWithText(label(R.string.pairing_input))
                 .performTextReplacement(rejectedPairing)
             compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
+            compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
+            await(label(R.string.sign_in_connection_failed))
+            capture("signin-interrupted-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("signin-interrupted-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await(label(R.string.invalid_code))
             compose.runOnIdle { assertEquals(null, api.value) }

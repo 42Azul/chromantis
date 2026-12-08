@@ -739,7 +739,14 @@ private fun Heading(title: String, back: (() -> Unit)? = null) {
 }
 
 @Composable
-internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisApi) -> Unit) {
+internal fun SignIn(
+    address: String,
+    expired: Boolean,
+    redeem: suspend (ChromantisApi, String) -> ChromantisApi = { endpoint, code ->
+        endpoint.signIn(code)
+    },
+    onConnected: (ChromantisApi) -> Unit,
+) {
     var origin by rememberSaveable { mutableStateOf(address) }
     var code by remember { mutableStateOf("") }
     var pairingInput by remember { mutableStateOf("") }
@@ -759,7 +766,7 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
         busy = true
         error = null
         scope.launch {
-            attempt { endpoint.signIn(code.trim()) }
+            attempt { redeem(endpoint, code.trim()) }
                 .fold(
                     onSuccess = onConnected,
                     onFailure = {
