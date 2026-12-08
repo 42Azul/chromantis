@@ -3,6 +3,24 @@ title: Índice, miniaturas y copias de seguridad
 description: Actualiza el catálogo, limita el coste de las miniaturas y recupera SQLite.
 ---
 
+## Abre el panel privado de propietario
+
+El panel indica si responde la API familiar en el servidor, si se puede leer SQLite, cuál fue el último índice correcto y cómo terminó el escaneo más reciente. Muestra las invitaciones y sesiones vigentes con su nombre y caducidad. Una sesión vigente puede volver a usarse hasta que caduque o se revoque. Tras un cierre inesperado, el último escaneo puede figurar en curso hasta el siguiente.
+
+Genera una contraseña exclusiva en un equipo de confianza con `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Define `OWNER_DASHBOARD_PASSWORD` en el `.env` privado junto a los ajustes de la API y SQLite. Desde el repositorio, inicia el panel:
+
+```bash
+.venv/bin/python scripts/run_owner_dashboard.py
+```
+
+Abre [http://127.0.0.1:8788/](http://127.0.0.1:8788/) en el servidor y entra como `propietario` con esa contraseña. Para abrirlo desde tu equipo, usa tu acceso SSH privado:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8788:127.0.0.1:8788 usuario@nas
+```
+
+Abre la misma dirección en tu equipo mientras SSH esté conectado. Si el puerto 8788 está ocupado, inicia el panel con `--port` y usa el mismo puerto nuevo en los dos lugares del comando SSH y en la URL. Mantén el proxy familiar apuntando a la API familiar. El panel comprueba el estado local. El acceso familiar remoto queda por verificar. Las invitaciones y revocaciones se administran con `scripts/family_access.py`.
+
 ## Incorpora las carpetas nuevas
 
 En la web, entra con un token de propietario y abre **Admin → Recent indexing runs**. Pulsa **Find new folders** para iniciar un escaneo incremental y **Refresh status** para consultar su número, resultado y recuentos. El escaneo usa el archivo configurado y se ejecuta en segundo plano. Solo el propietario puede iniciarlo.

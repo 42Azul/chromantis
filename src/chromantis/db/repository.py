@@ -118,12 +118,17 @@ class EnrichmentCandidate:
 
 
 class Repository:
-    def __init__(self, sqlite_path: str):
+    def __init__(self, sqlite_path: str, *, read_only: bool = False):
         self.sqlite_path = sqlite_path
+        self.read_only = read_only
 
     def connect(self) -> sqlite3.Connection:
-        Path(self.sqlite_path).parent.mkdir(parents=True, exist_ok=True)
-        connection = sqlite3.connect(self.sqlite_path)
+        path = Path(self.sqlite_path)
+        if self.read_only:
+            connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+        else:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            connection = sqlite3.connect(self.sqlite_path)
         connection.row_factory = sqlite3.Row
         connection.execute("PRAGMA foreign_keys = ON")
         return connection
@@ -183,8 +188,10 @@ class Repository:
                 (status, finished_at, json.dumps(asdict(summary)) if summary else None, error, scan_id),
             )
 
-    def list_sync_runs(self, limit: int) -> list[dict[str, object]]:
-        with self.connect() as connection:
+    def list_sync_runs(
+        self, limit: int, *, connection: sqlite3.Connection | None = None,
+    ) -> list[dict[str, object]]:
+        with self._existing_or_session(connection) as connection:
             rows = connection.execute(
                 "SELECT * FROM sync_runs ORDER BY id DESC LIMIT ?", (limit,)
             ).fetchall()
@@ -198,8 +205,10 @@ class Repository:
             for row in rows
         ]
 
-    def archive_index_status(self) -> dict[str, str | None]:
-        with self.session() as connection:
+    def archive_index_status(
+        self, *, connection: sqlite3.Connection | None = None,
+    ) -> dict[str, str | None]:
+        with self._existing_or_session(connection) as connection:
             row = connection.execute(
                 """SELECT (SELECT status FROM sync_runs ORDER BY id DESC LIMIT 1) AS sync_status,
                           (SELECT MAX(finished_at) FROM sync_runs WHERE status = 'succeeded') AS indexed_at"""

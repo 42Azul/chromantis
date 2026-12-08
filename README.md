@@ -27,6 +27,8 @@ For a browser-only installation, FTP, or a synthetic first run, follow the [inst
 
 Check an exact album path in the existing index with `.venv/bin/python scripts/diagnose_album.py '2003(2)/example_album'`. See the [maintenance guide](docs/src/content/docs/operate/maintenance.md#a-year-branch-is-missing).
 
+Start the private owner dashboard with `.venv/bin/python scripts/run_owner_dashboard.py`. The [maintenance guide](docs/src/content/docs/operate/maintenance.md#open-the-private-owner-dashboard) covers credentials and local access.
+
 ## Development
 
 Run the service suite in an isolated Python 3.11+ environment so the MCP stdio subprocess uses the same installed SDK as the test runner. The service verification workflow runs these Python and Node checks.

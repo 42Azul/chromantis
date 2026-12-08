@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Panel de propietario · Chromantis</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 16px/1.5 system-ui, sans-serif;
+      --background: #f7f6f2;
+      --panel: #fff;
+      --text: #252521;
+      --muted: #656157;
+      --line: #dedbd2;
+      --action: #244e3e;
+      --action-text: #fff;
+      --clay: #874b31;
+      background: var(--background);
+      color: var(--text);
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --background: #141412;
+        --panel: #1e1e1b;
+        --text: #f4f1e9;
+        --muted: #b3aea3;
+        --line: #383630;
+        --action: #b6d2bd;
+        --action-text: #19291e;
+        --clay: #e9a887;
+      }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    main { max-width: 62rem; margin-inline: auto; padding: 2rem clamp(1rem, 5vw, 3rem); }
+    header, .brand { display: flex; align-items: center; gap: .75rem; }
+    header { justify-content: space-between; flex-wrap: wrap; }
+    .brand { font-weight: 750; letter-spacing: -.025em; }
+    .mark { width: .8rem; height: .8rem; border: 2px solid var(--clay); border-radius: 2px; transform: rotate(45deg); }
+    a { padding: .6rem 1rem; border-radius: .4rem; background: var(--action); color: var(--action-text); font-weight: 650; }
+    a:focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; }
+    h1 { margin: 1.25rem 0 1.5rem; font-size: clamp(2rem, 6vw, 3rem); line-height: 1.12; letter-spacing: -.045em; }
+    h2 { font-size: 1.2rem; margin: 0 0 .65rem; }
+    h3 { font-size: 1rem; margin: .5rem 0 0; }
+    section { border: 1px solid var(--line); background: var(--panel); border-radius: .7rem; margin-block: 1rem; padding: 1.25rem; }
+    p, dl, ul { margin: 0; }
+    p, dt, li span { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr)); gap: .9rem 1.5rem; }
+    dd { margin: 0; font-weight: 650; }
+    dd p { font-size: .9rem; font-weight: 400; }
+    ul { padding: 0; list-style: none; }
+    li { padding-block: .45rem; overflow-wrap: anywhere; }
+    li + li { border-top: 1px solid var(--line); }
+    li span { display: block; font-size: .9rem; }
+    .attention { color: var(--clay); }
+    time { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <span class="brand"><span class="mark" aria-hidden="true"></span>Chromantis</span>
+      <a href="/">Actualizar estado</a>
+    </header>
+    <h1>Panel de propietario</h1>
+    <section>
+      <h2>Servicio e índice</h2>
+      <dl class="grid">
+        <div><dt>API familiar</dt><dd>$api</dd></div>
+        <div><dt>SQLite</dt><dd>$database</dd></div>
+        <div><dt>Último índice correcto</dt><dd>$index_time</dd></div>
+        <div><dt>Último escaneo</dt><dd>$scan_status$scan_detail</dd></div>
+        <div><dt>Acceso remoto</dt><dd>Comprobación sin configurar</dd></div>
+      </dl>
+    </section>
+    <section>
+      <h2>Acceso familiar</h2>
+      <p>Las sesiones vigentes pueden volver a entrar hasta que caduquen o se revoquen.</p>
+      <div class="grid">
+        <div><h3>Invitaciones vigentes</h3><ul>$invitations</ul></div>
+        <div><h3>Sesiones vigentes</h3><ul>$sessions</ul></div>
+      </div>
+    </section>
+  </main>
+</body>
+</html>

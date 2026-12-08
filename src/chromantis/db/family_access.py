@@ -82,12 +82,14 @@ class FamilyAccess:
             (digest, datetime.now(timezone.utc).isoformat()),
         ).fetchone()
 
-    def list(self) -> list[dict]:
-        with self.repository.session() as connection:
-            return [dict(row) for row in connection.execute(
-                "SELECT id, label, kind, expires_at FROM family_access WHERE expires_at > ? ORDER BY id",
-                (datetime.now(timezone.utc).isoformat(),),
-            )]
+    def list(self, *, connection: Connection | None = None) -> list[dict]:
+        if connection is None:
+            with self.repository.session() as current:
+                return self.list(connection=current)
+        return [dict(row) for row in connection.execute(
+            "SELECT id, label, kind, expires_at FROM family_access WHERE expires_at > ? ORDER BY id",
+            (datetime.now(timezone.utc).isoformat(),),
+        )]
 
     def revoke(self, identity: int) -> bool:
         with self.repository.session() as connection:

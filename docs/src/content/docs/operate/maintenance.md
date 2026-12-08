@@ -3,6 +3,24 @@ title: Index, previews, and backups
 description: Update the catalogue, control thumbnail costs, and recover SQLite safely.
 ---
 
+## Open the private owner dashboard
+
+The dashboard shows whether the local family API responds, whether SQLite can be read, the last successful index, and the most recent scan. It lists valid invitations and sessions by label and expiry. A valid session can be used again until expiry or revocation. After an interrupted scan, the most recent run may still be marked as running until the next scan.
+
+Generate a dedicated password on a trusted machine with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Set `OWNER_DASHBOARD_PASSWORD` in the private `.env` next to the existing API and SQLite settings. From the checkout, start the dashboard:
+
+```bash
+.venv/bin/python scripts/run_owner_dashboard.py
+```
+
+Open [http://127.0.0.1:8788/](http://127.0.0.1:8788/) on the server and sign in as `propietario` with that password. To open it from your computer, use your existing private SSH access:
+
+```bash
+ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8788:127.0.0.1:8788 user@nas
+```
+
+Open the same address on your computer while SSH is running. If port 8788 is occupied, start the dashboard with `--port` and use the same new port in both places in the SSH command and in the URL. Keep the family proxy pointed at the family API. The dashboard checks local readiness. Remote family access remains unverified, and invitations and revocation are administered through `scripts/family_access.py`.
+
 ## Pick up new folders
 
 In the browser, sign in with an owner token and open **Admin → Recent indexing runs**. Click **Find new folders** to start an incremental scan and **Refresh status** to check the run number, outcome and counts. The scan uses the configured archive and runs in the background. Family and admin credentials without the owner role cannot start it.
