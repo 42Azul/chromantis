@@ -7,8 +7,8 @@ import signal
 from pathlib import Path
 from threading import Thread
 
-from android_fixture import open_fixture
-from chromantis.app import ApplicationService
+from android_fixture import drop_redemption_reply, open_fixture
+from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
 
 
@@ -33,9 +33,10 @@ def main():
                 repository = Repository(ui_db)
                 for number in range(1, 32):
                     repository.create_person(f"Persona de prueba {number:02d}")
-                _, launcher_invite = ApplicationService(repository).family_access.invite(
-                    "Android launcher fixture"
-                )
+                access = FamilyAccess(repository)
+                _, launcher_invite = access.invite("Android launcher fixture")
+                _, interrupted_invite = access.invite("Android interrupted redemption fixture")
+                drop_redemption_reply(ui_server, interrupted_invite)
                 worker = Thread(target=ui_server.serve_forever, daemon=True)
                 worker.start()
                 config.write_text(json.dumps({
@@ -43,6 +44,7 @@ def main():
                     'code': invite,
                     'ui_origin': 'https://10.0.2.2:8444',
                     'ui_code': ui_invite,
+                    'interrupted_code': interrupted_invite,
                     'launcher_code': launcher_invite,
                     'certificate': Path(args.cert).read_text(),
                 }))

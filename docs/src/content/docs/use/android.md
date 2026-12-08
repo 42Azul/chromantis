@@ -253,6 +253,6 @@ If a scan is already active, choose **View status** to inspect it without starti
 
 The owner can create a 15-minute pairing invitation in the [private dashboard](../../operate/maintenance/#open-the-private-owner-dashboard). Paste the full invitation into **Invitación de configuración (opcional)** and select **Rellenar y revisar servidor**. Filling the fields does not contact the server. To test the address from your current network, select **Comprobar dirección**. You can also type the address and check it before you have a code. The check uses HTTPS and sends neither the invitation nor session credentials. Select **Entrar** to redeem the invitation when ready. Manual address and code entry remain available.
 
-If an imported invitation is rejected, stay on the sign-in screen and ask the owner for a new invitation. Paste and apply the replacement, review the server again, then sign in. The existing server address remains visible after a failed attempt.
+If a correctly entered invitation is rejected, stay on the sign-in screen and ask the owner for a new invitation. Paste and apply the replacement, review the server again, then sign in. The existing server address remains visible after a failed attempt.
 
 If connectivity fails while signing in, retry after restoring it. The server may already have redeemed the code before the reply was lost. If retry reports a rejected code, request a new invitation. This differs from a temporary outage during an existing session, which does not require pairing again.

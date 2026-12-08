@@ -21,7 +21,7 @@ from chromantis.db.repository import Repository
 @unittest.skipUnless(shutil.which("openssl") and importlib.util.find_spec("PIL"), "Requires OpenSSL and Pillow.")
 class AndroidFixtureTests(unittest.TestCase):
     def test_family_smoke_over_https_with_disconnection_and_revocation(self):
-        from android_fixture import open_fixture
+        from android_fixture import drop_redemption_reply, open_fixture
 
         with tempfile.TemporaryDirectory() as temporary:
             cert, key = Path(temporary) / "cert.pem", Path(temporary) / "key.pem"
@@ -35,6 +35,7 @@ class AndroidFixtureTests(unittest.TestCase):
             )
             tls = ssl.create_default_context(cafile=str(cert))
             with open_fixture(cert, key, port=0, split_year=True) as (server, db, access_id, invitation):
+                drop_redemption_reply(server, invitation)
                 thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
                 thread.start()
                 try:
@@ -71,22 +72,8 @@ class AndroidFixtureTests(unittest.TestCase):
         request("GET", "/years", 401)
         request("GET", "/album-tags", 401)
         request("GET", "/photo-tag-catalog", 401)
-        handler = server.RequestHandlerClass
-
-        class DropRedemptionReply(handler):
-            def _write(self, status_code, body, content_type, cookie=None):
-                if self.command == "POST" and self.path == "/api/v1/family/session" and status_code == 200:
-                    # The normal handler has already committed the redemption to SQLite.
-                    self.close_connection = True
-                    return
-                super()._write(status_code, body, content_type, cookie)
-
-        server.RequestHandlerClass = DropRedemptionReply
-        try:
-            with self.assertRaises(RemoteDisconnected):
-                request("POST", "/family/session", body={"code": invitation})
-        finally:
-            server.RequestHandlerClass = handler
+        with self.assertRaises(RemoteDisconnected):
+            request("POST", "/family/session", body={"code": invitation})
         access = FamilyAccess(Repository(db))
         record, = access.list()
         self.assertEqual((record["id"], record["kind"]), (access_id, "session"))

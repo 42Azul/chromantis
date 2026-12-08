@@ -18,6 +18,22 @@ from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
 
 
+def drop_redemption_reply(server, invitation: str) -> None:
+    """Close the synthetic HTTPS connection after committing this invitation's redemption."""
+    class DropRedemptionReply(server.RequestHandlerClass):
+        def _handle_family_session(self, body, family_secret):
+            self.drop_reply = self.command == "POST" and body.get("code") == invitation
+            super()._handle_family_session(body, family_secret)
+
+        def _write(self, status_code, body, content_type, cookie=None):
+            if status_code == 200 and getattr(self, "drop_reply", False):
+                self.close_connection = True
+                return
+            super()._write(status_code, body, content_type, cookie)
+
+    server.RequestHandlerClass = DropRedemptionReply
+
+
 @contextmanager
 def open_fixture(
     cert, key, bind="127.0.0.1", port=8443, *,

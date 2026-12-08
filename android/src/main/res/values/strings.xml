@@ -18,7 +18,7 @@
     <string name="sign_in">Entrar</string>
     <string name="sign_out">Cerrar sesión</string>
     <string name="invalid_address">Escribe una dirección HTTPS válida del NAS.</string>
-    <string name="invalid_code">El código es incorrecto, ya se usó o ha caducado.</string>
+    <string name="invalid_code">El código es incorrecto, ya se usó o ha caducado. Si el código era correcto, pide una invitación nueva.</string>
     <string name="connecting">Conectando…</string>
     <string name="folders">Carpetas</string>
     <string name="resume_album">Continuar en %s</string>
@@ -259,5 +259,5 @@
     <string name="pairing_input">Invitación de configuración (opcional)</string>
     <string name="apply_pairing">Rellenar y revisar servidor</string>
     <string name="invalid_pairing">La invitación de configuración no es válida.</string>
-    <string name="sign_in_connection_failed">No se ha podido confirmar el acceso. Comprueba la conexión y vuelve a intentarlo. Si se rechaza el código, pide una invitación nueva al propietario: el servidor podría haberlo canjeado antes de perderse la respuesta.</string>
+    <string name="sign_in_connection_failed">No se ha podido confirmar el acceso. El servidor puede haber usado el código. Comprueba la conexión y vuelve a intentarlo. Si el código se rechaza, pide una invitación nueva.</string>
 </resources>

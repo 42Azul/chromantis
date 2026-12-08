@@ -95,6 +95,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
 import androidx.core.view.WindowCompat
+import java.io.IOException
 import java.time.LocalDate
 import javax.net.ssl.SSLException
 import kotlinx.coroutines.CancellationException
@@ -741,14 +742,7 @@ private fun Heading(title: String, back: (() -> Unit)? = null) {
 }
 
 @Composable
-internal fun SignIn(
-    address: String,
-    expired: Boolean,
-    redeem: suspend (ChromantisApi, String) -> ChromantisApi = { endpoint, code ->
-        endpoint.signIn(code)
-    },
-    onConnected: (ChromantisApi) -> Unit,
-) {
+internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisApi) -> Unit) {
     var origin by rememberSaveable { mutableStateOf(address) }
     var code by remember { mutableStateOf("") }
     var pairingInput by remember { mutableStateOf("") }
@@ -807,7 +801,7 @@ internal fun SignIn(
         busy = true
         error = null
         scope.launch {
-            attempt { redeem(endpoint, code.trim()) }
+            attempt { endpoint.signIn(code.trim()) }
                 .fold(
                     onSuccess = onConnected,
                     onFailure = {
@@ -1419,6 +1413,7 @@ internal fun errorLabel(error: Throwable) =
 internal fun signInErrorLabel(error: Throwable) =
     when {
         error.hasStatus(401) -> R.string.invalid_code
-        errorLabel(error) == R.string.server_unreachable -> R.string.sign_in_connection_failed
+        error is IOException && error !is SSLException && error !is ChromantisApi.HttpFailure ->
+            R.string.sign_in_connection_failed
         else -> errorLabel(error)
     }

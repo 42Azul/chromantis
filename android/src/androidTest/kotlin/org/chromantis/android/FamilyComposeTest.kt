@@ -155,7 +155,6 @@ class FamilyComposeTest {
             }
         val tls = SSLContext.getInstance("TLS").apply { init(null, managers.trustManagers, null) }
         val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
-        var interruptFirstRedemption = true
         val api = mutableStateOf<ChromantisApi?>(null)
         val appearance = mutableStateOf(Appearance.LIGHT)
         val bookmark = mutableStateOf(emptyList<PhotoSearchBookmark>())
@@ -178,19 +177,7 @@ class FamilyComposeTest {
                         Column(Modifier.padding(16.dp)) {
                             val client = api.value
                             if (client == null)
-                                SignIn(
-                                    config.getString("ui_origin"),
-                                    false,
-                                    redeem = { endpoint, code ->
-                                        if (interruptFirstRedemption) {
-                                            interruptFirstRedemption = false
-                                            throw java.net.SocketTimeoutException("synthetic")
-                                        }
-                                        endpoint.signIn(code)
-                                    },
-                                ) {
-                                    api.value = it
-                                }
+                                SignIn(config.getString("ui_origin"), false) { api.value = it }
                             else
                                 Explorer(
                                     client,
@@ -223,18 +210,19 @@ class FamilyComposeTest {
                 .performTextInput("invalid")
             compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
             compose.onNodeWithText(label(R.string.invalid_pairing)).assertExists()
-            val rejectedPairing =
+            val interruptedPairing =
                 JSONObject()
                     .put("version", 1)
                     .put("server", config.getString("ui_origin"))
-                    .put("invitation", "a".repeat(43))
+                    .put("invitation", config.getString("interrupted_code"))
                     .toString()
             compose
                 .onNodeWithText(label(R.string.pairing_input))
-                .performTextReplacement(rejectedPairing)
+                .performTextReplacement(interruptedPairing)
             compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await(label(R.string.sign_in_connection_failed))
+            compose.runOnIdle { assertEquals(null, api.value) }
             compose.onNodeWithText(label(R.string.sign_in_connection_failed)).performScrollTo()
             capture("signin-interrupted-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
