@@ -35,9 +35,12 @@ El instalador crea un entorno virtual, escribe un `.env` privado con un token in
 | Revisar qué conservará o pedirá el instalador | `bash scripts/setup_nas.sh --preview` |
 | Arrancar los servicios ya configurados | `bash scripts/setup_nas.sh --start-only` |
 | Configurar, indexar y terminar | `bash scripts/setup_nas.sh --setup-only` |
+| Reanudar el índice tras un fallo de instalación | `bash scripts/setup_nas.sh --resume-index` |
 | Sustituir el token del bot | `bash scripts/setup_nas.sh --rotate-token` |
 
 La vista previa usa un Python 3.10 o posterior que ya esté instalado. Lee la configuración local, comprueba el directorio de fotos si está configurado y enumera los cambios sin mostrar las credenciales. Cuando hayas revisado la vista previa, ejecuta el comando habitual de instalación para aplicar los cambios.
+
+Si el instalador guardó `.env` y luego falló al indexar, corrige el error indicado y ejecuta `--resume-index`. Reutiliza la configuración guardada y el entorno de Python preparado, inicializa SQLite si hace falta y ejecuta un escaneo incremental. Cuando el escaneo termine correctamente, usa `--start-only` para arrancar la API y el bot.
 
 Abre la web desde tu ordenador con un [túnel SSH](./private-access.md#abre-la-web-del-nas-desde-tu-ordenador).
 

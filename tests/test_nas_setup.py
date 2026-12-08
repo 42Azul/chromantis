@@ -6,16 +6,81 @@ import os
 import shutil
 import stat
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
 
 from scripts import configure_nas
+from chromantis.db.repository import Repository
 from chromantis.logging_utils import RedactingFormatter
 
 
 class NasSetupTests(unittest.TestCase):
+    def test_resume_index_recovers_from_a_missing_archive_with_existing_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source = Path(configure_nas.__file__).resolve().parents[1]
+            shutil.copytree(source / "src", root / "src")
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("setup_nas.sh", "init_db.py", "reindex_source.py"):
+                shutil.copyfile(source / "scripts" / name, scripts / name)
+            env = {key: value for key, value in os.environ.items() if key == "PATH"}
+
+            def resume():
+                return subprocess.run(
+                    ["bash", "scripts/setup_nas.sh", "--resume-index"], env=env, cwd=root,
+                    capture_output=True, timeout=10, text=True,
+                )
+
+            missing = resume()
+            self.assertEqual(missing.returncode, 1)
+            self.assertIn("Falta la configuración local", missing.stderr)
+            self.assertFalse((root / "data").exists())
+
+            bin_dir = root / ".venv" / "bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "python").symlink_to(sys.executable)
+            album = root / "archive" / "2024" / "2024-07-01_playa"
+            album.mkdir(parents=True)
+            original = album / "Photo_01.jpg"
+            original.write_bytes(b"synthetic-photo")
+            db = root / "data" / "photos.db"
+            config = root / ".env"
+            config.write_text(
+                f"SOURCE_TYPE=local\nSOURCE_ROOT={root / 'archive'}\nSQLITE_PATH={db}\n"
+                "TELEGRAM_TOKEN=123:synthetic-bot-token\nAPI_TOKEN=synthetic-api-token\n",
+                encoding="utf-8",
+            )
+            config.chmod(0o640)
+            before = config.read_bytes()
+            first = resume()
+            self.assertEqual(first.returncode, 0, first.stderr)
+            repository = Repository(str(db))
+            indexed_at = repository.archive_index_status()["indexed_at"]
+            self.assertIsNotNone(indexed_at)
+
+            archive = root / "archive"
+            disconnected = archive.rename(root / "disconnected")
+            failed = resume()
+            self.assertEqual(failed.returncode, 1)
+            self.assertIn("bash scripts/setup_nas.sh --resume-index", failed.stderr)
+            self.assertEqual(repository.archive_index_status()["indexed_at"], indexed_at)
+
+            disconnected.rename(archive)
+            (album / "Photo_02.jpg").write_bytes(b"synthetic-new-photo")
+            recovered = resume()
+            self.assertEqual(recovered.returncode, 0, recovered.stderr)
+            self.assertEqual(repository.archive_index_status()["sync_status"], "succeeded")
+            with repository.session() as connection:
+                self.assertEqual(len(repository.indexed_image_metadata(connection)), 2)
+            self.assertEqual(config.read_bytes(), before)
+            self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o640)
+            self.assertEqual(original.read_bytes(), b"synthetic-photo")
+            self.assertNotIn("synthetic-api-token", recovered.stdout + recovered.stderr)
+
     def test_preview_from_installer_leaves_fresh_and_existing_checkouts_untouched(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

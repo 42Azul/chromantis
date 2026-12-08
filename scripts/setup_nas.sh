@@ -4,10 +4,22 @@ umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 config_args=()
+resume_index=false
 case "${1:-}" in
     "") setup=true; launch=true ;;
     --setup-only) setup=true; launch=false ;;
     --start-only) setup=false; launch=true ;;
+    --resume-index)
+        if [[ "$#" -ne 1 ]]; then
+            echo "Usa --resume-index como opción única." >&2
+            exit 2
+        fi
+        setup=false; launch=false; resume_index=true
+        if [[ ! -s .env || ! -r .env ]]; then
+            echo "Falta la configuración local. Ejecuta primero bash scripts/setup_nas.sh." >&2
+            exit 1
+        fi
+        ;;
     --rotate-token) setup=true; launch=true; config_args=(--rotate-token) ;;
     --preview)
         if [[ "$#" -ne 1 ]]; then
@@ -22,7 +34,7 @@ case "${1:-}" in
         echo "La vista previa requiere Python 3.10 o posterior." >&2
         exit 1
         ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-only|--start-only|--rotate-token]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-only|--resume-index|--start-only|--rotate-token]" >&2; exit 2 ;;
 esac
 
 mkdir -p data
@@ -71,8 +83,19 @@ if "$setup"; then
         "$uv" pip install --python "$python" '.[telegram]'
     fi
     "$python" scripts/configure_nas.py "${config_args[@]}"
-    "$python" scripts/init_db.py
-    "$python" scripts/reindex_source.py --incremental --progress-every 500
+fi
+
+if "$resume_index" && ! "$python" -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null; then
+    echo "Falta el entorno Python preparado. Ejecuta primero bash scripts/setup_nas.sh." >&2
+    exit 1
+fi
+
+if "$setup" || "$resume_index"; then
+    if ! { "$python" scripts/init_db.py &&
+           "$python" scripts/reindex_source.py --incremental --progress-every 500; }; then
+        echo "No se completó el índice. Corrige el error anterior y ejecuta bash scripts/setup_nas.sh --resume-index." >&2
+        exit 1
+    fi
 fi
 
 if "$launch"; then
