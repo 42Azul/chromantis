@@ -9,7 +9,20 @@ case "${1:-}" in
     --setup-only) setup=true; launch=false ;;
     --start-only) setup=false; launch=true ;;
     --rotate-token) setup=true; launch=true; config_args=(--rotate-token) ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--setup-only|--start-only|--rotate-token]" >&2; exit 2 ;;
+    --preview)
+        if [[ "$#" -ne 1 ]]; then
+            echo "Usa --preview como opción única." >&2
+            exit 2
+        fi
+        for preview_python in .venv/bin/python data/nas-venv/bin/python python3; do
+            if "$preview_python" -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null; then
+                exec "$preview_python" -B scripts/configure_nas.py --preview
+            fi
+        done
+        echo "La vista previa requiere Python 3.10 o posterior." >&2
+        exit 1
+        ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-only|--start-only|--rotate-token]" >&2; exit 2 ;;
 esac
 
 mkdir -p data

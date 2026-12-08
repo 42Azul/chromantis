@@ -32,9 +32,12 @@ El instalador crea un entorno virtual, escribe un `.env` privado con un token in
 
 | Para | Ejecuta desde el repositorio |
 | --- | --- |
+| Revisar qué conservará o pedirá el instalador | `bash scripts/setup_nas.sh --preview` |
 | Arrancar los servicios ya configurados | `bash scripts/setup_nas.sh --start-only` |
 | Configurar, indexar y terminar | `bash scripts/setup_nas.sh --setup-only` |
 | Sustituir el token del bot | `bash scripts/setup_nas.sh --rotate-token` |
+
+La vista previa usa un Python 3.10 o posterior que ya esté instalado. Lee la configuración local, comprueba el directorio de fotos si está configurado y enumera los cambios sin mostrar las credenciales. Cuando hayas revisado la vista previa, ejecuta el comando habitual de instalación para aplicar los cambios.
 
 Abre la web desde tu ordenador con un [túnel SSH](./private-access.md#abre-la-web-del-nas-desde-tu-ordenador).
 

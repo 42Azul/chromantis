@@ -18,6 +18,11 @@ from urllib.request import urlopen
 
 TOKEN_RE = re.compile(r"[0-9]+:[A-Za-z0-9_-]+")
 YEAR_RE = re.compile(r"[0-9]{4}(?:\([0-9]+\))?")
+SETUP_DEFAULTS = {
+    "SQLITE_PATH": "./data/chromantis.db",
+    "API_BIND_HOST": "127.0.0.1",
+    "API_PORT": "8787",
+}
 
 
 class SetupError(Exception):
@@ -105,6 +110,10 @@ def local_archive() -> str:
     value = os.environ.get("CHROMANTIS_PHOTOS", "").strip()
     if not value:
         value = input("Ruta de las fotos en el NAS (la que contiene las carpetas por año): ").strip()
+    return checked_archive(value)
+
+
+def checked_archive(value: str) -> str:
     if not value:
         raise SetupError("Indica la ruta al archivo de fotos.")
     root = Path(value).expanduser().resolve()
@@ -113,25 +122,75 @@ def local_archive() -> str:
     return str(root)
 
 
-def main(rotate_token: bool = False, path: Path = Path(".env")) -> None:
-    existing = read_env(path)
-    changed = {}
+def configured_source(existing: dict[str, str]) -> str | None:
     source_type = existing.get("SOURCE_TYPE", "ftp")
     source_root = existing.get("SOURCE_ROOT") or existing.get("FTP_PHOTOS_ROOT")
     if not source_root or (source_type == "ftp" and existing.get("FTP_HOST") == "ftp.example.com"):
+        return None
+    if source_type == "local" and not has_year_folders(Path(source_root)):
+        raise SetupError("La ruta local de .env debe estar montada y contener carpetas por año.")
+    return source_type
+
+
+def configured_owner(existing: dict[str, str]) -> tuple[str, int | None]:
+    owners = existing.get("TELEGRAM_ADMIN_CHAT_ALLOWLIST", "").strip(", ")
+    manual_owner = os.environ.get("CHROMANTIS_OWNER_CHAT_ID", "").strip()
+    selected = manual_owner or owners.split(",")[0]
+    return owners, int(selected) if selected else None
+
+
+def configured_web_tokens(existing: dict[str, str]) -> dict[str, str]:
+    tokens = json.loads(existing.get("API_CHAT_TOKENS") or "{}")
+    if not isinstance(tokens, dict):
+        raise SetupError("API_CHAT_TOKENS debe ser un objeto JSON.")
+    return tokens
+
+
+def preview(path: Path = Path(".env")) -> None:
+    existing = read_env(path)
+    if configured_source(existing) is not None:
+        archive_step = "Conservar el archivo de fotos configurado."
+    elif proposal := os.environ.get("CHROMANTIS_PHOTOS", "").strip():
+        checked_archive(proposal)
+        archive_step = "Configurar el archivo local indicado en CHROMANTIS_PHOTOS."
+    else:
+        archive_step = "Pedir la ruta del archivo local de fotos."
+
+    token = existing.get("TELEGRAM_TOKEN", "")
+    if token and not TOKEN_RE.fullmatch(token):
+        raise SetupError("El token de Telegram guardado no es válido. Usa --rotate-token al aplicar.")
+    owners, owner = configured_owner(existing)
+    if owner is not None and not 1 <= owner < 2**63:
+        raise SetupError("Indica el ID numérico de tu chat privado con el bot.")
+    owner_ids = {int(chat) for chat in owners.split(",") if chat.strip()}
+    tokens = configured_web_tokens(existing)
+
+    print("Vista previa de la instalación.")
+    print("Reutilizar .env existente." if path.exists() else "Crear .env.")
+    print(archive_step)
+    print("Conservar el token de Telegram." if token else "Pedir el token de Telegram.")
+    if owner is None:
+        print("Vincular al propietario mediante el bot.")
+    elif owner not in owner_ids:
+        print("Añadir el propietario indicado en CHROMANTIS_OWNER_CHAT_ID.")
+    else:
+        print("Conservar el propietario configurado.")
+    print("Conservar el token web del propietario." if owner is not None and str(owner) in tokens else
+          "Crear el token web del propietario cuando quede vinculado.")
+    for key, default in SETUP_DEFAULTS.items():
+        print(f"Conservar {key}." if existing.get(key) else f"Añadir {key}={default}.")
+    print("Al aplicar, preparar el entorno, inicializar SQLite y actualizar el índice.")
+
+
+def main(rotate_token: bool = False, path: Path = Path(".env")) -> None:
+    existing = read_env(path)
+    changed = {}
+    if configured_source(existing) is None:
         changed.update(SOURCE_TYPE="local", SOURCE_ROOT=local_archive())
-    elif source_type == "local":
-        root = Path(source_root)
-        if not has_year_folders(root):
-            raise SetupError("La ruta local de .env debe estar montada y contener carpetas por año.")
 
     previous_token = existing.get("TELEGRAM_TOKEN", "")
     token = previous_token
-    owners = existing.get("TELEGRAM_ADMIN_CHAT_ALLOWLIST", "").strip(", ")
-    manual_owner = os.environ.get("CHROMANTIS_OWNER_CHAT_ID", "").strip()
-    owner = None
-    if manual_owner or owners:
-        owner = int(manual_owner or owners.split(",")[0])
+    owners, owner = configured_owner(existing)
     if rotate_token or not token:
         if not sys.stdin.isatty():
             raise SetupError("Ejecuta la configuración en un terminal interactivo para pegar el token.")
@@ -150,12 +209,10 @@ def main(rotate_token: bool = False, path: Path = Path(".env")) -> None:
         raise SetupError("Indica el ID numérico de tu chat privado con el bot.")
     all_owners = dict.fromkeys([*(int(chat) for chat in owners.split(",") if chat.strip()), owner])
     changed["TELEGRAM_ADMIN_CHAT_ALLOWLIST"] = ",".join(map(str, all_owners))
-    tokens = json.loads(existing.get("API_CHAT_TOKENS") or "{}")
-    if not isinstance(tokens, dict):
-        raise SetupError("API_CHAT_TOKENS debe ser un objeto JSON.")
+    tokens = configured_web_tokens(existing)
     tokens.setdefault(str(owner), secrets.token_urlsafe(32))
     changed["API_CHAT_TOKENS"] = json.dumps(tokens, separators=(",", ":"))
-    for key, value in {"SQLITE_PATH": "./data/chromantis.db", "API_BIND_HOST": "127.0.0.1", "API_PORT": "8787"}.items():
+    for key, value in SETUP_DEFAULTS.items():
         if not existing.get(key):
             changed[key] = value
     if any(existing.get(key) != value for key, value in changed.items()):
@@ -167,10 +224,15 @@ def main(rotate_token: bool = False, path: Path = Path(".env")) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--rotate-token", action="store_true")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--rotate-token", action="store_true")
+    options.add_argument("--preview", action="store_true")
     args = parser.parse_args()
     try:
-        main(rotate_token=args.rotate_token)
+        if args.preview:
+            preview()
+        else:
+            main(rotate_token=args.rotate_token)
     except SetupError as error:
         raise SystemExit(str(error)) from None
     except (OSError, ValueError, EOFError):
