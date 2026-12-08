@@ -8,11 +8,12 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 
 ### 1. Simple owner dashboard
 
-**Read-only dashboard delivered.** The private web page shows the local API and SQLite checks, the last successful index, the latest scan and named invitations and sessions with expiry. An open scan record stays visible until indexing records its outcome. Remote family access shows that verification is unconfigured until there is a supported mechanism.
+**Dashboard with family access controls delivered.** The private web page shows the local API and SQLite checks, indexing status and named access with expiry. The owner can create a single-use Android pairing invitation valid for 15 minutes, withdraw an unused invitation or revoke one device. The owner provides the family HTTPS address. Remote access stays unverified until there is a supported mechanism.
 
 - **Verified.** With a synthetic archive, a real failed scan preserved the preceding successful index. The dashboard displayed valid invitations and sessions with their expiry, and excluded expired and revoked access, raw errors and credentials. Checked Chromium in light and dark mode and at mobile width. The family API did not serve the dashboard. The dashboard rejected unauthenticated, foreign Host and forwarded requests.
-- **Owner controls.** After the read-only page, add issuing short invitations and revoking a device. Show last activity if it can be recorded with low overhead and without collecting photo or search history. Call it “last seen” so an unexpired session is not mistaken for an online device. Verify revocation denies the next protected request for that device while another device continues working. Add a remote-access switch only after the spike identifies a supported mechanism.
-- **Access boundary.** Use a dedicated loopback listener and owner authentication. The owner can open it remotely through authenticated SSH forwarding, optionally over their VPN. The family proxy only reaches the family service. Validate the socket peer and an explicit Host allowlist. Check exact origin and CSRF protection for writes. Keep owner actions scoped to existing service operations.
+- **Access changes verified.** Chromium created pairing information in light and dark mode. The synthetic HTTPS API redeemed the code once. After a confirmed revocation, the device's next photo request got 401 and the other device still got 200. Tests cover owner authentication, exact origin and CSRF checks, and refusal to issue an invitation while the running API allows anonymous access.
+- **Next.** Preview the guided setup and verify the family HTTPS address, then use the mobile-access spike to decide how to control remote access from this panel. Consider a low-overhead “last seen” timestamp without photo or search history if session expiry alone proves insufficient.
+- **Access boundary.** The dashboard uses a dedicated loopback listener with owner authentication. The owner can open it remotely through authenticated SSH forwarding, optionally over their VPN. The family proxy reaches the family service. Dashboard writes reuse existing SQLite operations and check the socket peer, allowed Host, exact origin and CSRF token.
 
 ### 2. Guided owner setup
 
@@ -36,7 +37,7 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 | --- | --- |
 | Android | Signed APK distribution with emulator installation and startup checks. Private HTTPS access with one-time invitation import, protected session storage and connection recovery. Folders with previews, search by tag and confirmed person, saved searches, album and photo curation, owner index controls, and local save, share and collage. |
 | Family web | Private family access, folders and previews, tag and person discovery, saved searches, album and photo curation, bounded downloads, and collages with sharing where the browser supports it. The existing web admin controls serve index maintenance. |
-| Owner web | Private read-only dashboard on a separate loopback port, with local API and SQLite checks, scan history status and current family access. |
+| Owner web | Private dashboard on a separate loopback port, with local status, short Android pairing invitations and per-device revocation. |
 | Shared service | Read-only FTP or local archive, SQLite index and curation, deterministic search, bounded media reads, backups and recovery, limited revocable sessions, Telegram access and local MCP curation. |
 
 The Android import, invalid-invitation recovery and interrupted sign-in guidance have synthetic coverage. The Android guides describe how to retry and when to request a replacement invitation. The [full delivery ledger](https://github.com/42Azul/chromantis/blob/7fd4edcd01b5e184b5b21128db2b08771a978fc5/PLANNING.md) preserves the shipped milestones, evidence and previous proposals.

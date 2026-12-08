@@ -1,4 +1,4 @@
-"""Start the private, read-only Chromantis owner dashboard."""
+"""Start the private Chromantis owner dashboard."""
 
 import argparse
 import os

@@ -4,6 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Panel de propietario · Chromantis</title>
+  <script src="/invite.js" defer></script>
   <style>
     :root {
       color-scheme: light dark;
@@ -38,8 +39,10 @@
     header { justify-content: space-between; flex-wrap: wrap; }
     .brand { font-weight: 750; letter-spacing: -.025em; }
     .mark { width: .8rem; height: .8rem; border: 2px solid var(--clay); border-radius: 2px; transform: rotate(45deg); }
-    a { padding: .6rem 1rem; border-radius: .4rem; background: var(--action); color: var(--action-text); font-weight: 650; }
-    a:focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; }
+    a, button { padding: .6rem 1rem; border: 1px solid transparent; border-radius: .4rem; background: var(--action); color: var(--action-text); font: inherit; font-weight: 650; }
+    button, summary { cursor: pointer; }
+    button:disabled { opacity: .6; cursor: default; }
+    :focus-visible { outline: 2px solid var(--clay); outline-offset: 3px; }
     h1 { margin: 1.25rem 0 1.5rem; font-size: clamp(2rem, 6vw, 3rem); line-height: 1.12; letter-spacing: -.045em; }
     h2 { font-size: 1.2rem; margin: 0 0 .65rem; }
     h3 { font-size: 1rem; margin: .5rem 0 0; }
@@ -54,6 +57,16 @@
     li + li { border-top: 1px solid var(--line); }
     li span { display: block; font-size: .9rem; }
     .attention { color: var(--clay); }
+    .invitation { display: grid; gap: .55rem; margin-block: 1rem 1.3rem; max-width: 34rem; }
+    .invitation[hidden] { display: none; }
+    label { font-weight: 650; }
+    input, textarea { min-width: 0; width: 100%; padding: .6rem; border: 1px solid var(--muted); border-radius: .4rem; color: inherit; background: var(--background); font: inherit; }
+    textarea { overflow-wrap: anywhere; }
+    .invitation button { justify-self: start; }
+    .invitation a { padding-inline: 0; color: var(--action); background: transparent; }
+    #invite-error:empty, #copy-status:empty { display: none; }
+    summary { width: fit-content; min-height: 2.75rem; padding-block: .6rem; color: var(--clay); }
+    .danger { color: var(--clay); background: transparent; border-color: var(--clay); }
     time { font-variant-numeric: tabular-nums; }
   </style>
 </head>
@@ -76,10 +89,30 @@
     </section>
     <section>
       <h2>Acceso familiar</h2>
-      <p>Las sesiones vigentes pueden volver a entrar hasta que caduquen o se revoquen.</p>
-      <div class="grid">
-        <div><h3>Invitaciones vigentes</h3><ul>$invitations</ul></div>
-        <div><h3>Sesiones vigentes</h3><ul>$sessions</ul></div>
+      <form class="invitation" id="invite" method="post" action="/access/invite" autocomplete="off" hidden>
+        <input type="hidden" name="csrf" value="$csrf">
+        <label for="label">Nombre del dispositivo</label>
+        <input id="label" name="label" maxlength="80" placeholder="Ej. móvil de Ana" required>
+        <label for="server">Dirección HTTPS para la familia</label>
+        <input id="server" name="server" type="url" maxlength="300" placeholder="https://fotos.example.org" required>
+        <button>Crear invitación de 15 minutos</button>
+        <p id="invite-error" class="attention" role="status"></p>
+      </form>
+      <noscript><p>Activa JavaScript para crear invitaciones desde el panel.</p></noscript>
+      <div class="invitation" id="invite-result" hidden>
+        <label for="pairing">Invitación para Android</label>
+        <p>Envíala en privado a una persona. Úsala una vez antes de que caduque.</p>
+        <textarea id="pairing" rows="3" readonly></textarea>
+        <button id="copy-invite" type="button">Copiar invitación</button>
+        <p id="copy-status" role="status"></p>
+        <p><a href="/">Cerrar invitación y actualizar</a></p>
+      </div>
+      <div id="family-access-list">
+        <p>Las sesiones vigentes pueden volver a entrar hasta que caduquen o se revoquen.</p>
+        <div class="grid">
+          <div><h3>Invitaciones vigentes</h3><ul>$invitations</ul></div>
+          <div><h3>Sesiones vigentes</h3><ul>$sessions</ul></div>
+        </div>
       </div>
     </section>
   </main>

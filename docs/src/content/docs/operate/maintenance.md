@@ -19,7 +19,11 @@ Open [http://127.0.0.1:8788/](http://127.0.0.1:8788/) on the server and sign in 
 ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8788:127.0.0.1:8788 user@nas
 ```
 
-Open the same address on your computer while SSH is running. If port 8788 is occupied, start the dashboard with `--port` and use the same new port in both places in the SSH command and in the URL. Keep the family proxy pointed at the family API. The dashboard checks local readiness. Remote family access remains unverified, and invitations and revocation are administered through `scripts/family_access.py`.
+Open the same address on your computer while SSH is running. If port 8788 is occupied, start the dashboard with `--port` and use the same new port in both places in the SSH command and in the URL. Keep the family proxy pointed at the family API. The dashboard checks local readiness. Verify remote family access from a device on the intended network.
+
+Under **Acceso familiar**, enter a device name and the HTTPS address your relative will use. Select **Crear invitación de 15 minutos** and copy the pairing text. Send it privately to one person. They can paste it into [Android's invitation field](../../use/android/) and review the server before signing in. The panel displays the pairing text right after creation. If you lose it, remove that invitation and create another.
+
+To withdraw an invitation or disconnect a device, select **Retirar acceso** on its row and confirm. The next protected request for that device requires a new invitation. Other devices keep their sessions. The command-line tool `scripts/family_access.py` remains available.
 
 ## Check the local setup
 

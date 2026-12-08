@@ -118,14 +118,16 @@ class EnrichmentCandidate:
 
 
 class Repository:
-    def __init__(self, sqlite_path: str, *, read_only: bool = False):
+    def __init__(self, sqlite_path: str, *, read_only: bool = False, require_existing: bool = False):
         self.sqlite_path = sqlite_path
         self.read_only = read_only
+        self.require_existing = require_existing
 
     def connect(self) -> sqlite3.Connection:
         path = Path(self.sqlite_path)
-        if self.read_only:
-            connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)
+        if self.read_only or self.require_existing:
+            mode = "ro" if self.read_only else "rw"
+            connection = sqlite3.connect(path.resolve().as_uri() + f"?mode={mode}", uri=True, timeout=1)
         else:
             path.parent.mkdir(parents=True, exist_ok=True)
             connection = sqlite3.connect(self.sqlite_path)

@@ -1,15 +1,22 @@
-"""Read-only web dashboard for the owner, on a dedicated loopback listener."""
+"""Private owner dashboard on a dedicated loopback listener."""
 
 import base64
 from datetime import datetime, timezone
 from hmac import compare_digest
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import re
+import json
 from pathlib import Path
+import re
+import secrets
+import sqlite3
 from string import Template
+from urllib.parse import parse_qsl
 
-from chromantis.app.owner_status import OwnerStatus, read_owner_status
+from chromantis.app.owner_status import OwnerStatus, family_api_requires_auth, read_owner_status
+from chromantis.app.pairing import pairing_origin, pairing_payload
+from chromantis.db.family_access import FamilyAccess
+from chromantis.db.repository import Repository
 
 TEMPLATE_PATH = Path(__file__).with_name("owner") / "index.html"
 FORWARDING_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host",
@@ -27,6 +34,9 @@ def make_owner_server(port: int, password: str, sqlite_path: str, api_port: int)
         raise ValueError("Configura OWNER_DASHBOARD_PASSWORD con al menos 32 caracteres ASCII sin espacios.")
     credential = f"propietario:{password}".encode("ascii")
     template = Template(TEMPLATE_PATH.read_text(encoding="utf-8"))
+    script = TEMPLATE_PATH.with_name("invite.js").read_text(encoding="utf-8")
+    csrf_token = secrets.token_urlsafe(32)
+    access = FamilyAccess(Repository(sqlite_path, require_existing=True))
 
     class OwnerHandler(BaseHTTPRequestHandler):
         timeout = 5
@@ -49,15 +59,90 @@ def make_owner_server(port: int, password: str, sqlite_path: str, api_port: int)
             return True
 
         def do_GET(self) -> None:  # noqa: N802
-            if self.path != "/":
+            if self.path not in ("/", "/invite.js"):
                 self._write(404, "Página no disponible.")
                 return
+            if not self._require_owner():
+                return
+            if self.path == "/invite.js":
+                self._write(200, script, "text/javascript; charset=utf-8")
+                return
+            state = read_owner_status(sqlite_path, api_port)
+            self._write(200, _render(template, state, csrf_token), "text/html; charset=utf-8")
+
+        def do_POST(self) -> None:  # noqa: N802
+            if self.path not in ("/access/invite", "/access/revoke"):
+                self._write(404, "Página no disponible.")
+                return
+            if not self._require_owner():
+                return
+            if self.headers.get_all("Origin") != [f"http://{self.headers['Host']}"]:
+                self._write(403, "Abre el panel directamente para modificar el acceso.")
+                return
+            try:
+                data = self._form_data()
+            except ValueError:
+                self._write(400, "El formulario no es válido.")
+                return
+            if not compare_digest(data.pop("csrf", "").encode("utf-8"), csrf_token.encode("ascii")):
+                self._write(403, "Actualiza el panel y vuelve a intentarlo.")
+                return
+            try:
+                if self.path == "/access/invite":
+                    self._invite(data)
+                else:
+                    self._revoke(data)
+            except sqlite3.Error:
+                self._write(503, "No se pudo actualizar SQLite. Comprueba los permisos y el espacio disponible.")
+
+        def _form_data(self) -> dict[str, str]:
+            lengths = self.headers.get_all("Content-Length", [])
+            if (self.headers.get("Transfer-Encoding") is not None
+                    or self.headers.get_all("Content-Type") != ["application/x-www-form-urlencoded"]
+                    or len(lengths) != 1 or re.fullmatch(r"[0-9]{1,4}", lengths[0]) is None):
+                raise ValueError()
+            length = int(lengths[0])
+            if not 0 < length <= 2048:
+                raise ValueError()
+            raw = self.rfile.read(length)
+            if len(raw) != length:
+                raise ValueError()
+            fields = parse_qsl(raw.decode("ascii"), strict_parsing=True, errors="strict",
+                               keep_blank_values=True, max_num_fields=4)
+            data = dict(fields)
+            if len(fields) != len(data):
+                raise ValueError()
+            return data
+
+        def _invite(self, data: dict[str, str]) -> None:
+            try:
+                origin = pairing_origin(data.get("server", ""))
+                label = data.get("label", "").strip()
+                if not 1 <= len(label) <= 80 or not label.isprintable():
+                    raise ValueError("Escribe un nombre de entre 1 y 80 caracteres.")
+            except ValueError as error:
+                self._write(400, str(error))
+                return
+            if not family_api_requires_auth(api_port):
+                self._write(503, "Comprueba que la API familiar está iniciada y protegida antes de invitar.")
+                return
+            _, code = access.invite(label, expires_in_seconds=15 * 60)
+            self._write(201, json.dumps(pairing_payload(origin, code)), "application/json; charset=utf-8")
+
+        def _revoke(self, data: dict[str, str]) -> None:
+            identity = data.get("id", "")
+            if re.fullmatch(r"[1-9][0-9]{0,18}", identity) is None or int(identity) >= 2**63:
+                self._write(400, "El acceso indicado no es válido.")
+                return
+            access.revoke(int(identity))
+            self._write(303, "", location="/")
+
+        def _require_owner(self) -> bool:
             authorization = self.headers.get_all("Authorization", [])
             if len(authorization) != 1 or not self._authorized(authorization[0]):
                 self._write(401, "Introduce la contraseña del panel de propietario.")
-                return
-            state = read_owner_status(sqlite_path, api_port)
-            self._write(200, _render(template, state), "text/html; charset=utf-8")
+                return False
+            return True
 
         def _authorized(self, authorization: str) -> bool:
             scheme, _, encoded = authorization.partition(" ")
@@ -68,18 +153,22 @@ def make_owner_server(port: int, password: str, sqlite_path: str, api_port: int)
             except ValueError:
                 return False
 
-        def _write(self, status: int, body: str, media_type: str = "text/plain; charset=utf-8") -> None:
+        def _write(self, status: int, body: str, media_type: str = "text/plain; charset=utf-8",
+                   *, location: str | None = None) -> None:
             content = body.encode("utf-8")
             self.send_response(status)
             if status == 401:
                 self.send_header("WWW-Authenticate", 'Basic realm="Chromantis propietario"')
+            if location is not None:
+                self.send_header("Location", location)
             self.send_header("Content-Type", media_type)
             self.send_header("Content-Length", str(len(content)))
             self.send_header("Cache-Control", "no-store")
-            self.send_header("Referrer-Policy", "no-referrer")
+            self.send_header("Referrer-Policy", "same-origin")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy",
-                             "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
+                             "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; "
+                             "form-action 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
             self.wfile.write(content)
 
@@ -94,7 +183,19 @@ def _date(value: str) -> str:
     return f'<time datetime="{timestamp.isoformat()}">{timestamp:%Y-%m-%d · %H:%M} UTC</time>'
 
 
-def _render(template: Template, state: OwnerStatus) -> str:
+def _access_row(row: dict, csrf_token: str) -> str:
+    label = escape(row["label"])
+    return (
+        f"<li><strong>{label}</strong><span>Caduca el {_date(row['expires_at'])}</span>"
+        f'<details><summary aria-label="Retirar acceso de {label}">Retirar acceso</summary>'
+        '<form action="/access/revoke" method="post">'
+        f'<input type="hidden" name="csrf" value="{csrf_token}">'
+        f'<input type="hidden" name="id" value="{row["id"]}">'
+        '<button class="danger">Confirmar retirada</button></form></details></li>'
+    )
+
+
+def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
     scan = state.latest_run
     scan_status = "Sin escaneos registrados"
     scan_detail = ""
@@ -112,13 +213,14 @@ def _render(template: Template, state: OwnerStatus) -> str:
     index_time = _date(state.indexed_at) if state.indexed_at else "Aún no hay un índice correcto"
     columns = {
         kind: [
-            f"<li><strong>{escape(row['label'])}</strong><span>Caduca el {_date(row['expires_at'])}</span></li>"
+            _access_row(row, csrf_token)
             for row in state.family_access if row["kind"] == kind
         ]
         for kind in ("invite", "session")
     }
     empty = "No se puede consultar SQLite."
     return template.substitute(
+        csrf=csrf_token,
         api="Responde en el puerto local" if state.api_responding else "Sin respuesta en el puerto local",
         database="Índice legible" if state.sqlite_readable else "Índice inaccesible",
         index_time=index_time if state.sqlite_readable else "Sin datos disponibles",

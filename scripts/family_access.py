@@ -1,12 +1,12 @@
 import argparse
 import json
-from urllib.parse import urlsplit
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
+from chromantis.app.pairing import pairing_origin, pairing_payload
 from chromantis.config import AppConfig
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
@@ -28,17 +28,9 @@ def main() -> None:
 
     if args.command == "invite" and args.server is not None:
         try:
-            origin = urlsplit(args.server)
-            valid = (origin.scheme == "https" and origin.hostname and not origin.username
-                     and not origin.password and origin.path in ("", "/")
-                     and not origin.query and not origin.fragment
-                     and not any(c.isspace() or ord(c) < 32 for c in args.server)
-                     and "\\" not in args.server)
-            port = origin.port
-            if not valid or (port is not None and not 1 <= port <= 65535):
-                raise ValueError()
-        except ValueError:
-            parser.error("--server debe ser un origen HTTPS sin credenciales, ruta ni parámetros.")
+            args.server = pairing_origin(args.server)
+        except ValueError as error:
+            parser.error(str(error))
 
     config = AppConfig.from_env()
     repository = Repository(config.sqlite_path)
@@ -52,7 +44,7 @@ def main() -> None:
         except ValueError as error:
             parser.error(str(error))
         if args.server is not None:
-            print(json.dumps({"version": 1, "server": args.server.rstrip("/"), "invitation": code}))
+            print(json.dumps(pairing_payload(args.server, code)))
             return
         print(f"Invitación {identity}. Pega el código en Acceso familiar antes de {args.minutes} minutos.")
         print(code)

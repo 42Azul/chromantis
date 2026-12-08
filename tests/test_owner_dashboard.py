@@ -1,10 +1,13 @@
 import base64
 from datetime import datetime, timezone
 from http.client import HTTPConnection
+import json
 from pathlib import Path
+import re
 import tempfile
 from threading import Thread
 import unittest
+from urllib.parse import urlencode
 
 from chromantis.api.owner_dashboard import make_owner_server
 from chromantis.api.server import ApiServer, make_api_handler
@@ -41,11 +44,11 @@ class OwnerDashboardTests(unittest.TestCase):
         self.addCleanup(server.shutdown)
         return server
 
-    def request(self, headers=None, *, method="GET", path="/", server=None):
+    def request(self, headers=None, *, method="GET", path="/", server=None, data=None):
         port = (server or self.dashboard).server_port
         connection = HTTPConnection("127.0.0.1", port, timeout=3)
         try:
-            connection.request(method, path, headers=headers or {})
+            connection.request(method, path, body=data, headers=headers or {})
             response = connection.getresponse()
             return response.status, response.headers, response.read().decode("utf-8")
         finally:
@@ -78,7 +81,7 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertIn("frame-ancestors 'none'", response_headers["Content-Security-Policy"])
         self.assertIn("Private device", body)
         self.assertNotIn(family_session, body)
-        self.assertEqual(self.request({"Authorization": AUTH}, method="POST")[0], 501)
+        self.assertEqual(self.request({"Authorization": AUTH}, method="POST")[0], 404)
         family_headers = {"Authorization": "Bearer synthetic-family-api"}
         for path in ("/", "/owner", "/owner/index.html"):
             status, _, body = self.request(family_headers, server=self.api, path=path)
@@ -133,6 +136,76 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertIn("Índice inaccesible", body)
         self.assertIn("Sin respuesta en el puerto local", body)
         self.assertFalse(missing.parent.exists())
+
+    def test_owner_issues_single_use_pairing_and_revokes_only_one_device(self):
+        _, _, page = self.request({"Authorization": AUTH})
+        csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+        headers = {"Authorization": AUTH, "Origin": f"http://127.0.0.1:{self.dashboard.server_port}",
+                   "Content-Type": "application/x-www-form-urlencoded"}
+        path = "/access/invite"
+        form = {"csrf": csrf, "label": "Móvil nuevo", "server": "https://photos.example.test/"}
+        body = urlencode(form)
+        for invalid_headers, invalid_body, expected in (
+            ({**headers, "Authorization": "Bearer synthetic-family-api"}, body, 401),
+            ({**headers, "Origin": "http://localhost.evil.test"}, body, 403),
+            ({**headers, "Origin": f"http://localhost:{self.dashboard.server_port}"}, body, 403),
+            (headers, urlencode({**form, "csrf": "invalid"}), 403),
+            (headers, body + "&csrf=duplicate", 400),
+            (headers, urlencode({**form, "server": "http://photos.example.test"}), 400),
+            (headers, urlencode({**form, "server": "https://[::1]junk"}), 400),
+            (headers, urlencode({**form, "server": "https://user@photos.example.test"}), 400),
+        ):
+            with self.subTest(expected=expected):
+                self.assertEqual(self.request(invalid_headers, method="POST", path=path, data=invalid_body)[0],
+                                 expected)
+        self.assertEqual(self.access.list(), [])
+
+        self.api.RequestHandlerClass = make_api_handler(ApplicationService(self.repository))
+        self.assertEqual(self.request(headers, method="POST", path=path, data=body)[0], 503)
+        self.assertEqual(self.access.list(), [])
+        self.api.RequestHandlerClass = make_api_handler(
+            ApplicationService(self.repository), api_token="synthetic-family-api"
+        )
+
+        status, response_headers, result = self.request(headers, method="POST", path=path, data=body)
+        self.assertEqual(status, 201)
+        self.assertEqual(response_headers["Cache-Control"], "no-store")
+        pairing = json.loads(result)
+        self.assertEqual(set(pairing), {"version", "server", "invitation"})
+        self.assertEqual(pairing["version"], 1)
+        self.assertEqual(pairing["server"], "https://photos.example.test")
+        invitation = pairing["invitation"]
+        row, = self.access.list()
+        expires_in = datetime.fromisoformat(row["expires_at"]) - datetime.now(timezone.utc)
+        self.assertGreater(expires_in.total_seconds(), 890)
+        self.assertLessEqual(expires_in.total_seconds(), 900)
+        self.assertNotIn(invitation, self.request({"Authorization": AUTH})[2])
+
+        def redeem(code):
+            return self.request({"Origin": f"http://127.0.0.1:{self.api.server_port}",
+                                 "Content-Type": "application/json"}, method="POST",
+                                server=self.api, path="/api/v1/family/session", data=json.dumps({"code": code}))
+
+        def protected(cookie):
+            return self.request({"Cookie": cookie.partition(";")[0]}, server=self.api,
+                                path="/api/v1/archive-status")[0]
+
+        status, cookie_headers, _ = redeem(invitation)
+        self.assertEqual(status, 200)
+        first = cookie_headers["Set-Cookie"]
+        self.assertEqual(redeem(invitation)[0], 401)
+        _, second_invite = self.access.invite("Otro móvil")
+        status, cookie_headers, _ = redeem(second_invite)
+        self.assertEqual(status, 200)
+        second = cookie_headers["Set-Cookie"]
+        self.assertEqual(protected(first), 200)
+        self.assertEqual(protected(second), 200)
+
+        revoke = urlencode({"id": row["id"], "csrf": csrf})
+        self.assertEqual(self.request(headers, method="POST", path="/access/revoke", data=revoke)[0], 303)
+        self.assertEqual(protected(first), 401)
+        self.assertEqual(protected(second), 200)
+        self.assertNotIn(row["label"], self.request({"Authorization": AUTH})[2])
 
 
 if __name__ == "__main__":

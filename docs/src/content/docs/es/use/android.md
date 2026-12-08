@@ -251,7 +251,7 @@ En Ajustes → Índice, Buscar carpetas nuevas pide una credencial temporal del 
 
 Si ya hay un escaneo activo, pulsa **Ver estado** para consultarlo sin iniciar otro. Al cerrar el diálogo se descarta la credencial temporal.
 
-Para importar el JSON del propietario en Android, pégalo en **Invitación de configuración (opcional)** y pulsa **Rellenar y revisar servidor**. Revisa la dirección HTTPS visible y pulsa el botón de acceso para canjear la invitación. Rellenar los campos no contacta con el servidor. Sigue disponible la entrada manual de dirección y código.
+El propietario puede crear una invitación de 15 minutos en el [panel privado](../../operate/maintenance/#abre-el-panel-privado-de-propietario). Pega la invitación completa en **Invitación de configuración (opcional)** y pulsa **Rellenar y revisar servidor**. Revisa la dirección HTTPS visible y pulsa el botón de acceso para canjear la invitación. Rellenar los campos no contacta con el servidor. Sigue disponible la entrada manual de dirección y código.
 
 Si se rechaza una invitación importada, permanece en la pantalla de acceso y pide otra al propietario. Pega y aplica la nueva, revisa de nuevo el servidor y entra. La dirección del servidor sigue visible tras el intento fallido.
 
