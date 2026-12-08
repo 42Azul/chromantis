@@ -6,6 +6,11 @@
     <string name="address_step">1 · Dirección privada HTTPS</string>
     <string name="address_label">Dirección</string>
     <string name="address_hint">https://fotos.casa</string>
+    <string name="check_address">Comprobar dirección</string>
+    <string name="address_checking">Comprobando dirección…</string>
+    <string name="address_check_ready">Chromantis responde desde esta red. Puedes entrar con tu código.</string>
+    <string name="address_check_unprotected">El servidor permite consultas sin sesión. Pide al propietario que proteja el acceso.</string>
+    <string name="address_check_unexpected">La dirección no devuelve el acceso familiar de Chromantis. Revísala con el propietario.</string>
     <string name="code_step">2 · Código familiar</string>
     <string name="code_help">Sirve una sola vez. Después puedes entrar desde este dispositivo sin repetirlo.</string>
     <string name="code_label">Código familiar</string>
