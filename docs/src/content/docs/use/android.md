@@ -254,3 +254,5 @@ If a scan is already active, choose **View status** to inspect it without starti
 To import the owner pairing JSON on Android, paste it into **Invitación de configuración (opcional)** and select **Rellenar y revisar servidor**. Review the displayed HTTPS address, then select the sign-in button to redeem the invitation. Filling the fields does not contact the server. Manual address/code entry remains available.
 
 If an imported invitation is rejected, stay on the sign-in screen and ask the owner for a new invitation. Paste and apply the replacement, review the server again, then sign in. The existing server address remains visible after a failed attempt.
+
+If connectivity fails while signing in, retry after restoring it. The server may already have redeemed the code before the reply was lost. If retry reports a rejected code, request a new invitation. This differs from a temporary outage during an existing session, which does not require pairing again.

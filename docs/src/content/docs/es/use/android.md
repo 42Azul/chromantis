@@ -254,3 +254,5 @@ Si ya hay un escaneo activo, pulsa **Ver estado** para consultarlo sin iniciar o
 Para importar el JSON del propietario en Android, pégalo en **Invitación de configuración (opcional)** y pulsa **Rellenar y revisar servidor**. Revisa la dirección HTTPS visible y pulsa el botón de acceso para canjear la invitación. Rellenar los campos no contacta con el servidor. Sigue disponible la entrada manual de dirección y código.
 
 Si se rechaza una invitación importada, permanece en la pantalla de acceso y pide otra al propietario. Pega y aplica la nueva, revisa de nuevo el servidor y entra. La dirección del servidor sigue visible tras el intento fallido.
+
+Si falla la conexión al entrar, restablécela y vuelve a intentarlo. El servidor podría haber canjeado el código antes de perderse la respuesta. Si al reintentar se rechaza el código, pide una invitación nueva. Una interrupción temporal de una sesión ya abierta no requiere volver a vincular la app.
