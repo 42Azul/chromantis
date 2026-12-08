@@ -7,7 +7,7 @@ import ssl
 import subprocess
 import tempfile
 import unittest
-from http.client import HTTPSConnection
+from http.client import HTTPSConnection, RemoteDisconnected
 from io import BytesIO
 from pathlib import Path
 from threading import Thread
@@ -38,12 +38,13 @@ class AndroidFixtureTests(unittest.TestCase):
                 thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
                 thread.start()
                 try:
-                    self.exercise_fixture(server.server_port, tls, db, access_id, invitation)
+                    self.exercise_fixture(server, tls, db, access_id, invitation)
                 finally:
                     server.shutdown()
                     thread.join(timeout=3)
 
-    def exercise_fixture(self, port, tls, db, access_id, invitation):
+    def exercise_fixture(self, server, tls, db, access_id, invitation):
+        port = server.server_port
         cookie = None
 
         def request(method, route, expected=200, *, params=None, body=None):
@@ -70,6 +71,29 @@ class AndroidFixtureTests(unittest.TestCase):
         request("GET", "/years", 401)
         request("GET", "/album-tags", 401)
         request("GET", "/photo-tag-catalog", 401)
+        handler = server.RequestHandlerClass
+
+        class DropRedemptionReply(handler):
+            def _write(self, status_code, body, content_type, cookie=None):
+                if self.command == "POST" and self.path == "/api/v1/family/session" and status_code == 200:
+                    # The normal handler has already committed the redemption to SQLite.
+                    self.close_connection = True
+                    return
+                super()._write(status_code, body, content_type, cookie)
+
+        server.RequestHandlerClass = DropRedemptionReply
+        try:
+            with self.assertRaises(RemoteDisconnected):
+                request("POST", "/family/session", body={"code": invitation})
+        finally:
+            server.RequestHandlerClass = handler
+        access = FamilyAccess(Repository(db))
+        record, = access.list()
+        self.assertEqual((record["id"], record["kind"]), (access_id, "session"))
+        request("POST", "/family/session", 401, body={"code": invitation})
+        request("GET", "/years", 401)
+        self.assertTrue(access.revoke(access_id))
+        access_id, invitation = access.invite("Replacement Android fixture")
         _, session = request("POST", "/family/session", body={"code": invitation})
         self.assertIn("Secure", session.split("; "))
         request("POST", "/family/session", 401, body={"code": invitation})
