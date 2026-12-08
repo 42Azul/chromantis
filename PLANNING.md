@@ -18,6 +18,14 @@ This file tracks delivery status, upcoming MVPs, and the implementation directio
 
 **Android is the primary family client.** Bring the existing web tag discovery flow to Android before optional web polish or the collage. Make the Android build and emulator validation available if they block delivery. Shared service work and serious regressions can proceed independently. Track Android and web delivery separately, and start new family features such as collages in Android after tag parity.
 
+## Top priorities for the next increments
+
+Set on 2026-12-08. Work through these three priorities in order, while keeping critical family regressions and Android verification actionable. If a NAS or phone check is blocked, continue with the next independent increment. Android remains the primary family client.
+
+1. **Simple owner dashboard.** Start with a read-only page that answers whether Chromantis is running, when it last indexed, and whether remote family access is off, running or unavailable. Show named invitations and sessions with expiry. Add last activity only where it can be recorded with low overhead and without collecting photo paths or queries. Label it “last seen” rather than implying the device is online. Next, let the owner issue short invitations, revoke one device and control remote family access from the same page. Verify that revoking one device blocks its next protected request and leaves other sessions working. The dashboard stays on a separate loopback listener. The owner can reach it remotely through authenticated SSH forwarding, optionally over their VPN. The family proxy only reaches the family service. See [Local server administration console](#local-server-administration-console).
+2. **Guided setup for the owner.** Reuse the current installer, settings and one-time invitations. The first increment is a read-only setup check available from the dashboard or CLI that reports the service, database, index and connection status and gives the next action. Follow with a resumable setup flow that detects an existing installation, previews changes, preserves credentials, and verifies the HTTPS address and startup after reboot. Once the service is ready, let the owner create a short invitation with that address for Android. Acceptance: a synthetic fresh install and an existing install both reach the same ready state, and rerunning setup neither resets working settings nor rotates secrets. See [Simple private setup and reconnection](#simple-private-setup-and-reconnection).
+3. **Short spike for family mobile access without a VPN.** Compare Cloudflare Tunnel with a stable HTTPS hostname, one viable alternative, and the existing private-network option as a baseline. Evaluate which option lets a relative pair once and then open Android over Wi-Fi or mobile data without installing a VPN, entering an address again or managing another account for routine use. Use a disposable synthetic service. Verify actual setup steps, domain and operating cost, HTTPS, handling of private photo traffic, and recovery after a reboot or outage. Prototype owner controls for enable, pause and resume, with a connection status and a clear rollback path. Pausing must block remote family requests while preserving local access and the owner's private dashboard. Confirm that anonymous and revoked devices cannot load photos and that the family endpoint cannot reach the dashboard. Record a go/no-go decision and the smallest follow-up. Enabling external access on the family NAS requires separate deployment authorization. See [Direct HTTPS access from Android](#spike--direct-https-access-from-android).
+
 ## Latest Requests and Delivery Order
 
 Reviewed against `main` and the family product requests on 2026-11-22. Keep the existing milestones below as the delivery ledger; this table makes their priority and remaining work explicit.
@@ -33,7 +41,7 @@ Reviewed against `main` and the family product requests on 2026-11-22. Keep the 
 | People, index tools, chat and later local models | MVP 19C and the rules-first portion of 19D are partly implemented | Continue their scoped work after the family UX/auth increments; measure optional model trials before adopting any NAS workload |
 | Operator-reviewed MCP curation and places/map | The local stdio curation trial is shipped for synthetic albums; curated place labels are already searchable | Evaluate hosted proposals only with approved data, and build the private place list before choosing a map provider; keep these behind the phone-test follow-up |
 
-**Execution order:** use the family discovery priorities below alongside concrete regressions from the phone-test follow-up. Keep incomplete physical-device checks visible and take the next independent increment when a check is blocked.
+**Execution order:** follow the three top priorities above for the next increments. Keep critical family regressions and Android verification actionable, and use the sections below to track delivery and remaining phone checks.
 
 ### Android browsing, search, and curation
 
@@ -147,7 +155,7 @@ Delivered: persistent-key signing succeeded in Android verification run 46243837
 
 ## Simple private setup and reconnection
 
-**Status:** `Ready Next` for a setup spike and Android onboarding. Audit the actual home deployment before choosing a network provider.
+**Status:** `Ready Next`, priority 2 for guided owner setup. Start with the shared read-only setup check for the dashboard and CLI. Audit the actual home deployment before choosing a network provider.
 
 **Family outcome:** The owner configures private connectivity and HTTPS once. A family member installs the signed APK, pairs once, and subsequently opens the app without typing an address or starting a terminal. After a NAS or phone restart, connectivity and the existing scoped session recover automatically where the platform supports it.
 
@@ -169,7 +177,7 @@ Delivered: persistent-key signing succeeded in Android verification run 46243837
 
 ### Spike — Direct HTTPS access from Android
 
-**Status:** `Ready Next`. Prioritize this investigation within setup work following the user's request for opening Chromantis directly from a phone without manually enabling a separate VPN.
+**Status:** `Ready Next`, priority 3. Time-box the comparison around ordinary family use and owner control from the local dashboard.
 
 **Outcome:** Pair once, then open the Android app over Wi-Fi or mobile data using a stable HTTPS address and a revocable, limited session. Compare a managed outbound HTTPS tunnel, starting with Cloudflare Tunnel, with a second viable approach and the existing always-on private-network option. Choose based on family usability, security, cost and NAS maintenance.
 
@@ -185,7 +193,7 @@ Delivered: persistent-key signing succeeded in Android verification run 46243837
 
 ## Local server administration console
 
-**Status:** `Ready Next` for an initial read-only console. Reuse existing administration, scan history, configuration and audit services. Keep Android family delivery priorities and use this console to simplify owner setup and diagnosis.
+**Status:** `Ready Next`, priority 1. Start with read-only status and an invitation/session overview. Reuse existing administration, scan history, configuration and audit services.
 
 **Owner outcome:** Open a local web page on the NAS to inspect server health, API activity and configuration, and carry out bounded maintenance tasks. Support remote owner access through the existing authenticated SSH local-forward workflow.
 
