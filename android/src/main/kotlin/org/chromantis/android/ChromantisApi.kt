@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.util.LruCache
 import java.io.IOException
+import java.io.InputStream
 import java.net.URI
 import java.net.URLEncoder
 import java.util.Locale
@@ -13,6 +14,7 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
+import org.json.JSONException
 import org.json.JSONObject
 
 internal class AnniversaryUnsupported : IOException()
@@ -20,6 +22,12 @@ internal class AnniversaryUnsupported : IOException()
 internal class FolderNameUnsupported : IOException()
 
 internal class FolderOrderUnsupported : IOException()
+
+internal enum class FamilyAddressStatus {
+    READY,
+    UNPROTECTED,
+    UNEXPECTED,
+}
 
 internal data class Entry(
     val title: String,
@@ -94,6 +102,29 @@ internal class ChromantisApi(
                         .mapNotNull { sessionCookie.find(it)?.groupValues?.get(1) }
                         .firstOrNull() ?: throw IOException("Missing family session cookie.")
                 ChromantisApi(origin, session)
+            }
+        }
+
+    suspend fun checkFamilyAddress(): FamilyAddressStatus =
+        withContext(Dispatchers.IO) {
+            check(secret == null && adminToken == null)
+            val health = request("GET", "/health") { it.readBytes(256).decodeToString() }
+            if (!health.matchesField("status", "ok"))
+                return@withContext FamilyAddressStatus.UNEXPECTED
+            request("GET", "/archive-status", allowedStatus = 401) { connection ->
+                when (connection.responseCode) {
+                    200 -> FamilyAddressStatus.UNPROTECTED
+                    401 -> {
+                        val payload =
+                            connection.errorStream?.use {
+                                it.readBoundedBytes(256).decodeToString()
+                            }
+                        if (payload?.matchesField("error", "Unauthorized") == true)
+                            FamilyAddressStatus.READY
+                        else FamilyAddressStatus.UNEXPECTED
+                    }
+                    else -> FamilyAddressStatus.UNEXPECTED
+                }
             }
         }
 
@@ -416,6 +447,7 @@ internal class ChromantisApi(
         method: String,
         route: String,
         body: JSONObject? = null,
+        allowedStatus: Int? = null,
         read: (HttpsURLConnection) -> T,
     ): T {
         val connection =
@@ -438,7 +470,7 @@ internal class ChromantisApi(
             }
             val status = connection.responseCode
             if (status == 401) thumbnails.evictAll()
-            if (status !in 200..299) throw HttpFailure(status)
+            if (status !in 200..299 && status != allowedStatus) throw HttpFailure(status)
             return read(connection)
         } finally {
             connection.disconnect()
@@ -479,19 +511,29 @@ internal class ChromantisApi(
 
 internal class ResponseTooLarge : IOException("Response is too large.")
 
+private fun String.matchesField(name: String, expected: String): Boolean =
+    try {
+        val response = JSONObject(this)
+        response.length() == 1 && response.opt(name) == expected
+    } catch (_: JSONException) {
+        false
+    }
+
 private fun HttpsURLConnection.readBytes(limit: Int): ByteArray {
     if (contentLengthLong > limit) throw ResponseTooLarge()
-    return inputStream.use { input ->
-        val output = java.io.ByteArrayOutputStream()
-        val buffer = ByteArray(16 * 1024)
-        while (true) {
-            val count = input.read(buffer)
-            if (count == -1) break
-            if (output.size() + count > limit) throw ResponseTooLarge()
-            output.write(buffer, 0, count)
-        }
-        output.toByteArray()
+    return inputStream.use { it.readBoundedBytes(limit) }
+}
+
+private fun InputStream.readBoundedBytes(limit: Int): ByteArray {
+    val output = java.io.ByteArrayOutputStream()
+    val buffer = ByteArray(minOf(limit + 1, 16 * 1024))
+    while (true) {
+        val count = read(buffer)
+        if (count == -1) break
+        if (output.size() + count > limit) throw ResponseTooLarge()
+        output.write(buffer, 0, count)
     }
+    return output.toByteArray()
 }
 
 private inline fun <T> JSONArray.mapObjects(read: (JSONObject) -> T): List<T> =

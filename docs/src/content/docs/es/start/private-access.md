@@ -40,6 +40,10 @@ Con la autenticación de la API activada, ejecuta en el NAS:
 
 Envía el código en privado. El familiar abre la dirección local de Chromantis, elige **Acceso familiar** e introduce el código en las 24 horas siguientes. La sesión dura hasta 90 días en ese navegador y permite buscar y etiquetar álbumes sin permisos de administrador. Usa el ID que muestra `list` para revocar la sesión. Genera un código nuevo si cambia de navegador o cierra sesión.
 
+Para una invitación breve, ejecuta `python scripts/family_access.py invite "Móvil familiar" --minutes 10` en el equipo del propietario. El código funciona con el acceso manual actual de Android, caduca a los diez minutos y solo se puede canjear una vez. Por defecto sigue durando 24 horas. Trata el código mostrado como un secreto.
+
+Añade `--server https://photos.example` al comando de invitación para generar una invitación de emparejado para Android. Contiene el código de un solo uso, así que envíala en privado. Android también permite comprobar una dirección desde la pantalla de acceso antes de emitir la invitación. Usa un origen HTTPS sin credenciales ni ruta. Consulta los [pasos de emparejado en Android](../../use/android/).
+
 ### Recupera el acceso tras perder un dispositivo
 
 Usa `list` en el NAS para identificar la invitación o sesión de ese dispositivo y revoca su ID. La revocación bloquea las siguientes solicitudes protegidas. Después, genera un código de un solo uso para el dispositivo nuevo. Usa etiquetas distintas si una persona accede desde varios dispositivos.
@@ -53,7 +57,3 @@ Chromantis guarda en SQLite los hashes de los secretos de invitación y sesión.
 3. Envíalo en privado a alguien que ya pueda acceder al servidor de Chromantis.
 
 El enlace caduca a los siete días. Quien lo tenga puede ver el álbum y sus detalles hasta que caduque o lo revoques. Pulsa **Revocar** para bloquear la siguiente solicitud de la galería, una miniatura o un original. El acceso se limita a ese álbum y funciona a través de la red privada o el túnel que ya usas.
-
-Para una invitación breve, ejecuta `python scripts/family_access.py invite "Móvil familiar" --minutes 10` en el equipo del propietario. El código funciona con el acceso manual actual de Android, caduca a los diez minutos y solo se puede canjear una vez. Por defecto sigue durando 24 horas. Trata el código mostrado como un secreto.
-
-Añade `--server https://photos.example` al comando de invitación para obtener JSON de emparejado versionado. Contiene el código de un solo uso y es secreto. Android todavía no importa este JSON; usa los campos de servidor e invitación en el acceso manual. Solo se acepta un origen HTTPS sin credenciales ni ruta.

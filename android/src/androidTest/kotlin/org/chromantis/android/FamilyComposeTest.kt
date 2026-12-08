@@ -246,6 +246,13 @@ class FamilyComposeTest {
             compose
                 .onNodeWithText(label(R.string.address_label))
                 .assertTextContains(config.getString("ui_origin"))
+            compose
+                .onNodeWithText(label(R.string.address_label))
+                .performScrollTo()
+                .performTextReplacement("https://10.0.2.2:1")
+            compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
+            await(label(R.string.server_unreachable))
+            compose.runOnIdle { assertEquals(null, api.value) }
             compose.onNodeWithText(label(R.string.pairing_input)).performScrollTo()
             val pairing =
                 JSONObject()
@@ -258,11 +265,16 @@ class FamilyComposeTest {
             compose
                 .onNodeWithText(label(R.string.address_label))
                 .assertTextContains(config.getString("ui_origin"))
-            compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().assertExists()
+            compose.onNodeWithText(label(R.string.server_unreachable)).assertDoesNotExist()
+            compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
+            await(label(R.string.address_check_ready))
+            compose.onNodeWithText(label(R.string.address_check_ready)).performScrollTo()
             capture("pairing-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("pairing-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            compose.runOnIdle { assertEquals(null, api.value) }
+            compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().assertExists()
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await("2023")
             capture("folders-light")

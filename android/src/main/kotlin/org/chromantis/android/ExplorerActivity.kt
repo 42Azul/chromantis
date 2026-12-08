@@ -82,8 +82,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -751,10 +753,49 @@ internal fun SignIn(
     var code by remember { mutableStateOf("") }
     var pairingInput by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
+    var checking by remember { mutableStateOf(false) }
+    var addressCheck by remember { mutableStateOf<Int?>(null) }
     var error by remember { mutableStateOf<Int?>(if (expired) R.string.expired_session else null) }
+    val working = busy || checking
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
+    val checkAddress: () -> Unit = checkAddress@{
+        if (busy || checking) return@checkAddress
+        val endpoint =
+            try {
+                ChromantisApi(origin)
+            } catch (_: IllegalArgumentException) {
+                addressCheck = R.string.invalid_address
+                return@checkAddress
+            }
+        focus.clearFocus()
+        checking = true
+        addressCheck = null
+        scope.launch {
+            addressCheck =
+                attempt { endpoint.checkFamilyAddress() }
+                    .fold(
+                        onSuccess = { status ->
+                            when (status) {
+                                FamilyAddressStatus.READY -> R.string.address_check_ready
+                                FamilyAddressStatus.UNPROTECTED ->
+                                    R.string.address_check_unprotected
+                                FamilyAddressStatus.UNEXPECTED -> R.string.address_check_unexpected
+                            }
+                        },
+                        onFailure = {
+                            when (val label = errorLabel(it)) {
+                                R.string.server_unreachable,
+                                R.string.untrusted_certificate -> label
+                                else -> R.string.address_check_unexpected
+                            }
+                        },
+                    )
+            checking = false
+        }
+    }
     val connect: () -> Unit = connect@{
+        if (busy || checking || code.isBlank()) return@connect
         val endpoint =
             try {
                 ChromantisApi(origin)
@@ -822,18 +863,19 @@ internal fun SignIn(
                     value = pairingInput,
                     onValueChange = { pairingInput = it.take(4096) },
                     label = { Text(stringResource(R.string.pairing_input)) },
-                    enabled = !busy,
+                    enabled = !working,
                     visualTransformation = PasswordVisualTransformation(),
                     modifier = Modifier.fillMaxWidth(),
                 )
                 TextButton(
-                    enabled = !busy && pairingInput.isNotBlank(),
+                    enabled = !working && pairingInput.isNotBlank(),
                     onClick = {
                         try {
                             val invitation = parsePairingInvitation(pairingInput)
                             origin = invitation.server
                             code = invitation.invitation
                             pairingInput = ""
+                            addressCheck = null
                             error = null
                         } catch (_: Exception) {
                             error = R.string.invalid_pairing
@@ -844,14 +886,35 @@ internal fun SignIn(
                 }
                 OutlinedTextField(
                     value = origin,
-                    onValueChange = { origin = it },
+                    onValueChange = {
+                        origin = it
+                        addressCheck = null
+                    },
                     label = { Text(stringResource(R.string.address_label)) },
                     placeholder = { Text(stringResource(R.string.address_hint)) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                     singleLine = true,
-                    enabled = !busy,
+                    enabled = !working,
                     modifier = Modifier.fillMaxWidth(),
                 )
+                TextButton(onClick = checkAddress, enabled = !working && origin.isNotBlank()) {
+                    Text(
+                        stringResource(
+                            if (checking) R.string.address_checking else R.string.check_address
+                        )
+                    )
+                }
+                addressCheck?.let {
+                    Text(
+                        stringResource(it),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color =
+                            if (it == R.string.address_check_ready)
+                                MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.error,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                    )
+                }
                 Text(
                     stringResource(R.string.code_step),
                     style = MaterialTheme.typography.titleMedium,
@@ -873,16 +936,17 @@ internal fun SignIn(
                             keyboardType = KeyboardType.Password,
                             imeAction = ImeAction.Done,
                         ),
-                    keyboardActions = KeyboardActions(onDone = { if (!busy) connect() }),
+                    keyboardActions =
+                        KeyboardActions(onDone = { if (!working && code.isNotBlank()) connect() }),
                     visualTransformation = PasswordVisualTransformation(),
                     singleLine = true,
-                    enabled = !busy,
+                    enabled = !working,
                     modifier = Modifier.fillMaxWidth(),
                 )
                 error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 Button(
                     onClick = connect,
-                    enabled = code.isNotBlank() && !busy,
+                    enabled = code.isNotBlank() && !working,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                 ) {
                     Text(stringResource(if (busy) R.string.connecting else R.string.sign_in))

@@ -40,6 +40,10 @@ With API authentication enabled, run on the NAS:
 
 Send the one-time code privately. On the device, open the local Chromantis address, choose **Family access** (*Acceso familiar*) and enter the code within 24 hours. The session lasts up to 90 days in that browser and allows search and album review without administrator privileges. Use the ID shown by `list` to revoke a session. Issue a new code for another browser or after sign-out.
 
+For a short invitation, run `python scripts/family_access.py invite "Family phone" --minutes 10` on the owner host. The code works with existing Android/manual sign-in, expires after ten minutes and can be redeemed once. The default remains 24 hours. Treat the displayed code as a secret.
+
+Add `--server https://photos.example` to the invitation command to produce a pairing invitation for Android. It contains the one-time code, so send it privately. Android can also check an address from the sign-in screen before you issue an invitation. Use an HTTPS origin without credentials or a path. See the [Android pairing steps](../../use/android/).
+
 ### Recover access after a lost device
 
 Use `list` on the NAS to identify the invitation or session for that device and revoke its ID. Revocation blocks subsequent protected requests. Then issue a new one-time code for the replacement device. Give each device a distinct label if one person uses several devices.
@@ -53,7 +57,3 @@ Chromantis stores hashes of the invitation and session secrets in SQLite. Redeem
 3. Send it privately to someone who can already reach your Chromantis server.
 
 The link expires in seven days. Anyone holding it can view that album and its details until expiry or revocation. Choose **Revoke** (*Revocar*) in the same panel to block the next gallery, thumbnail, or original request. Sharing an album grants access only to that album, through your existing private network or tunnel.
-
-For a short invitation, run `python scripts/family_access.py invite "Family phone" --minutes 10` on the owner host. The code works with existing Android/manual sign-in, expires after ten minutes and can be redeemed once. The default remains 24 hours. Treat the displayed code as a secret.
-
-Add `--server https://photos.example` to the invitation command to output versioned pairing JSON. It contains the one-time code and is secret. Android JSON import is not available yet; use the server and invitation fields in manual sign-in. Only an HTTPS origin without credentials or a path is accepted.
