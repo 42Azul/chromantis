@@ -18,6 +18,7 @@ from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
+from chromantis.source.scanner import EmptyArchiveListing
 
 
 PASSWORD = "synthetic-dashboard-private-password"
@@ -125,10 +126,29 @@ class OwnerDashboardTests(unittest.TestCase):
                         invitation, session, session_code, revoked_code, expired_code, PASSWORD):
             self.assertNotIn(private, body)
 
+        archive.mkdir()
+        with self.assertRaises(EmptyArchiveListing):
+            scanner.scan(incremental=True)
+        status, _, body = self.request({"Authorization": AUTH})
+        self.assertEqual(status, 200)
+        self.assertIn("Falló", body)
+        self.assertIn("se conservó el índice anterior", body)
+        self.assertIn("Comprueba el montaje o la configuración del origen", body)
+        self.assertIn(indexed_at, body)
+        self.assertNotIn(str(archive), body)
+
+        archive.rmdir()
+        (self.root / "offline").rename(archive)
+        scanner.scan(incremental=True)
+        status, _, body = self.request({"Authorization": AUTH})
+        self.assertEqual(status, 200)
+        self.assertIn("Completado", body)
+        self.assertNotIn("se conservó el índice anterior", body)
+
         self.repository.begin_scan(incremental=True)
         _, _, body = self.request({"Authorization": AUTH})
         self.assertIn("En curso según el índice", body)
-        self.assertIn(indexed_at, body)
+        self.assertIn(self.repository.archive_index_status()["indexed_at"], body)
 
     def test_unavailable_database_is_reported_without_creating_it(self):
         missing = self.root / "absent" / "index.db"

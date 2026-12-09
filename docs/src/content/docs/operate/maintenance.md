@@ -49,7 +49,7 @@ After adding photos to the archive, run from the checkout:
 
 Incremental mode lists the configured subtree, applies changes, and removes missing items only after a successful listing. The API and CLI share a lock file beside the local SQLite index, both for incremental and full scans. If a scan is already active, the next request exits without starting another. Keep the lock file in place. When a scan starts after an abrupt shutdown, it marks the interrupted run as failed. Run without `--incremental` after changing parsing rules to refresh derived metadata.
 
-If the source returns an empty listing and the index already contains photos, the scan fails with `EmptyArchiveListing` and keeps the previous index and curation. Check the mount or source settings and retry after the archive is available.
+If the source returns an empty listing and the index already contains photos, the scan fails with `EmptyArchiveListing` and keeps the previous index and curation. The private dashboard explains this under **Último escaneo**. Check the mount or source settings, retry after the archive is available and select **Actualizar estado** to see the result.
 
 An album name starting with `YYYYMMDD - Title`, or consisting of `YYYYMMDD` alone, supplies a folder date if the date is valid and its year agrees with the year directory. Use a full scan to refresh dates in an existing index. It keeps manual date corrections and leaves original files read-only.
 

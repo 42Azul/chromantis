@@ -17,6 +17,7 @@ from chromantis.app.owner_status import OwnerStatus, family_api_requires_auth, r
 from chromantis.app.pairing import pairing_origin, pairing_payload
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
+from chromantis.source.scanner import EmptyArchiveListing
 
 TEMPLATE_PATH = Path(__file__).with_name("owner") / "index.html"
 FORWARDING_HEADERS = ("Forwarded", "X-Forwarded-For", "X-Forwarded-Host",
@@ -26,6 +27,13 @@ RUN_LABELS = {
     "failed": "Falló",
     "succeeded": "Completado",
     "superseded": "Sustituido por otro escaneo",
+}
+SCAN_FAILURE_DETAILS = {
+    "InterruptedScan": "Se interrumpió el escaneo.",
+    EmptyArchiveListing.__name__: (
+        "El listado del archivo llegó vacío y se conservó el índice anterior. "
+        "Comprueba el montaje o la configuración del origen antes de reintentar."
+    ),
 }
 
 
@@ -207,8 +215,8 @@ def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
         scan_status = RUN_LABELS.get(scan["status"], "Estado desconocido")
         scan_detail = f"<p>Escaneo #{scan['id']} · {_date(scan['finished_at'] or scan['started_at'])}</p>"
         if scan["status"] == "failed":
-            detail = "Se interrumpió el escaneo." if scan["error"] == "InterruptedScan" else (
-                "Consulta el registro del escaneo en el servidor."
+            detail = SCAN_FAILURE_DETAILS.get(
+                scan["error"], "Consulta el registro del escaneo en el servidor."
             )
             scan_detail += f'<p class="attention">{detail}</p>'
         elif scan["status"] == "running":

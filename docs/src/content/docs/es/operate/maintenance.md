@@ -49,7 +49,7 @@ Después de añadir fotos al archivo, ejecuta desde el repositorio:
 
 El modo incremental lista el subárbol configurado, aplica los cambios y retira entradas ausentes solo si pudo completar el listado. La API y la línea de comandos comparten un archivo de bloqueo junto al índice SQLite local para los escaneos completos e incrementales. Si hay un escaneo en curso, la siguiente solicitud termina sin iniciar otro. Conserva el archivo de bloqueo. Tras un cierre inesperado, el siguiente escaneo marca la ejecución interrumpida como fallida. Ejecuta sin `--incremental` si cambias las reglas de interpretación y quieres actualizar los metadatos derivados.
 
-Si el origen devuelve un listado vacío y el índice ya contiene fotos, el escaneo falla con `EmptyArchiveListing` y conserva el índice y la clasificación anteriores. Comprueba el montaje o la configuración del origen y repite el escaneo cuando el archivo esté disponible.
+Si el origen devuelve un listado vacío y el índice ya contiene fotos, el escaneo falla con `EmptyArchiveListing` y conserva el índice y la clasificación anteriores. El panel privado lo explica en **Último escaneo**. Comprueba el montaje o la configuración del origen, repite el escaneo cuando el archivo esté disponible y pulsa **Actualizar estado** para ver el resultado.
 
 El índice reconoce una fecha inicial con el formato `AAAAMMDD - Título` o un nombre que solo contenga `AAAAMMDD`, si la fecha es válida y su año coincide con el de la carpeta. Ejecuta un escaneo completo para actualizar las fechas derivadas en un índice existente. Se conservan las correcciones manuales y los originales se mantienen en solo lectura.
 
