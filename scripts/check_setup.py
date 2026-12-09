@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime
+from os import scandir
 from pathlib import Path
 import sys
 
@@ -35,6 +36,18 @@ def main() -> int:
     else:
         print("SQLite inaccesible. Comprueba SQLITE_PATH y los permisos. En una instalación nueva, inicia la API.")
 
+    archive_ready = True
+    if config.source_type == "local":
+        try:
+            with scandir(config.source_root) as entries:
+                archive_ready = next(entries, None) is not None
+        except OSError:
+            archive_ready = False
+            print("Archivo local inaccesible. Comprueba el montaje, SOURCE_ROOT y los permisos.")
+        else:
+            print("Directorio del archivo local accesible." if archive_ready else
+                  "Archivo local vacío. Comprueba que el volumen de fotos esté montado.")
+
     auth_configured = bool(config.api_token or config.api_chat_tokens)
     auth_verified = state.api_responding and family_api_requires_auth(config.api_port)
     if not auth_configured:
@@ -43,7 +56,7 @@ def main() -> int:
         print("La API rechaza peticiones sin credenciales.")
     elif state.api_responding:
         print("La API no confirma la autenticación. Reiníciala con la configuración actual y vuelve a comprobar.")
-    ready = state.sqlite_readable and bool(state.indexed_at) and auth_configured and auth_verified
+    ready = archive_ready and state.sqlite_readable and bool(state.indexed_at) and auth_configured and auth_verified
     if ready:
         print("Comprobación local superada. El acceso HTTPS desde el móvil se comprueba por separado.")
     return 0 if ready else 1

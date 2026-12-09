@@ -70,6 +70,31 @@ class CheckSetupTests(unittest.TestCase):
                     self.assertEqual(config.read_bytes(), before_config)
                     self.assertEqual(database.read_bytes(), before_database)
 
+                    disconnected = root / "disconnected-archive"
+                    archive.rename(disconnected)
+                    missing_archive = run()
+                    self.assertEqual(missing_archive.returncode, 1)
+                    self.assertIn("API local disponible", missing_archive.stdout)
+                    self.assertIn("Último índice correcto", missing_archive.stdout)
+                    self.assertIn("Archivo local inaccesible", missing_archive.stdout)
+                    self.assertNotIn(str(archive), missing_archive.stdout)
+                    self.assertFalse(archive.exists())
+
+                    archive.mkdir()
+                    empty_mount = run()
+                    self.assertEqual(empty_mount.returncode, 1)
+                    self.assertIn("Archivo local vacío", empty_mount.stdout)
+                    self.assertEqual(list(archive.iterdir()), [])
+                    archive.rmdir()
+
+                    disconnected.rename(archive)
+                    mounted = run()
+                    self.assertEqual(mounted.returncode, 0)
+                    self.assertIn("Directorio del archivo local accesible", mounted.stdout)
+                    self.assertEqual(config.read_bytes(), before_config)
+                    self.assertEqual(database.read_bytes(), before_database)
+                    self.assertEqual((album / "synthetic.jpg").read_bytes(), b"synthetic fixture")
+
                     server.RequestHandlerClass = make_api_handler(app_service)
                     unprotected = run()
                     self.assertEqual(unprotected.returncode, 1)

@@ -35,7 +35,7 @@ After installation or after changing configuration, run from the checkout:
 .venv/bin/python scripts/check_setup.py
 ```
 
-The command checks the local API, SQLite, the first successful index and whether the running service rejects unauthenticated access to the index status endpoint. It returns 1 for an incomplete check and prints the next step. It leaves files and settings untouched. Verify the HTTPS address separately from the family phone.
+The command checks the local API, SQLite, the first successful index and whether the running service rejects unauthenticated access to the index status endpoint. For a local archive, it also checks that the configured directory is readable and contains an entry. If the check reports an empty or inaccessible directory after a restart, verify that the photo volume is mounted before reindexing. The command returns 1 for an incomplete check and leaves files and settings untouched. Verify the HTTPS address separately from the family phone.
 
 ## Pick up new folders
 
