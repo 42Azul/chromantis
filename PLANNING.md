@@ -6,7 +6,17 @@ The core family MVP is **delivered**. Android is the primary family client. The 
 
 Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sharing and restore Android verification when needed. When a physical-device or NAS check is blocked, take the next independent increment. Keep Android and web delivery status separate.
 
-### 1. Simple owner dashboard
+### 1. Family access without a VPN
+
+**Goal.** The owner sets up one stable HTTPS address. On each family Android device, use a one-time invitation, then reopen Chromantis on Wi-Fi or mobile data without a VPN, a provider account or repeated sign-in during normal use. The owner can see recent use and revoke a single device from the private dashboard.
+
+- **Delivered in Android and the shared service.** The emulator checked the HTTPS address, redeemed an invitation once, opened a synthetic photo and recovered with the saved session after a 503. The local relay rehearsal can pause and resume access and verified that anonymous and revoked requests receive 401.
+- **Delivered in the owner web.** The private dashboard can issue an invitation, show approximate last access and revoke a named device. In the loopback rehearsal the dashboard stayed available while the family route was paused. The dashboard does not yet control the route.
+- **Next independent increment.** Android sessions currently expire 90 days after pairing. Implement automatic renewal during normal use, with a bounded inactivity window and no background polling. Reuse the same per-device session and revocation controls. Verify with a synthetic clock that an active Android session survives the original expiry, an idle or revoked session cannot renew, and revoking one device leaves the others connected. Record family web support separately.
+- **Field trial.** Tailscale Funnel is the first candidate in the [provider comparison](docs/src/content/docs/start/private-access.md#mobile-access-spike). With separate approval, use a disposable endpoint with synthetic photos. On a physical Android device, pair once, reopen the app, switch between Wi-Fi and mobile data, and recover after an outage or restart. Confirm unauthenticated and revoked requests cannot load photos, the public route cannot reach the owner dashboard or unrelated NAS services, private images are never shared-cached, and logs contain neither invitations nor credentials.
+- **Owner control.** If the field trial passes, add status and pause/resume controls for the family route to the private dashboard. Pausing should preserve local access and resuming should let active devices reconnect with their existing sessions. Keep private access as the default. Production exposure or deployment on the family NAS requires separate authorization.
+
+### 2. Simple owner dashboard
 
 **Dashboard with family access controls delivered.** The private web page shows the local API and SQLite checks, indexing status and named access with expiry. The owner can create a single-use Android pairing invitation valid for 15 minutes, withdraw an unused invitation or revoke one device. The owner provides the family HTTPS address. Remote access stays unverified until there is a supported mechanism.
 
@@ -16,10 +26,10 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 - **Empty listing diagnosis verified.** After a real synthetic scan received an empty listing, the owner dashboard kept the last successful index date and explained what to check before retrying. After the archive returned and a scan succeeded, the warning disappeared. Checked Chromium in light and dark mode at mobile and desktop widths.
 - **Android index diagnosis verified.** **Settings → Index** uses a fixed failure code from the existing family status endpoint to explain that the previous index was kept. The emulator triggered an empty scan and a successful retry over HTTPS. Checked the Android warning in light and dark mode. Older servers still show the general failed scan message.
 - **Invitation readiness verified.** The private dashboard explains when the local API is unavailable, the anonymous-request check fails, or the database cannot be read. An unprotected synthetic API hid the invitation form. Restoring authentication and refreshing let the owner create an invitation. Existing access could still be managed during the outage. Checked Chromium in light and dark mode. Android keeps its existing address check.
-- **Next.** Use the physical mobile-access trial to decide how to control remote access from this panel.
+- **Next.** Follow the field trial in priority 1 before adding controls for the family route.
 - **Access boundary.** The dashboard uses a dedicated loopback listener with owner authentication. The owner can open it remotely through authenticated SSH forwarding, optionally over their VPN. The family proxy reaches the family service. Dashboard writes reuse existing SQLite operations and check the socket peer, allowed Host, exact origin and CSRF token.
 
-### 2. Guided owner setup
+### 3. Guided owner setup
 
 **Setup check and installer preview delivered.** Run `bash scripts/setup_nas.sh --preview` before applying the NAS installer to see what it will preserve, add or request. Run `scripts/check_setup.py` after setup to check the local API, SQLite, the first successful index and access protection.
 
@@ -34,19 +44,6 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 - **Family setup without Telegram verified.** A fresh synthetic checkout previewed and ran `bash scripts/setup_nas.sh --setup-family`. The installer indexed the archive, configured bounded thumbnails and saved separate API and private dashboard credentials. After starting both local services, the dashboard issued a one-time invitation and the family API served an authenticated synthetic photo and its thumbnail. Reapplying setup kept the credentials and existing session. Android and family web use the same family session service.
 - **Next.** Verify startup after reboot on the NAS when available. Use the Android address check during the mobile-access spike, including transitions between Wi-Fi and mobile data.
 - **Acceptance.** A synthetic fresh installation and an existing installation can both reach the same ready state. Rerunning setup preserves working settings and credentials. A failure identifies what to fix and leaves the previous configuration usable. Android can use the generated invitation and enter after the user confirms the displayed server.
-
-### 3. Short spike for family mobile access without a VPN
-
-**Loopback prototype verified.** A disposable HTTPS relay fronts the existing family API and starts paused. The test enabled it, redeemed an invitation once and opened a synthetic photo. Pausing returned 503 for new requests while the direct local API and the separate owner dashboard stayed available. Resuming recovered the same session, and revocation immediately blocked the next photo request. The photo response kept `Cache-Control: no-store`, relay logs held only status codes, and stopping the relay left the local API available.
-
-- **Decision.** Keep private access as the default. The [provider comparison](docs/src/content/docs/start/private-access.md#mobile-access-spike) identifies Tailscale Funnel as the first candidate for an isolated field trial because it offers a managed hostname without requiring provider accounts on family devices. Public production access remains a no-go pending a separately authorized trial.
-- **Android verified in the emulator.** The app's HTTPS client checked the server, redeemed an invitation once and opened a synthetic photo through the relay. While paused, the next request returned 503. A new client restored the stored session and opened the same photo after resumption. An anonymous client and the signed-out session both received 401 for the photo.
-- **Android recovery guidance verified.** A temporary gateway or server response uses a retry message when checking the address, pairing or browsing. The real relay's 503 maps to that message. The Compose walkthrough shows it in light and dark mode and opens the content with **Retry** without expiring the session. A genuine certificate problem or rejected invitation still uses its own message.
-- **Repeatable local rehearsal.** Run the synthetic Android fixture with `--relay` to pause, resume or revoke access from its terminal. A subprocess test used the actual commands and a trusted loopback TLS connection. It verified 503 while paused, recovery of the original JPEG with the same session, 401 after revocation and cleanup on exit. The emulator rehearsal is available for owners before the physical network trial.
-- **Web verified locally.** The separate owner dashboard stayed available throughout the Python relay test. Its controls do not yet manage the relay.
-- **Next.** With an approved disposable endpoint, reopen the Android app on a physical device and switch between Wi-Fi and mobile data. Use that result to decide whether to add pause and resume controls to the owner dashboard.
-- **Acceptance.** Pair once in Android, reopen the app, switch networks, and recover after an outage or restart. Anonymous and revoked devices cannot load photos. The family endpoint cannot reach the dashboard or unrelated NAS services. Check that private images are not shared-cached and that invitations or session credentials stay out of request logs. Record a go/no-go decision and one follow-up backed by the results.
-- Production exposure or deployment on the family NAS requires separate authorization.
 
 ## Delivered
 
