@@ -197,7 +197,8 @@ except ScanBusy:
         self.assertEqual([item["path"] for item in albums], ["2024/garden"])
 
     def test_background_scan_reports_failure_and_keeps_previous_index(self) -> None:
-        source = LocalArchiveSource(str(Path(self.temp_dir.name) / "disconnected"))
+        root = Path(self.temp_dir.name) / "disconnected"
+        source = LocalArchiveSource(str(root))
         scanner = ArchiveScanner(source, self.repository, PathParser())
         self.start_api(start_index_scan=scanner.start_incremental)
         before = self.repository.archive_index_status()["indexed_at"]
@@ -207,6 +208,20 @@ except ScanBusy:
         self.assertEqual(failed["status"], "failed")
         self.assertEqual(self.repository.archive_index_status()["indexed_at"], before)
         self.assertEqual(self.repository.get_index_stats().images, 5)
+
+        _, code = self.app_service.family_access.invite("Synthetic device")
+        secret = self.app_service.family_access.redeem(code)
+        before_years = self.request("GET", "/years", family_secret=secret)
+        self.assertEqual(before_years[0], 200)
+        root.mkdir()
+        (root / "mount-placeholder.txt").touch()
+        status, reply = self.request("POST", "/sync/runs", "owner-token")
+        self.assertEqual(status, 202)
+        failed = self.wait_for_scan(reply["item"]["id"])
+        self.assertEqual((failed["status"], failed["error"]), ("failed", "EmptyArchiveListing"))
+        self.assertEqual(self.repository.archive_index_status()["indexed_at"], before)
+        self.assertEqual(self.repository.get_index_stats().images, 5)
+        self.assertEqual(self.request("GET", "/years", family_secret=secret), before_years)
 
     def wait_for_scan(self, run_id: int) -> dict:
         deadline = monotonic() + 3

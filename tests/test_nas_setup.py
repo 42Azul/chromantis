@@ -13,6 +13,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from scripts import configure_nas
+from chromantis.app import ApplicationService
 from chromantis.db.repository import Repository
 from chromantis.logging_utils import RedactingFormatter
 
@@ -61,6 +62,10 @@ class NasSetupTests(unittest.TestCase):
             repository = Repository(str(db))
             indexed_at = repository.archive_index_status()["indexed_at"]
             self.assertIsNotNone(indexed_at)
+            app = ApplicationService(repository, static_owner_chat_ids=(10,))
+            review = app.get_album_review(10)
+            app.edit_album_context(10, "2024/2024-07-01_playa", review["id"],
+                                   review["context_revision"], {"title": "Synthetic correction"})
 
             archive = root / "archive"
             disconnected = archive.rename(root / "disconnected")
@@ -69,11 +74,21 @@ class NasSetupTests(unittest.TestCase):
             self.assertIn("bash scripts/setup_nas.sh --resume-index", failed.stderr)
             self.assertEqual(repository.archive_index_status()["indexed_at"], indexed_at)
 
+            archive.mkdir()
+            empty_mount = resume()
+            self.assertEqual(empty_mount.returncode, 1)
+            self.assertIn("Check the archive mount or source settings", empty_mount.stderr)
+            self.assertEqual(repository.archive_index_status()["indexed_at"], indexed_at)
+            self.assertEqual(repository.get_index_stats().images, 1)
+            self.assertEqual(app.get_album_review(10)["title"], "Synthetic correction")
+            archive.rmdir()
+
             disconnected.rename(archive)
             (album / "Photo_02.jpg").write_bytes(b"synthetic-new-photo")
             recovered = resume()
             self.assertEqual(recovered.returncode, 0, recovered.stderr)
             self.assertEqual(repository.archive_index_status()["sync_status"], "succeeded")
+            self.assertEqual(app.get_album_review(10)["title"], "Synthetic correction")
             with repository.session() as connection:
                 self.assertEqual(len(repository.indexed_image_metadata(connection)), 2)
             self.assertEqual(config.read_bytes(), before)

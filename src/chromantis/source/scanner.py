@@ -26,6 +26,10 @@ class ScanBusy(RuntimeError):
     """An index scan already holds the database's scan lock."""
 
 
+class EmptyArchiveListing(RuntimeError):
+    """The source returned no entries for an existing index."""
+
+
 class ArchiveScanner:
     def __init__(self, source: ArchiveSource, repository: Repository, parser: PathParser):
         self.source = source
@@ -78,25 +82,27 @@ class ArchiveScanner:
     ) -> ScanResult:
         logger.info("Starting %s scan %d", "incremental" if incremental else "full", scan_id)
         try:
-            entries = self._list_images(progress_every)
-            result = self._update_index(scan_id, started_at, entries, incremental)
+            entries, has_archive_entries = self._list_images(progress_every)
+            result = self._update_index(scan_id, started_at, entries, incremental, has_archive_entries=has_archive_entries)
         except (Exception, KeyboardInterrupt) as exc:
             self.repository.finish_scan(scan_id, "failed", error=type(exc).__name__)
             raise
         logger.info("Scan %d %s: %s", scan_id, result.status, result.summary)
         return result
 
-    def _list_images(self, progress_every: int) -> dict[str, ArchiveEntry]:
+    def _list_images(self, progress_every: int) -> tuple[dict[str, ArchiveEntry], bool]:
         images = {}
+        count = 0
         for count, entry in enumerate(self.source.iter_entries(), 1):
             if not entry.is_dir and any(entry.path.lower().endswith(ext) for ext in IMAGE_EXTENSIONS):
                 images[entry.path] = entry
             if progress_every > 0 and (count == 1 or count % progress_every == 0):
                 logger.info("Listed %d archive entries, found %d image paths", count, len(images))
-        return images
+        return images, count > 0
 
     def _update_index(
-        self, scan_id: int, started_at: str, entries: dict[str, ArchiveEntry], incremental: bool
+        self, scan_id: int, started_at: str, entries: dict[str, ArchiveEntry], incremental: bool,
+        *, has_archive_entries: bool,
     ) -> ScanResult:
         skipped: list[str] = []
         unchanged = indexed = 0
@@ -108,6 +114,11 @@ class ArchiveScanner:
                 return ScanResult(summary, (), "superseded")
 
             previous = self.repository.indexed_image_metadata(connection)
+            if previous and not has_archive_entries:
+                raise EmptyArchiveListing(
+                    "The source returned an empty listing. The existing index was preserved. "
+                    "Check the archive mount or source settings and retry."
+                )
             for path, entry in entries.items():
                 if (
                     incremental and entry.size is not None and entry.modified_at is not None

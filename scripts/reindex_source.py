@@ -12,7 +12,7 @@ from chromantis.db.repository import Repository
 from chromantis.logging_utils import configure_logging
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import MAX_SCAN_DEPTH, ArchiveScanner, build_archive_source
-from chromantis.source.scanner import ScanBusy
+from chromantis.source.scanner import EmptyArchiveListing, ScanBusy
 
 
 def parse_args() -> argparse.Namespace:
@@ -65,7 +65,7 @@ def main() -> None:
     )
     try:
         result = scanner.scan(progress_every=args.progress_every, incremental=args.incremental)
-    except ScanBusy as exc:
+    except (EmptyArchiveListing, ScanBusy) as exc:
         raise SystemExit(str(exc)) from None
     print(f"Scan status: {result.status}")
     print(result.summary)
