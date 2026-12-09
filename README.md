@@ -17,7 +17,14 @@ The Android release workflow publishes the signed APK from a successful verifica
 
 ## Start here
 
-From a checkout on a NAS with a local archive and a Telegram bot token:
+From a checkout on a NAS with a local archive, prepare family access and start the API:
+
+```bash
+bash scripts/setup_nas.sh --setup-family
+bash scripts/setup_nas.sh --start-api-only
+```
+
+Add `--preview` after `--setup-family` to review the proposed settings. If you also use a Telegram bot, use the Telegram installer:
 
 ```bash
 bash scripts/setup_nas.sh

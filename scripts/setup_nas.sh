@@ -4,8 +4,10 @@ umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 config_args=()
+setup_package='.[telegram]'
 resume_index=false
 start_api_only=false
+preview=false
 case "${1:-}" in
     "") setup=true; launch=true ;;
     --setup-only) setup=true; launch=false ;;
@@ -29,21 +31,35 @@ case "${1:-}" in
         fi
         ;;
     --rotate-token) setup=true; launch=true; config_args=(--rotate-token) ;;
+    --setup-family)
+        if [[ "$#" -gt 2 || ( "$#" -eq 2 && "${2:-}" != --preview ) ]]; then
+            echo "Usa --setup-family [--preview]." >&2
+            exit 2
+        fi
+        setup=true; launch=false
+        config_args=(--family)
+        setup_package='.[thumbnails]'
+        if [[ "${2:-}" == --preview ]]; then preview=true; fi
+        ;;
     --preview)
         if [[ "$#" -ne 1 ]]; then
             echo "Usa --preview como opción única." >&2
             exit 2
         fi
-        for preview_python in .venv/bin/python data/nas-venv/bin/python python3; do
-            if "$preview_python" -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null; then
-                exec "$preview_python" -B scripts/configure_nas.py --preview
-            fi
-        done
-        echo "La vista previa requiere Python 3.10 o posterior." >&2
-        exit 1
+        preview=true
         ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-only|--resume-index|--start-only|--start-api-only|--rotate-token]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--rotate-token]" >&2; exit 2 ;;
 esac
+
+if "$preview"; then
+    for preview_python in .venv/bin/python data/nas-venv/bin/python python3; do
+        if "$preview_python" -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null; then
+            exec "$preview_python" -B scripts/configure_nas.py "${config_args[@]}" --preview
+        fi
+    done
+    echo "La vista previa requiere Python 3.10 o posterior." >&2
+    exit 1
+fi
 
 mkdir -p data
 exec 9>data/nas.lock
@@ -85,10 +101,10 @@ if "$setup"; then
         fi
     fi
     if "$python" -m pip --version >/dev/null 2>&1; then
-        "$python" -m pip install '.[telegram]'
+        "$python" -m pip install "$setup_package"
     else
         find_uv
-        "$uv" pip install --python "$python" '.[telegram]'
+        "$uv" pip install --python "$python" "$setup_package"
     fi
     "$python" scripts/configure_nas.py "${config_args[@]}"
 fi
@@ -104,6 +120,11 @@ if "$setup" || "$resume_index"; then
         echo "No se completó el índice. Corrige el error anterior y ejecuta bash scripts/setup_nas.sh --resume-index." >&2
         exit 1
     fi
+fi
+
+if [[ "${config_args[0]:-}" == --family ]]; then
+    echo "Índice listo. Inicia la API con bash scripts/setup_nas.sh --start-api-only."
+    echo "Abre el panel desde otro terminal con $python scripts/run_owner_dashboard.py."
 fi
 
 if "$launch"; then

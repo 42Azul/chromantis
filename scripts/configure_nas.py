@@ -1,4 +1,4 @@
-"""Configure a NAS deployment and enroll the Telegram owner."""
+"""Configure a NAS deployment for family access or Telegram."""
 
 from __future__ import annotations
 
@@ -23,6 +23,7 @@ SETUP_DEFAULTS = {
     "API_BIND_HOST": "127.0.0.1",
     "API_PORT": "8787",
 }
+FAMILY_DEFAULTS = {**SETUP_DEFAULTS, "THUMBNAIL_CACHE_MIB": "16"}
 
 
 class SetupError(Exception):
@@ -146,7 +147,7 @@ def configured_web_tokens(existing: dict[str, str]) -> dict[str, str]:
     return tokens
 
 
-def preview(path: Path = Path(".env")) -> None:
+def preview(path: Path = Path(".env"), *, family: bool = False) -> None:
     existing = read_env(path)
     if configured_source(existing) is not None:
         archive_step = "Conservar el archivo de fotos configurado."
@@ -156,38 +157,40 @@ def preview(path: Path = Path(".env")) -> None:
     else:
         archive_step = "Pedir la ruta del archivo local de fotos."
 
-    token = existing.get("TELEGRAM_TOKEN", "")
-    if token and not TOKEN_RE.fullmatch(token):
-        raise SetupError("El token de Telegram guardado no es válido. Usa --rotate-token al aplicar.")
-    owners, owner = configured_owner(existing)
-    if owner is not None and not 1 <= owner < 2**63:
-        raise SetupError("Indica el ID numérico de tu chat privado con el bot.")
-    owner_ids = {int(chat) for chat in owners.split(",") if chat.strip()}
     tokens = configured_web_tokens(existing)
+    if not family:
+        token = existing.get("TELEGRAM_TOKEN", "")
+        if token and not TOKEN_RE.fullmatch(token):
+            raise SetupError("El token de Telegram guardado no es válido. Usa --rotate-token al aplicar.")
+        owners, owner = configured_owner(existing)
+        if owner is not None and not 1 <= owner < 2**63:
+            raise SetupError("Indica el ID numérico de tu chat privado con el bot.")
+        owner_ids = {int(chat) for chat in owners.split(",") if chat.strip()}
 
     print("Vista previa de la instalación.")
     print("Reutilizar .env existente." if path.exists() else "Crear .env.")
     print(archive_step)
-    print("Conservar el token de Telegram." if token else "Pedir el token de Telegram.")
-    if owner is None:
-        print("Vincular al propietario mediante el bot.")
-    elif owner not in owner_ids:
-        print("Añadir el propietario indicado en CHROMANTIS_OWNER_CHAT_ID.")
+    if family:
+        print("Conservar las credenciales de la API." if existing.get("API_TOKEN") or tokens else
+              "Crear un token de lectura para proteger la API.")
+        print("Conservar la contraseña del panel privado." if existing.get("OWNER_DASHBOARD_PASSWORD") else
+              "Crear una contraseña independiente para el panel privado.")
     else:
-        print("Conservar el propietario configurado.")
-    print("Conservar el token web del propietario." if owner is not None and str(owner) in tokens else
-          "Crear el token web del propietario cuando quede vinculado.")
-    for key, default in SETUP_DEFAULTS.items():
+        print("Conservar el token de Telegram." if token else "Pedir el token de Telegram.")
+        if owner is None:
+            print("Vincular al propietario mediante el bot.")
+        elif owner not in owner_ids:
+            print("Añadir el propietario indicado en CHROMANTIS_OWNER_CHAT_ID.")
+        else:
+            print("Conservar el propietario configurado.")
+        print("Conservar el token web del propietario." if owner is not None and str(owner) in tokens else
+              "Crear el token web del propietario cuando quede vinculado.")
+    for key, default in (FAMILY_DEFAULTS if family else SETUP_DEFAULTS).items():
         print(f"Conservar {key}." if existing.get(key) else f"Añadir {key}={default}.")
     print("Al aplicar, preparar el entorno, inicializar SQLite y actualizar el índice.")
 
 
-def main(rotate_token: bool = False, path: Path = Path(".env")) -> None:
-    existing = read_env(path)
-    changed = {}
-    if configured_source(existing) is None:
-        changed.update(SOURCE_TYPE="local", SOURCE_ROOT=local_archive())
-
+def configure_telegram(existing: dict[str, str], rotate_token: bool) -> tuple[dict[str, str], int]:
     previous_token = existing.get("TELEGRAM_TOKEN", "")
     token = previous_token
     owners, owner = configured_owner(existing)
@@ -202,37 +205,62 @@ def main(rotate_token: bool = False, path: Path = Path(".env")) -> None:
         print(f"Telegram ha verificado @{bot['username']}.")
         if owner is None:
             owner = enroll_owner(token, bot["username"])
-    if token != previous_token:
-        changed["TELEGRAM_TOKEN"] = token
-
     if not 1 <= owner < 2**63:
         raise SetupError("Indica el ID numérico de tu chat privado con el bot.")
     all_owners = dict.fromkeys([*(int(chat) for chat in owners.split(",") if chat.strip()), owner])
-    changed["TELEGRAM_ADMIN_CHAT_ALLOWLIST"] = ",".join(map(str, all_owners))
     tokens = configured_web_tokens(existing)
     tokens.setdefault(str(owner), secrets.token_urlsafe(32))
-    changed["API_CHAT_TOKENS"] = json.dumps(tokens, separators=(",", ":"))
-    for key, value in SETUP_DEFAULTS.items():
+    changed = {
+        "TELEGRAM_ADMIN_CHAT_ALLOWLIST": ",".join(map(str, all_owners)),
+        "API_CHAT_TOKENS": json.dumps(tokens, separators=(",", ":")),
+    }
+    if token != previous_token:
+        changed["TELEGRAM_TOKEN"] = token
+    return changed, owner
+
+
+def main(rotate_token: bool = False, path: Path = Path(".env"), *, family: bool = False) -> None:
+    existing = read_env(path)
+    changed = {}
+    if configured_source(existing) is None:
+        changed.update(SOURCE_TYPE="local", SOURCE_ROOT=local_archive())
+
+    if family:
+        tokens = configured_web_tokens(existing)
+        if not (existing.get("API_TOKEN") or tokens):
+            changed["API_TOKEN"] = secrets.token_urlsafe(32)
+        if not existing.get("OWNER_DASHBOARD_PASSWORD"):
+            changed["OWNER_DASHBOARD_PASSWORD"] = secrets.token_urlsafe(32)
+    else:
+        telegram, owner = configure_telegram(existing, rotate_token)
+        changed.update(telegram)
+    for key, value in (FAMILY_DEFAULTS if family else SETUP_DEFAULTS).items():
         if not existing.get(key):
             changed[key] = value
     if any(existing.get(key) != value for key, value in changed.items()):
         update_env(path, changed)
     else:
         path.chmod(0o600)
-    print(f"Configurado el chat propietario {owner}. El token web está en API_CHAT_TOKENS dentro de .env.")
+    if family:
+        print("Configurado el acceso familiar. La contraseña del panel está en OWNER_DASHBOARD_PASSWORD dentro de .env.")
+    else:
+        print(f"Configurado el chat propietario {owner}. El token web está en API_CHAT_TOKENS dentro de .env.")
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--rotate-token", action="store_true")
-    options.add_argument("--preview", action="store_true")
+    options.add_argument("--family", action="store_true")
+    parser.add_argument("--preview", action="store_true")
     args = parser.parse_args()
+    if args.preview and args.rotate_token:
+        parser.error("--preview y --rotate-token son incompatibles.")
     try:
         if args.preview:
-            preview()
+            preview(family=args.family)
         else:
-            main(rotate_token=args.rotate_token)
+            main(rotate_token=args.rotate_token, family=args.family)
     except SetupError as error:
         raise SystemExit(str(error)) from None
     except (OSError, ValueError, EOFError):

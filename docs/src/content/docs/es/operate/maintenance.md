@@ -7,7 +7,7 @@ description: Actualiza el catálogo, limita el coste de las miniaturas y recuper
 
 El panel indica si responde la API familiar en el servidor, si se puede leer SQLite, cuál fue el último índice correcto y cómo terminó el escaneo más reciente. Muestra las invitaciones y sesiones vigentes con su nombre y caducidad. Una sesión vigente puede volver a usarse hasta que caduque o se revoque. Tras un cierre inesperado, el último escaneo puede figurar en curso hasta el siguiente.
 
-Genera una contraseña exclusiva en un equipo de confianza con `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Define `OWNER_DASHBOARD_PASSWORD` en el `.env` privado junto a los ajustes de la API y SQLite. Desde el repositorio, inicia el panel:
+La instalación familiar guarda `OWNER_DASHBOARD_PASSWORD` en el archivo privado `.env`. Si instalaste manualmente, genera una contraseña exclusiva en un equipo de confianza con `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` y define esa variable. Desde el repositorio, inicia el panel:
 
 ```bash
 .venv/bin/python scripts/run_owner_dashboard.py

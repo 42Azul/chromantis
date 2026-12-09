@@ -7,7 +7,7 @@ description: Update the catalogue, control thumbnail costs, and recover SQLite s
 
 The dashboard shows whether the local family API responds, whether SQLite can be read, the last successful index, and the most recent scan. It lists valid invitations and sessions by label and expiry. A valid session can be used again until expiry or revocation. After an interrupted scan, the most recent run may still be marked as running until the next scan.
 
-Generate a dedicated password on a trusted machine with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'`. Set `OWNER_DASHBOARD_PASSWORD` in the private `.env` next to the existing API and SQLite settings. From the checkout, start the dashboard:
+The family setup sets `OWNER_DASHBOARD_PASSWORD` in your private `.env`. If you installed manually, generate a dedicated password on a trusted machine with `python3 -c 'import secrets; print(secrets.token_urlsafe(32))'` and set that variable. From the checkout, start the dashboard:
 
 ```bash
 .venv/bin/python scripts/run_owner_dashboard.py

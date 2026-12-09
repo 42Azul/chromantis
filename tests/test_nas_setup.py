@@ -19,6 +19,47 @@ from chromantis.logging_utils import RedactingFormatter
 
 
 class NasSetupTests(unittest.TestCase):
+    def test_family_setup_preserves_settings_and_never_uses_telegram(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "2024").mkdir()
+            config = root / ".env"
+            with (
+                patch.dict(os.environ, {"CHROMANTIS_PHOTOS": str(root)}),
+                patch.object(configure_nas, "telegram_request") as telegram,
+                patch.object(configure_nas.getpass, "getpass") as prompt,
+            ):
+                configure_nas.preview(config, family=True)
+                self.assertFalse(config.exists())
+                configure_nas.main(path=config, family=True)
+                initial = config.read_bytes()
+                configure_nas.main(path=config, family=True)
+                self.assertEqual(config.read_bytes(), initial)
+            telegram.assert_not_called()
+            prompt.assert_not_called()
+            settings = configure_nas.read_env(config)
+            self.assertEqual(settings["API_BIND_HOST"], "127.0.0.1")
+            self.assertEqual(settings["THUMBNAIL_CACHE_MIB"], "16")
+            self.assertGreaterEqual(len(settings["API_TOKEN"]), 32)
+            self.assertGreaterEqual(len(settings["OWNER_DASHBOARD_PASSWORD"]), 32)
+            self.assertNotEqual(settings["API_TOKEN"], settings["OWNER_DASHBOARD_PASSWORD"])
+            self.assertNotIn("TELEGRAM_TOKEN", settings)
+            self.assertEqual(stat.S_IMODE(config.stat().st_mode), 0o600)
+
+            config.write_text(
+                f"SOURCE_TYPE=local\nSOURCE_ROOT={root}\n"
+                'API_CHAT_TOKENS={"42":"synthetic-owner-only"}\nTELEGRAM_TOKEN=123:synthetic-bot-token\n'
+                "OWNER_DASHBOARD_PASSWORD=synthetic-existing-dashboard-password\nTHUMBNAIL_CACHE_MIB=0\n",
+                encoding="utf-8",
+            )
+            configure_nas.main(path=config, family=True)
+            updated = configure_nas.read_env(config)
+            self.assertNotIn("API_TOKEN", updated)
+            self.assertEqual(updated["API_CHAT_TOKENS"], '{"42":"synthetic-owner-only"}')
+            self.assertEqual(updated["TELEGRAM_TOKEN"], "123:synthetic-bot-token")
+            self.assertEqual(updated["OWNER_DASHBOARD_PASSWORD"], "synthetic-existing-dashboard-password")
+            self.assertEqual(updated["THUMBNAIL_CACHE_MIB"], "0")
+
     def test_resume_index_recovers_from_a_missing_archive_with_existing_settings(self) -> None:
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

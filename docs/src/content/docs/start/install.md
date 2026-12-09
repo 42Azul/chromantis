@@ -21,6 +21,20 @@ python3 scripts/run_api.py
 
 Open [http://127.0.0.1:8787/](http://127.0.0.1:8787/) and search for `city 2021`. The fixtures contain filenames for testing the index. Use your own archive to try photo previews. Press Ctrl+C to stop the API. This unauthenticated example is for loopback only.
 
+## Set up family access on a NAS
+
+From the checkout, preview the setup and then apply it:
+
+```bash
+bash scripts/setup_nas.sh --setup-family --preview
+bash scripts/setup_nas.sh --setup-family
+bash scripts/setup_nas.sh --start-api-only
+```
+
+Enter the local folder that contains the year folders when prompted. Setup prepares Python, initializes SQLite, indexes the archive and sets a 16 MiB thumbnail cache by default. It saves a read-only API token and a separate dashboard password in the private `.env` when needed. Rerunning setup keeps existing credentials and settings.
+
+With the API running, [open the private owner dashboard](../operate/maintenance.md#open-the-private-owner-dashboard) from a second terminal and use the password stored in `OWNER_DASHBOARD_PASSWORD`. The dashboard issues the one-time Android invitation. Use your existing private HTTPS address and [check it from Android](../use/android.md) before sharing an invitation. A fresh setup listens on the NAS itself. For later index maintenance, use the commands in the [maintenance guide](../operate/maintenance.md#pick-up-new-folders).
+
 ## Set up a NAS with Telegram
 
 1. Clone the repository on the NAS and enter its directory.
