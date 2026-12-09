@@ -9,7 +9,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chromantis.app.owner_status import family_api_requires_auth, read_owner_status
+from chromantis.app.owner_status import read_owner_status
 from chromantis.config import AppConfig
 
 
@@ -49,7 +49,7 @@ def main() -> int:
                   "Archivo local vacío. Comprueba que el volumen de fotos esté montado.")
 
     auth_configured = bool(config.api_token or config.api_chat_tokens)
-    auth_verified = state.api_responding and family_api_requires_auth(config.api_port)
+    auth_verified = state.api_requires_auth
     if not auth_configured:
         print("Acceso familiar pendiente. Configura API_CHAT_TOKENS o API_TOKEN y reinicia la API.")
     elif auth_verified:

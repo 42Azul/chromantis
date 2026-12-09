@@ -5,11 +5,12 @@ const pairing = document.querySelector("#pairing");
 const copyStatus = document.querySelector("#copy-status");
 const error = document.querySelector("#invite-error");
 const submit = form.querySelector("button");
-form.hidden = false;
+const canInvite = form.dataset.ready === "true";
+form.hidden = !canInvite;
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (submit.disabled) return;
+  if (!canInvite || submit.disabled) return;
   submit.disabled = true;
   error.textContent = "";
   try {
@@ -48,6 +49,6 @@ window.addEventListener("pagehide", () => {
   pairing.value = "";
   copyStatus.textContent = "";
   result.hidden = true;
-  form.hidden = false;
+  form.hidden = !canInvite;
   accesses.hidden = false;
 });

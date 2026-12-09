@@ -17,10 +17,12 @@ class OwnerStatus:
     indexed_at: str | None = None
     latest_run: dict | None = None
     family_access: tuple[dict, ...] = ()
+    api_requires_auth: bool = False
 
 
 def read_owner_status(sqlite_path: str, api_port: int) -> OwnerStatus:
     api_responding = _check_api(api_port, "/api/v1/health", 200, {"status": "ok"})
+    api_requires_auth = api_responding and family_api_requires_auth(api_port)
     repository = Repository(sqlite_path, read_only=True)
     try:
         with closing(repository.connect()) as connection:
@@ -29,9 +31,10 @@ def read_owner_status(sqlite_path: str, api_port: int) -> OwnerStatus:
             runs = repository.list_sync_runs(1, connection=connection)
             access = FamilyAccess(repository).list(connection=connection)
     except (sqlite3.Error, OSError, ValueError):
-        return OwnerStatus(api_responding, sqlite_readable=False)
+        return OwnerStatus(api_responding, sqlite_readable=False, api_requires_auth=api_requires_auth)
     return OwnerStatus(api_responding, sqlite_readable=True, indexed_at=index["indexed_at"],
-                       latest_run=runs[0] if runs else None, family_access=tuple(access))
+                       latest_run=runs[0] if runs else None, family_access=tuple(access),
+                       api_requires_auth=api_requires_auth)
 
 
 def family_api_requires_auth(port: int) -> bool:

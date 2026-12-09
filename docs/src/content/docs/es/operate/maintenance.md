@@ -23,6 +23,8 @@ Abre la misma dirección en tu equipo mientras SSH esté conectado. Si el puerto
 
 En **Acceso familiar**, escribe el nombre del dispositivo y la dirección HTTPS que usará tu familiar. Pulsa **Crear invitación de 15 minutos** y copia el texto de emparejado. Envíalo en privado a una persona. Puede pegarlo en el [campo de invitación de Android](../../use/android/) y revisar el servidor antes de entrar. El panel muestra el texto justo después de crearlo. Si lo pierdes, retira esa invitación y crea otra.
 
+Si el formulario de invitación no está disponible, el panel indica si debes iniciar la API local, revisar su configuración de autenticación o comprobar SQLite. Tras corregir el problema indicado, pulsa **Actualizar estado**.
+
 En **Sesiones vigentes**, **Último acceso** muestra la última petición registrada con esa sesión desde Android o la web familiar, redondeada al inicio de un intervalo de 15 minutos. Usa **Actualizar estado** para refrescar el panel. Un dispositivo puede conservar la sesión aunque esté desconectado. El servidor guarda una sola marca de tiempo por sesión, sin historial de fotos, búsquedas ni direcciones IP para esta función.
 
 Para retirar una invitación o desconectar un dispositivo, pulsa **Retirar acceso** en su fila y confirma. El dispositivo necesitará una nueva invitación en su siguiente petición protegida. Los demás conservan su sesión. El comando `scripts/family_access.py` sigue disponible.

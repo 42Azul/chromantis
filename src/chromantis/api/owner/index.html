@@ -57,6 +57,7 @@
     li + li { border-top: 1px solid var(--line); }
     li span { display: block; font-size: .9rem; }
     .attention { color: var(--clay); }
+    .invite-notice { margin-bottom: .75rem; }
     .invitation { display: grid; gap: .55rem; margin-block: 1rem 1.3rem; max-width: 34rem; }
     .invitation[hidden] { display: none; }
     label { font-weight: 650; }
@@ -89,7 +90,8 @@
     </section>
     <section>
       <h2>Acceso familiar</h2>
-      <form class="invitation" id="invite" method="post" action="/access/invite" autocomplete="off" hidden>
+      $invite_notice
+      <form class="invitation" id="invite" method="post" action="/access/invite" autocomplete="off" data-ready="$invite_ready" hidden>
         <input type="hidden" name="csrf" value="$csrf">
         <label for="label">Nombre del dispositivo</label>
         <input id="label" name="label" maxlength="80" placeholder="Ej. móvil de Ana" required>

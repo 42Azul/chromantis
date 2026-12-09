@@ -83,6 +83,7 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertEqual(response_headers["Cache-Control"], "no-store")
         self.assertIn("frame-ancestors 'none'", response_headers["Content-Security-Policy"])
         self.assertIn("Private device", body)
+        self.assertIn('data-ready="true" hidden', body)
         self.assertNotIn(family_session, body)
         self.assertEqual(self.request({"Authorization": AUTH}, method="POST")[0], 404)
         family_headers = {"Authorization": "Bearer synthetic-family-api"}
@@ -152,12 +153,23 @@ class OwnerDashboardTests(unittest.TestCase):
 
     def test_unavailable_database_is_reported_without_creating_it(self):
         missing = self.root / "absent" / "index.db"
-        dashboard = self.serve(make_owner_server(0, PASSWORD, str(missing), 0))
+        dashboard = self.serve(make_owner_server(0, PASSWORD, str(missing), self.api.server_port))
         status, _, body = self.request({"Authorization": AUTH}, server=dashboard)
         self.assertEqual(status, 200)
         self.assertIn("Índice inaccesible", body)
-        self.assertIn("Sin respuesta en el puerto local", body)
+        self.assertIn("Comprueba la ruta y los permisos de SQLite para crear invitaciones.", body)
+        self.assertIn('data-ready="false" hidden', body)
         self.assertFalse(missing.parent.exists())
+
+    def test_api_unavailable_keeps_existing_access_controls(self):
+        self.access.invite("Móvil pendiente")
+        dashboard = self.serve(make_owner_server(0, PASSWORD, str(self.database), 0))
+        status, _, body = self.request({"Authorization": AUTH}, server=dashboard)
+        self.assertEqual(status, 200)
+        self.assertIn("Sin respuesta en el puerto local", body)
+        self.assertIn("Inicia la API familiar para crear invitaciones.", body)
+        self.assertIn('data-ready="false" hidden', body)
+        self.assertIn("Retirar acceso de Móvil pendiente", body)
 
     def test_owner_sees_approximate_activity_for_the_device_that_used_the_archive(self):
         used_id, code = self.access.invite("Móvil que consulta")
@@ -261,11 +273,19 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertEqual(self.access.list(), [])
 
         self.api.RequestHandlerClass = make_api_handler(ApplicationService(self.repository))
+        status, _, page = self.request({"Authorization": AUTH})
+        self.assertEqual(status, 200)
+        self.assertIn("Responde en el puerto local", page)
+        self.assertIn("La API familiar no confirma que rechace peticiones sin credenciales", page)
+        self.assertIn('data-ready="false" hidden', page)
         self.assertEqual(self.request(headers, method="POST", path=path, data=body)[0], 503)
         self.assertEqual(self.access.list(), [])
         self.api.RequestHandlerClass = make_api_handler(
             ApplicationService(self.repository), api_token="synthetic-family-api"
         )
+        _, _, page = self.request({"Authorization": AUTH})
+        self.assertIn('data-ready="true" hidden', page)
+        self.assertNotIn("La API familiar no confirma", page)
 
         status, response_headers, result = self.request(headers, method="POST", path=path, data=body)
         self.assertEqual(status, 201)

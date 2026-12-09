@@ -223,6 +223,16 @@ def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
             scan_detail += "<p>Si el proceso se interrumpió, el siguiente escaneo actualizará este estado.</p>"
 
     index_time = _date(state.indexed_at) if state.indexed_at else "Aún no hay un índice correcto"
+    invite_issue = ""
+    if not state.api_responding:
+        invite_issue = "Inicia la API familiar para crear invitaciones."
+    elif not state.api_requires_auth:
+        invite_issue = (
+            "La API familiar no confirma que rechace peticiones sin credenciales. "
+            "Revisa la configuración de acceso y reinicia la API."
+        )
+    elif not state.sqlite_readable:
+        invite_issue = "Comprueba la ruta y los permisos de SQLite para crear invitaciones."
     columns = {
         kind: [
             _access_row(row, csrf_token)
@@ -238,6 +248,11 @@ def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
         index_time=index_time if state.sqlite_readable else "Sin datos disponibles",
         scan_status=scan_status if state.sqlite_readable else "Sin datos disponibles",
         scan_detail=scan_detail,
+        invite_ready="false" if invite_issue else "true",
+        invite_notice=(
+            f'<p class="attention invite-notice">{invite_issue} Después, pulsa Actualizar estado.</p>'
+            if invite_issue else ""
+        ),
         invitations="".join(columns["invite"]) or (
             "<li>No hay invitaciones vigentes.</li>" if state.sqlite_readable else f"<li>{empty}</li>"
         ),
