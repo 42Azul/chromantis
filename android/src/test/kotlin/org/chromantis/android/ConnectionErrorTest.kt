@@ -25,7 +25,20 @@ class ConnectionErrorTest {
         assertEquals(R.string.untrusted_certificate, errorLabel(SSLHandshakeException("fixture")))
         assertEquals(R.string.operation_forbidden, errorLabel(ChromantisApi.HttpFailure(403)))
         assertEquals(R.string.operation_forbidden, signInErrorLabel(ChromantisApi.HttpFailure(403)))
-        assertEquals(R.string.request_failed, signInErrorLabel(ChromantisApi.HttpFailure(503)))
+        assertEquals(
+            R.string.address_check_unexpected,
+            addressCheckErrorLabel(ChromantisApi.HttpFailure(404)),
+        )
+    }
+
+    @Test
+    fun temporaryGatewayResponsesOfferRetryForBrowsingAndPairing() {
+        for (status in 502..504) {
+            val error = ChromantisApi.HttpFailure(status)
+            assertEquals(R.string.server_temporarily_unavailable, errorLabel(error))
+            assertEquals(R.string.server_temporarily_unavailable, addressCheckErrorLabel(error))
+            assertEquals(R.string.server_temporarily_unavailable, signInErrorLabel(error))
+        }
     }
 
     @Test

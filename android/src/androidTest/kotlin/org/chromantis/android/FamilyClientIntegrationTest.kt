@@ -83,7 +83,8 @@ class FamilyClientIntegrationTest {
 
         // The relay pauses immediately after the first successful photo response.
         assertEquals(640, signedIn.photo(photo.path).width)
-        expectStatus(503) { signedIn.photo(photo.path) }
+        val paused = expectStatus(503) { signedIn.photo(photo.path) }
+        assertEquals(R.string.server_temporarily_unavailable, errorLabel(paused))
 
         val restored = ChromantisApi(origin, store.restore(origin))
         assertEquals(640, restored.photo(photo.path).width)
@@ -132,7 +133,10 @@ class FamilyClientIntegrationTest {
             }
         }
 
-    private suspend fun expectStatus(status: Int, action: suspend () -> Unit) {
+    private suspend fun expectStatus(
+        status: Int,
+        action: suspend () -> Unit,
+    ): ChromantisApi.HttpFailure {
         val failure =
             try {
                 action()
@@ -141,5 +145,6 @@ class FamilyClientIntegrationTest {
                 error
             }
         assertEquals(status, failure?.status)
+        return checkNotNull(failure)
     }
 }

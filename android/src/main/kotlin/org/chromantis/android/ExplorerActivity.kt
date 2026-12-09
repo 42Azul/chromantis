@@ -777,13 +777,7 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
                                 FamilyAddressStatus.UNEXPECTED -> R.string.address_check_unexpected
                             }
                         },
-                        onFailure = {
-                            when (val label = errorLabel(it)) {
-                                R.string.server_unreachable,
-                                R.string.untrusted_certificate -> label
-                                else -> R.string.address_check_unexpected
-                            }
-                        },
+                        onFailure = ::addressCheckErrorLabel,
                     )
             checking = false
         }
@@ -1405,9 +1399,19 @@ internal fun errorLabel(error: Throwable) =
             error is java.net.ConnectException ||
             error is java.net.SocketTimeoutException ||
             error is java.net.NoRouteToHostException -> R.string.server_unreachable
+        error is ChromantisApi.HttpFailure && error.status in 502..504 ->
+            R.string.server_temporarily_unavailable
         error.hasStatus(404) || error.hasStatus(422) -> R.string.content_unavailable
         error.hasStatus(403) -> R.string.operation_forbidden
         else -> R.string.request_failed
+    }
+
+internal fun addressCheckErrorLabel(error: Throwable) =
+    when (val label = errorLabel(error)) {
+        R.string.server_unreachable,
+        R.string.untrusted_certificate,
+        R.string.server_temporarily_unavailable -> label
+        else -> R.string.address_check_unexpected
     }
 
 internal fun signInErrorLabel(error: Throwable) =

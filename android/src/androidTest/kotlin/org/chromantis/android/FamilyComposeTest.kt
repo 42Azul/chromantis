@@ -94,10 +94,11 @@ class FamilyComposeTest {
                         LoadContent(
                             onExpired = { expirations++ },
                             load = {
-                                attempts++
-                                if (attempts == 1)
-                                    throw java.net.ConnectException("synthetic outage")
-                                "Playa · 2024"
+                                when (++attempts) {
+                                    1 -> throw java.net.ConnectException("synthetic outage")
+                                    2 -> throw ChromantisApi.HttpFailure(503)
+                                    else -> "Playa · 2024"
+                                }
                             },
                         ) {
                             androidx.compose.material3.Text(it)
@@ -108,14 +109,17 @@ class FamilyComposeTest {
         }
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         compose.onNodeWithText(context.getString(R.string.server_unreachable)).assertIsDisplayed()
+        compose.onNodeWithText(context.getString(R.string.retry)).performClick()
+        val paused = context.getString(R.string.server_temporarily_unavailable)
+        compose.onNodeWithText(paused).assertIsDisplayed()
         capture("connection-retry-light")
         compose.runOnIdle { dark.value = true }
-        compose.onNodeWithText(context.getString(R.string.server_unreachable)).assertIsDisplayed()
+        compose.onNodeWithText(paused).assertIsDisplayed()
         capture("connection-retry-dark")
         compose.onNodeWithText(context.getString(R.string.retry)).performClick()
         compose.onNodeWithText("Playa · 2024").assertIsDisplayed()
         compose.runOnIdle {
-            assertEquals(2, attempts)
+            assertEquals(3, attempts)
             assertEquals(0, expirations)
         }
     }

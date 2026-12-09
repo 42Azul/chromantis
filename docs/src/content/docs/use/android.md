@@ -230,6 +230,8 @@ On Android 10 and newer, **Guardar selección** saves the marked originals to **
 
 If the server cannot be reached, check connectivity and, if you use a private network, check that it is available. Then select **Retry** on the current screen. You do not need to pair again for a temporary outage. A certificate error is reported separately; retrying does not bypass HTTPS checks. An expired or revoked session still requires a new invitation.
 
+If Android says the server is temporarily unavailable, wait a moment and retry from the same screen. During pairing, use **Comprobar dirección** or **Entrar** again with the same address.
+
 ## Physical-phone release checks
 
 Use the same APK for every row and record its build or commit, the Android version, the device model and the date. Use a disposable family invitation and synthetic photos served on a private network. Keep addresses, codes and photo contents out of the results. Record **Pass**, **Fail** or **N/A** for each row and explain any N/A. Keep a required check open until it has been run.
