@@ -185,8 +185,12 @@ def _date(value: str) -> str:
 
 def _access_row(row: dict, csrf_token: str) -> str:
     label = escape(row["label"])
+    activity = ""
+    if row["kind"] == "session":
+        seen = row["last_seen_at"]
+        activity = f"<span>Último acceso · {_date(seen)}</span>" if seen else "<span>Aún sin acceso registrado</span>"
     return (
-        f"<li><strong>{label}</strong><span>Caduca el {_date(row['expires_at'])}</span>"
+        f"<li><strong>{label}</strong>{activity}<span>Caduca el {_date(row['expires_at'])}</span>"
         f'<details><summary aria-label="Retirar acceso de {label}">Retirar acceso</summary>'
         '<form action="/access/revoke" method="post">'
         f'<input type="hidden" name="csrf" value="{csrf_token}">'

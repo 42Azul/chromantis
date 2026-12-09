@@ -1561,6 +1561,8 @@ class Repository:
         return any(row["name"] == column_name for row in rows)
 
     def _migrate_schema(self, connection: sqlite3.Connection) -> None:
+        if not self._has_column(connection, "family_access", "last_seen_at"):
+            connection.execute("ALTER TABLE family_access ADD COLUMN last_seen_at TEXT")
         if not self._has_column(connection, "images", "photo_identity"):
             connection.execute("ALTER TABLE images ADD COLUMN photo_identity TEXT")
         if not self._has_column(connection, "images", "photo_known_modified_at"):

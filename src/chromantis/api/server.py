@@ -131,7 +131,8 @@ def _dispatch(
         params = parse_qs(parsed.query, keep_blank_values=path in {PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH})
         session = None
         if family_secret is not None:
-            session = app_service.family_access.resolve(family_secret) if api_token or api_chat_tokens else None
+            if api_token or api_chat_tokens:
+                session = app_service.family_access.resolve(family_secret, record_activity=True)
             if session is None:
                 return 401, {"error": "La sesión familiar ha caducado."}
         if method == "GET":

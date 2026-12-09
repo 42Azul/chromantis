@@ -23,6 +23,8 @@ Open the same address on your computer while SSH is running. If port 8788 is occ
 
 Under **Acceso familiar**, enter a device name and the HTTPS address your relative will use. Select **Crear invitación de 15 minutos** and copy the pairing text. Send it privately to one person. They can paste it into [Android's invitation field](../../use/android/) and review the server before signing in. The panel displays the pairing text right after creation. If you lose it, remove that invitation and create another.
 
+Under **Sesiones vigentes**, **Último acceso** shows the last recorded request with that session from Android or the family web, rounded down to a 15-minute interval. Use **Actualizar estado** to refresh the page. A device can keep its session while offline. The server stores one timestamp per session, with no photo, search, or IP history for this feature.
+
 To withdraw an invitation or disconnect a device, select **Retirar acceso** on its row and confirm. The next protected request for that device requires a new invitation. Other devices keep their sessions. The command-line tool `scripts/family_access.py` remains available.
 
 ## Check the local setup

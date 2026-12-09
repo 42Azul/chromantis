@@ -124,7 +124,8 @@ CREATE TABLE IF NOT EXISTS family_access (
     label TEXT NOT NULL,
     secret_hash TEXT NOT NULL UNIQUE,
     kind TEXT NOT NULL CHECK (kind IN ('invite', 'session')),
-    expires_at TEXT NOT NULL
+    expires_at TEXT NOT NULL,
+    last_seen_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS album_shares (

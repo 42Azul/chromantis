@@ -5,12 +5,13 @@ import re
 import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
-from sqlite3 import Connection
+from sqlite3 import Connection, OperationalError, Row
 
 from chromantis.db.repository import Repository
 
 
 SESSION_SECONDS = 90 * 24 * 60 * 60
+ACTIVITY_WINDOW_MINUTES = 15
 
 
 @dataclass(frozen=True)
@@ -62,32 +63,63 @@ class FamilyAccess:
             )
             return secret if result.rowcount else None
 
-    def resolve(self, secret: str) -> FamilySession | None:
+    def resolve(self, secret: str, *, record_activity: bool = False) -> FamilySession | None:
         digest = _digest(secret)
         if digest is None:
             return None
+        now = datetime.now(timezone.utc)
         with self.repository.session() as connection:
-            row = self._active_session(connection, digest)
-            return FamilySession(row["id"], row["label"], digest) if row is not None else None
+            row = self._active_session(connection, digest, now)
+            if row is None:
+                return None
+            if record_activity:
+                self._record_activity(connection, row, digest, now)
+            return FamilySession(row["id"], row["label"], digest)
 
     def still_active(self, connection: Connection, session: FamilySession) -> bool:
-        row = self._active_session(connection, session.secret_hash)
+        row = self._active_session(connection, session.secret_hash, datetime.now(timezone.utc))
         return row is not None and row["id"] == session.id
 
     @staticmethod
-    def _active_session(connection: Connection, digest: str):
+    def _active_session(connection: Connection, digest: str, now: datetime) -> Row | None:
         return connection.execute(
-            """SELECT id, label FROM family_access
+            """SELECT id, label, last_seen_at FROM family_access
                WHERE secret_hash = ? AND kind = 'session' AND expires_at > ?""",
-            (digest, datetime.now(timezone.utc).isoformat()),
+            (digest, now.isoformat()),
         ).fetchone()
+
+    @staticmethod
+    def _record_activity(connection: Connection, row: Row, digest: str, now: datetime) -> None:
+        window_start = now.replace(
+            minute=now.minute - now.minute % ACTIVITY_WINDOW_MINUTES, second=0, microsecond=0,
+        ).isoformat()
+        if row["last_seen_at"] is not None and row["last_seen_at"] >= window_start:
+            return
+        # A scan or curation write takes precedence over this approximate timestamp.
+        try:
+            connection.execute("PRAGMA busy_timeout = 50")
+            with connection:
+                connection.execute(
+                    """UPDATE family_access SET last_seen_at = ?
+                       WHERE id = ? AND secret_hash = ? AND kind = 'session' AND expires_at > ?
+                         AND (last_seen_at IS NULL OR last_seen_at < ?)""",
+                    (window_start, row["id"], digest, now.isoformat(), window_start),
+                )
+        except OperationalError:
+            # The next authenticated request can retry without losing access.
+            return
 
     def list(self, *, connection: Connection | None = None) -> list[dict]:
         if connection is None:
             with self.repository.session() as current:
                 return self.list(connection=current)
+        # The private dashboard can be restarted before the API migrates the database.
+        activity_column = connection.execute(
+            "SELECT 1 FROM pragma_table_info('family_access') WHERE name = 'last_seen_at'",
+        ).fetchone()
+        last_seen = "last_seen_at" if activity_column else "NULL AS last_seen_at"
         return [dict(row) for row in connection.execute(
-            "SELECT id, label, kind, expires_at FROM family_access WHERE expires_at > ? ORDER BY id",
+            f"SELECT id, label, kind, expires_at, {last_seen} FROM family_access WHERE expires_at > ? ORDER BY id",
             (datetime.now(timezone.utc).isoformat(),),
         )]
 

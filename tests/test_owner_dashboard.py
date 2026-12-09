@@ -1,12 +1,14 @@
 import base64
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 import json
 from pathlib import Path
 import re
+import sqlite3
 import tempfile
 from threading import Thread
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from chromantis.api.owner_dashboard import make_owner_server
@@ -136,6 +138,84 @@ class OwnerDashboardTests(unittest.TestCase):
         self.assertIn("Índice inaccesible", body)
         self.assertIn("Sin respuesta en el puerto local", body)
         self.assertFalse(missing.parent.exists())
+
+    def test_owner_sees_approximate_activity_for_the_device_that_used_the_archive(self):
+        used_id, code = self.access.invite("Móvil que consulta")
+        idle_id, idle_code = self.access.invite("Móvil en espera")
+        unused_id, unused_code = self.access.invite("Invitación pendiente")
+        secret = self.access.redeem(code)
+        idle_secret = self.access.redeem(idle_code)
+        cookie = {"Cookie": f"chromantis_family={secret}"}
+        now = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
+
+        def session_row(identity):
+            return next(row for row in self.access.list() if row["id"] == identity)
+
+        def activity(identity):
+            return session_row(identity)["last_seen_at"]
+
+        def browse(headers=cookie, path="/api/v1/years"):
+            return self.request(headers, server=self.api, path=path)
+
+        expires_at = session_row(used_id)["expires_at"]
+        _, _, page = self.request({"Authorization": AUTH})
+        self.assertIn("Aún sin acceso registrado", page)
+        self.assertEqual(browse({}, "/api/v1/years")[0], 401)
+        self.assertEqual(browse(cookie, "/api/v1/health")[0], 200)
+        self.assertEqual(browse({**cookie, "Authorization": "Bearer synthetic-family-api"})[0], 200)
+        self.assertEqual(browse({"Cookie": f"chromantis_family={unused_code}"})[0], 401)
+        self.assertIsNone(activity(used_id))
+
+        with patch("chromantis.db.family_access.datetime", wraps=datetime) as clock:
+            clock.now.return_value = now + timedelta(minutes=7)
+            # An unrelated SQLite writer can delay the stamp, while browsing still works.
+            with self.repository.write_transaction():
+                self.assertEqual(browse()[0], 200)
+                self.assertIsNone(activity(used_id))
+            status, _, reply = browse()
+            self.assertEqual(status, 200)
+            self.assertNotIn("last_seen", reply)
+            self.assertEqual(activity(used_id), now.isoformat())
+            clock.now.return_value = now + timedelta(minutes=11)
+            self.assertEqual(browse()[0], 200)
+            self.assertEqual(activity(used_id), now.isoformat())
+            clock.now.return_value = now + timedelta(minutes=21)
+            self.assertEqual(browse()[0], 200)
+            window = now + timedelta(minutes=15)
+            self.assertEqual(activity(used_id), window.isoformat())
+            self.assertEqual(session_row(used_id)["expires_at"], expires_at)
+            self.assertIsNone(activity(idle_id))
+            self.assertIsNone(activity(unused_id))
+
+        _, _, page = self.request({"Authorization": AUTH})
+        self.assertIn(f'Último acceso · <time datetime="{window.isoformat()}">', page)
+        self.assertIn("Aún sin acceso registrado", page)
+        self.assertEqual(page.count("Aún sin acceso registrado"), 1)
+        for value in (secret, idle_secret, code, idle_code, unused_code):
+            self.assertNotIn(value, page)
+        self.assertTrue(self.access.revoke(used_id))
+        self.assertEqual(browse()[0], 401)
+        self.assertNotIn("Móvil que consulta", self.request({"Authorization": AUTH})[2])
+
+    def test_existing_sessions_survive_database_upgrade(self):
+        database = self.root / "old.db"
+        repository = Repository(str(database))
+        with sqlite3.connect(database) as connection:
+            connection.execute(
+                """CREATE TABLE family_access (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT, label TEXT NOT NULL, secret_hash TEXT NOT NULL UNIQUE,
+                    kind TEXT NOT NULL CHECK (kind IN ('invite', 'session')), expires_at TEXT NOT NULL
+                )"""
+            )
+        access = FamilyAccess(repository)
+        identity, code = access.invite("Móvil anterior")
+        secret = access.redeem(code)
+        self.assertIsNone(access.list()[0]["last_seen_at"])
+        repository.init_schema()
+        repository.init_schema()
+        self.assertIsNone(access.list()[0]["last_seen_at"])
+        self.assertEqual(access.resolve(secret, record_activity=True).id, identity)
+        self.assertIsNotNone(access.list()[0]["last_seen_at"])
 
     def test_owner_issues_single_use_pairing_and_revokes_only_one_device(self):
         _, _, page = self.request({"Authorization": AUTH})
