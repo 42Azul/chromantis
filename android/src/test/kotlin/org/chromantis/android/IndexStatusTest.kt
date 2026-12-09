@@ -2,7 +2,9 @@ package org.chromantis.android
 
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class IndexStatusTest {
@@ -31,7 +33,20 @@ class IndexStatusTest {
                 )
             assertEquals(expected, status.state)
             assertEquals("2026-11-18T17:00:00+00:00", status.indexedAt)
+            assertFalse(status.emptyListing)
         }
+    }
+
+    @Test
+    fun emptyArchiveHintRequiresTheRecognizedCodeAndAFailedScan() {
+        fun status(state: String, failure: String) =
+            indexStatus(
+                JSONObject("""{"item":{"sync_status":"$state","sync_failure":"$failure"}}""")
+            )
+
+        assertTrue(status("failed", "empty_archive").emptyListing)
+        assertFalse(status("succeeded", "empty_archive").emptyListing)
+        assertFalse(status("failed", "future_failure").emptyListing)
     }
 
     @Test

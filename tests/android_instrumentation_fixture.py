@@ -32,7 +32,8 @@ def main():
         with ExitStack() as fixtures:
             server, _, _, invite = fixtures.enter_context(open_fixture(args.cert, args.key, index_only=True))
             ui_server, ui_db, _, ui_invite = fixtures.enter_context(open_fixture(
-                args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True, missing_preview=True
+                args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True,
+                missing_preview=True, empty_scan_once=True,
             ))
             upstream, _, _, relay_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=0, beach_photos=1, behind_local_proxy=True

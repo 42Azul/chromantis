@@ -251,6 +251,8 @@ For each failure, record the shortest reproduction, what appeared on screen and 
 
 In Settings → Index, Search for new folders asks for a temporary owner credential and a separate confirmation. Refresh the status to see the result. The credential is discarded when closing the dialog.
 
+If **Índice** says the archive returned an empty listing, your previous index is still available. The owner can check the mount or source settings, scan again and select **Actualizar estado** to check recovery.
+
 If a scan is already active, choose **View status** to inspect it without starting another. Closing the dialog discards the temporary credential.
 
 The owner can create a 15-minute pairing invitation in the [private dashboard](../../operate/maintenance/#open-the-private-owner-dashboard). Paste the full invitation into **Invitación de configuración (opcional)** and select **Rellenar y revisar servidor**. Filling the fields does not contact the server. To test the address from your current network, select **Comprobar dirección**. You can also type the address and check it before you have a code. The check uses HTTPS and sends neither the invitation nor session credentials. Select **Entrar** to redeem the invitation when ready. Manual address and code entry remain available.

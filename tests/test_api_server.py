@@ -213,6 +213,9 @@ except ScanBusy:
         secret = self.app_service.family_access.redeem(code)
         before_years = self.request("GET", "/years", family_secret=secret)
         self.assertEqual(before_years[0], 200)
+        status, reply = self.request("GET", "/archive-status", family_secret=secret)
+        self.assertEqual(status, 200)
+        self.assertIsNone(reply["item"]["sync_failure"])
         root.mkdir()
         (root / "mount-placeholder.txt").touch()
         status, reply = self.request("POST", "/sync/runs", "owner-token")
@@ -222,6 +225,19 @@ except ScanBusy:
         self.assertEqual(self.repository.archive_index_status()["indexed_at"], before)
         self.assertEqual(self.repository.get_index_stats().images, 5)
         self.assertEqual(self.request("GET", "/years", family_secret=secret), before_years)
+        status, reply = self.request("GET", "/archive-status", family_secret=secret)
+        self.assertEqual(status, 200)
+        self.assertEqual(reply["item"], {"sync_status": "failed", "indexed_at": before,
+                                        "sync_failure": "empty_archive", "thumbnails": False})
+        self.assertEqual(self.request("GET", "/archive-status")[0], 401)
+
+        shutil.copytree(PHOTOS_ROOT, root, dirs_exist_ok=True)
+        status, reply = self.request("POST", "/sync/runs", "owner-token")
+        self.assertEqual(status, 202)
+        self.assertEqual(self.wait_for_scan(reply["item"]["id"])["status"], "succeeded")
+        status, reply = self.request("GET", "/archive-status", family_secret=secret)
+        self.assertEqual(status, 200)
+        self.assertIsNone(reply["item"]["sync_failure"])
 
     def wait_for_scan(self, run_id: int) -> dict:
         deadline = monotonic() + 3

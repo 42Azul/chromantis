@@ -1,5 +1,6 @@
 package org.chromantis.android
 
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -24,7 +25,11 @@ internal enum class IndexState {
     UNKNOWN,
 }
 
-internal data class IndexStatus(val state: IndexState, val indexedAt: String?)
+internal data class IndexStatus(
+    val state: IndexState,
+    val indexedAt: String?,
+    val emptyListing: Boolean,
+)
 
 internal fun indexStatus(response: JSONObject): IndexStatus {
     val item = response.getJSONObject("item")
@@ -36,7 +41,11 @@ internal fun indexStatus(response: JSONObject): IndexStatus {
             "failed" -> IndexState.FAILED
             else -> IndexState.UNKNOWN
         }
-    return IndexStatus(state, if (item.isNull("indexed_at")) null else item.getString("indexed_at"))
+    return IndexStatus(
+        state,
+        if (item.isNull("indexed_at")) null else item.getString("indexed_at"),
+        state == IndexState.FAILED && item.optString("sync_failure") == "empty_archive",
+    )
 }
 
 @Composable
@@ -73,6 +82,12 @@ internal fun IndexStatusScreen(api: ChromantisApi, onExpired: () -> Unit) {
                     IndexState.UNKNOWN -> R.string.index_unknown
                 }
             Text(stringResource(label))
+            if (status.emptyListing) {
+                Text(
+                    stringResource(R.string.index_empty_archive),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
             Text(
                 status.indexedAt?.let { stringResource(R.string.index_last_success, indexDate(it)) }
                     ?: stringResource(R.string.index_no_success)

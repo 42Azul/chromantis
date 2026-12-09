@@ -117,7 +117,7 @@ Ejecuta las pruebas sintéticas con `python -m unittest tests.test_photo_tags -v
 | `GET /api/v1/shared/{secret}` | Abre el álbum concedido. Sus rutas `/image` y `/thumbnail` se limitan a ese álbum. |
 | `GET /api/v1/sync/runs?limit=10` | Escaneos recientes y recuentos |
 | `POST /api/v1/sync/runs` | Inicia un escaneo incremental en segundo plano como propietario |
-| `GET /api/v1/archive-status` | Último índice correcto y estado de miniaturas |
+| `GET /api/v1/archive-status` | Último índice correcto y estado de miniaturas. `sync_failure` vale `empty_archive` si falló el último escaneo porque el listado estaba vacío. En los demás casos vale `null`. |
 | `GET /api/v1/image-dates?path=<indexed-image-path>` | Fechas de álbum, cámara y archivo por separado |
 
 Para iniciar un escaneo, envía una solicitud sin cuerpo o con `{}` y un token de propietario. La respuesta `202` devuelve el identificador en `item.id`. Consulta su estado en el historial. Si hay un escaneo en curso, la API devuelve `409`. El origen y la ubicación del índice se toman de la configuración del servidor.

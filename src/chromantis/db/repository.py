@@ -213,7 +213,10 @@ class Repository:
         with self._existing_or_session(connection) as connection:
             row = connection.execute(
                 """SELECT (SELECT status FROM sync_runs ORDER BY id DESC LIMIT 1) AS sync_status,
-                          (SELECT MAX(finished_at) FROM sync_runs WHERE status = 'succeeded') AS indexed_at"""
+                          (SELECT MAX(finished_at) FROM sync_runs WHERE status = 'succeeded') AS indexed_at,
+                          (SELECT CASE WHEN status = 'failed' AND error = 'EmptyArchiveListing'
+                                  THEN 'empty_archive' END FROM sync_runs ORDER BY id DESC LIMIT 1)
+                              AS sync_failure"""
             ).fetchone()
         return dict(row)
 

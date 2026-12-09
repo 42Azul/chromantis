@@ -251,6 +251,8 @@ Para cada fallo, anota los pasos mínimos, lo que apareció en pantalla y quién
 
 En Ajustes → Índice, Buscar carpetas nuevas pide una credencial temporal del propietario y una confirmación aparte. Actualiza el estado para consultar el resultado. La credencial se descarta al cerrar el diálogo.
 
+Si **Índice** indica que el archivo devolvió un listado vacío, puedes seguir consultando el índice anterior. El propietario puede revisar el montaje o la configuración del origen, escanear de nuevo y pulsar **Actualizar estado** para comprobar la recuperación.
+
 Si ya hay un escaneo activo, pulsa **Ver estado** para consultarlo sin iniciar otro. Al cerrar el diálogo se descarta la credencial temporal.
 
 El propietario puede crear una invitación de 15 minutos en el [panel privado](../../operate/maintenance/#abre-el-panel-privado-de-propietario). Pega la invitación completa en **Invitación de configuración (opcional)** y pulsa **Rellenar y revisar servidor**. Rellenar los campos no contacta con el servidor. Para comprobar la dirección desde tu red actual, pulsa **Comprobar dirección**. También puedes escribirla y comprobarla antes de tener un código. La comprobación usa HTTPS y no envía la invitación ni datos de sesión. Pulsa **Entrar** cuando quieras canjear la invitación. Puedes seguir introduciendo la dirección y el código a mano.

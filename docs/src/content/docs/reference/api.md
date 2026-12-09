@@ -117,7 +117,7 @@ Combine `person=Ana&tag=romeria` to require both confirmed evidence and the manu
 | `GET /api/v1/shared/{secret}` | View the granted album; its `/image` and `/thumbnail` routes are scoped to it |
 | `GET /api/v1/sync/runs?limit=10` | Recent index runs and item counts |
 | `POST /api/v1/sync/runs` | Start a background incremental scan as owner |
-| `GET /api/v1/archive-status` | Latest successful index and thumbnail status |
+| `GET /api/v1/archive-status` | Latest successful index and thumbnail status. `sync_failure` is `empty_archive` when the last scan failed because the listing was empty, or `null` otherwise. |
 | `GET /api/v1/image-dates?path=<indexed-image-path>` | Distinct album, camera, and file dates |
 
 Start a scan with an empty request body or `{}` and an owner token. A `202` response returns the new run ID in `item.id`. Read its status in the run history. An active scan returns `409`. The source and index location come from the server configuration.

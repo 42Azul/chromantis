@@ -1060,6 +1060,24 @@ class FamilyComposeTest {
             await(label(R.string.index_confirm_start))
             click(label(R.string.index_confirm_action))
             await(label(R.string.index_scan_accepted))
+            compose.waitUntil(15000) { runBlocking { client.indexStatus().emptyListing } }
+            await(label(R.string.index_refresh))
+            click(label(R.string.index_refresh))
+            await(label(R.string.index_empty_archive))
+            assertEquals(beforeCancel.indexedAt, runBlocking { client.indexStatus().indexedAt })
+            capture("index-empty-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("index-empty-dark")
+
+            click(label(R.string.index_start))
+            await(label(R.string.admin_token))
+            compose
+                .onNodeWithText(label(R.string.admin_token))
+                .performTextInput("synthetic-owner-only")
+            click(label(R.string.admin_connect))
+            await(label(R.string.index_confirm_start))
+            click(label(R.string.index_confirm_action))
+            await(label(R.string.index_scan_accepted))
             compose.waitUntil(15000) {
                 runBlocking {
                     client.albums("2025", 0, name = "recuerdo").entries.any {
@@ -1067,7 +1085,10 @@ class FamilyComposeTest {
                     }
                 }
             }
+            await(label(R.string.index_refresh))
             click(label(R.string.index_refresh))
+            await(label(R.string.index_succeeded))
+            compose.onNodeWithText(label(R.string.index_empty_archive)).assertDoesNotExist()
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             click(label(R.string.settings))
             click(label(R.string.sign_out))

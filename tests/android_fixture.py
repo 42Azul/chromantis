@@ -42,7 +42,7 @@ def drop_redemption_reply(server, invitation: str) -> None:
 def open_fixture(
     cert, key, bind="127.0.0.1", port=8443, *,
     index_only=False, beach_photos=33, split_year=False, tagged_albums=False, missing_preview=False,
-    behind_local_proxy=False,
+    behind_local_proxy=False, empty_scan_once=False,
 ):
     with TemporaryDirectory(prefix="chromantis-android-") as directory:
         root = Path(directory)
@@ -80,7 +80,7 @@ def open_fixture(
         first_scan_request = True
 
         def start_scan():
-            nonlocal first_scan_request
+            nonlocal first_scan_request, empty_scan_once
             if index_only:
                 return 17
             if first_scan_request:
@@ -91,6 +91,11 @@ def open_fixture(
                     return scanner.start_incremental()
                 finally:
                     lock.close()
+            if empty_scan_once:
+                empty_scan_once = False
+                empty_mount = root / "empty-mount"
+                empty_mount.mkdir()
+                return ArchiveScanner(LocalArchiveSource(str(empty_mount)), repository, PathParser()).start_incremental()
             added = archive / "2025/2025-01-02_recuerdo_nuevo"
             added.mkdir(parents=True, exist_ok=True)
             with Image.new("RGB", (64, 64), "green") as image:
