@@ -33,7 +33,8 @@ El instalador crea un entorno virtual, escribe un `.env` privado con un token in
 | Para | Ejecuta desde el repositorio |
 | --- | --- |
 | Revisar qué conservará o pedirá el instalador | `bash scripts/setup_nas.sh --preview` |
-| Arrancar los servicios ya configurados | `bash scripts/setup_nas.sh --start-only` |
+| Arrancar la API y el bot de Telegram ya configurados | `bash scripts/setup_nas.sh --start-only` |
+| Arrancar el servicio familiar sin depender de Telegram | `bash scripts/setup_nas.sh --start-api-only` |
 | Configurar, indexar y terminar | `bash scripts/setup_nas.sh --setup-only` |
 | Reanudar el índice tras un fallo de instalación | `bash scripts/setup_nas.sh --resume-index` |
 | Sustituir el token del bot | `bash scripts/setup_nas.sh --rotate-token` |
@@ -41,6 +42,8 @@ El instalador crea un entorno virtual, escribe un `.env` privado con un token in
 La vista previa usa un Python 3.10 o posterior que ya esté instalado. Lee la configuración local, comprueba el directorio de fotos si está configurado y enumera los cambios sin mostrar las credenciales. Cuando hayas revisado la vista previa, ejecuta el comando habitual de instalación para aplicar los cambios.
 
 Si el instalador guardó `.env` y luego falló al indexar, corrige el error indicado y ejecuta `--resume-index`. Reutiliza la configuración guardada y el entorno de Python preparado, inicializa SQLite si hace falta y ejecuta un escaneo incremental. Cuando el escaneo termine correctamente, usa `--start-only` para arrancar la API y el bot.
+
+Usa `--start-api-only` si tu familia entra desde Android o la web y prescindes del bot de Telegram o este no está disponible. El comando mantiene la API en primer plano con la dirección y el índice SQLite guardados. Detenla con Ctrl+C. Tras reiniciar el servicio, la familia puede volver a abrir la aplicación con sus sesiones vigentes.
 
 Abre la web desde tu ordenador con un [túnel SSH](./private-access.md#abre-la-web-del-nas-desde-tu-ordenador).
 

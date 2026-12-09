@@ -33,7 +33,8 @@ The setup script creates a virtual environment, writes a private `.env` with a s
 | To | Run from the checkout |
 | --- | --- |
 | Preview setup and see what it will preserve or ask for | `bash scripts/setup_nas.sh --preview` |
-| Start the configured services | `bash scripts/setup_nas.sh --start-only` |
+| Start the configured API and Telegram bot | `bash scripts/setup_nas.sh --start-only` |
+| Start the configured family service independently of Telegram | `bash scripts/setup_nas.sh --start-api-only` |
 | Configure and index, then exit | `bash scripts/setup_nas.sh --setup-only` |
 | Resume the index after a setup failure | `bash scripts/setup_nas.sh --resume-index` |
 | Replace the bot token | `bash scripts/setup_nas.sh --rotate-token` |
@@ -41,6 +42,8 @@ The setup script creates a virtual environment, writes a private `.env` with a s
 Preview mode uses an existing Python 3.10 or newer. It reads local configuration, checks the local archive directory when configured, and lists changes without showing credential values. Once you are happy with the preview, run the usual setup command to apply it.
 
 If setup saved `.env` and then failed during indexing, fix the reported error and run `--resume-index`. It reuses the saved configuration and prepared Python environment, initializes SQLite if needed, and runs an incremental scan. After the scan passes, use `--start-only` to launch the API and bot.
+
+Use `--start-api-only` if your family uses Android or the web and the Telegram bot is unavailable or optional for you. The command keeps the API in the foreground with the saved address and SQLite index. Stop it with Ctrl+C. Family members can reopen the app with their existing valid sessions after restarting the service.
 
 Open the browser from your computer with an [SSH tunnel](./private-access.md#open-the-nas-from-your-computer).
 

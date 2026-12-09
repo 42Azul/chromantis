@@ -5,10 +5,18 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
 config_args=()
 resume_index=false
+start_api_only=false
 case "${1:-}" in
     "") setup=true; launch=true ;;
     --setup-only) setup=true; launch=false ;;
     --start-only) setup=false; launch=true ;;
+    --start-api-only)
+        if [[ "$#" -ne 1 ]]; then
+            echo "Usa --start-api-only como opción única." >&2
+            exit 2
+        fi
+        setup=false; launch=true; start_api_only=true
+        ;;
     --resume-index)
         if [[ "$#" -ne 1 ]]; then
             echo "Usa --resume-index como opción única." >&2
@@ -34,7 +42,7 @@ case "${1:-}" in
         echo "La vista previa requiere Python 3.10 o posterior." >&2
         exit 1
         ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-only|--resume-index|--start-only|--rotate-token]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-only|--resume-index|--start-only|--start-api-only|--rotate-token]" >&2; exit 2 ;;
 esac
 
 mkdir -p data
@@ -102,6 +110,10 @@ if "$launch"; then
     if [[ ! -r .env || ! -x "$python" ]]; then
         echo "Run bash scripts/setup_nas.sh first." >&2
         exit 1
+    fi
+    if "$start_api_only"; then
+        # The foreground API inherits fd 9 and holds the installer lock until it exits.
+        exec "$python" -u scripts/run_api.py
     fi
     api_pid= bot_pid=
     cleanup() {

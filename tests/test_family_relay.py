@@ -1,7 +1,7 @@
 """Loopback-only prototype of pausing the family HTTPS route."""
 
 import base64
-from contextlib import closing
+from contextlib import closing, contextmanager
 import http.client
 import importlib.util
 import json
@@ -9,11 +9,13 @@ import os
 from pathlib import Path
 from queue import Queue
 import shutil
+import socket
 import ssl
 import subprocess
 import sys
 import tempfile
 from threading import Event, Thread
+from time import monotonic, sleep
 import unittest
 from urllib.parse import urlencode, urlsplit
 
@@ -47,6 +49,120 @@ def loopback_certificate(root):
 
 @unittest.skipUnless(shutil.which("openssl"), "Requires OpenSSL.")
 class FamilyRelayTests(unittest.TestCase):
+    def test_api_only_nas_restart_preserves_a_family_session(self):
+        project = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            shutil.copytree(project / "src", root / "src")
+            scripts = root / "scripts"
+            scripts.mkdir()
+            for name in ("setup_nas.sh", "run_api.py", "reindex_source.py"):
+                shutil.copyfile(project / "scripts" / name, scripts / name)
+            bin_dir = root / ".venv" / "bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "python").symlink_to(sys.executable)
+            relative_path = "2024/2024-07-01_playa/synthetic.jpg"
+            archive = root / "photos"
+            photo = archive / relative_path
+            photo.parent.mkdir(parents=True)
+            original = b"synthetic-photo"
+            photo.write_bytes(original)
+            db = root / "index.db"
+            with socket.socket() as reservation:
+                reservation.bind(("127.0.0.1", 0))
+                api_port = reservation.getsockname()[1]
+            config = root / ".env"
+            config.write_text(
+                f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={db}\n"
+                f"API_BIND_HOST=127.0.0.1\nAPI_PORT={api_port}\nAPI_TRUST_LOCAL_PROXY=true\n"
+                "API_TOKEN=synthetic-family-token\nTELEGRAM_TOKEN=123:synthetic-unavailable-bot\n",
+                encoding="utf-8",
+            )
+            config.chmod(0o600)
+            config_before = config.read_bytes()
+            env = {"PATH": os.environ["PATH"]}
+            subprocess.run([sys.executable, "scripts/reindex_source.py"], cwd=root, env=env,
+                           check=True, capture_output=True, timeout=5)
+            repository = Repository(str(db))
+            before = repository.archive_index_status()
+            access = FamilyAccess(repository)
+            access_id, code = access.invite("Synthetic device")
+            command = ["bash", "scripts/setup_nas.sh", "--start-api-only"]
+
+            def health():
+                return request(http.client.HTTPConnection("127.0.0.1", api_port, timeout=1),
+                               "/api/v1/health")[0]
+
+            @contextmanager
+            def api_process():
+                with subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.PIPE,
+                                      stderr=subprocess.STDOUT, text=True) as process:
+                    try:
+                        deadline = monotonic() + 5
+                        while process.poll() is None and monotonic() < deadline:
+                            try:
+                                if health() == 200:
+                                    break
+                            except ConnectionRefusedError:
+                                pass
+                            sleep(0.03)
+                        else:
+                            self.fail("Family API did not start.")
+                        yield
+                    finally:
+                        if process.poll() is None:
+                            process.terminate()
+                        try:
+                            logs, _ = process.communicate(timeout=3)
+                        except subprocess.TimeoutExpired:
+                            process.kill()
+                            logs, _ = process.communicate()
+                        self.assertNotIn("synthetic-family-token", logs)
+                        self.assertNotIn("synthetic-unavailable-bot", logs)
+
+            cert, key = loopback_certificate(root)
+            server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_tls.load_cert_chain(cert, key)
+            client_tls = ssl.create_default_context(cafile=str(cert))
+            enabled = Event()
+            enabled.set()
+            image_route = "/api/v1/image?" + urlencode({"path": relative_path})
+            with serve(family_relay(api_port, server_tls, enabled)) as relay:
+                def through_relay(route, **options):
+                    return request(http.client.HTTPSConnection(
+                        "127.0.0.1", relay.server_port, context=client_tls, timeout=3,
+                    ), route, **options)
+
+                with api_process():
+                    duplicate = subprocess.run(command, cwd=root, env=env, capture_output=True,
+                                               text=True, timeout=5)
+                    self.assertEqual(duplicate.returncode, 1)
+                    self.assertIn("already running or being configured", duplicate.stderr)
+                    status, headers, _ = through_relay(
+                        "/api/v1/family/session", method="POST",
+                        headers={"Origin": f"https://127.0.0.1:{relay.server_port}",
+                                 "Content-Type": "application/json"},
+                        body=json.dumps({"code": code}),
+                    )
+                    self.assertEqual(status, 200)
+                    self.assertIn("Secure", headers["Set-Cookie"].split("; "))
+                    session = {"Cookie": headers["Set-Cookie"].partition(";")[0]}
+                    self.assertEqual(through_relay(image_route, headers=session)[2], original)
+                with self.assertRaises(ConnectionRefusedError):
+                    health()
+                with api_process():
+                    status, headers, payload = through_relay(image_route, headers=session)
+                    self.assertEqual((status, payload), (200, original))
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertEqual(through_relay(image_route)[0], 401)
+                    self.assertTrue(access.revoke(access_id))
+                    self.assertEqual(through_relay(image_route, headers=session)[0], 401)
+
+            self.assertEqual(config.read_bytes(), config_before)
+            self.assertEqual(config.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(repository.archive_index_status(), before)
+            self.assertEqual(photo.read_bytes(), original)
+
     def test_pausable_family_https_route_keeps_local_access_and_device_sessions(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
