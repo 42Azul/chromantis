@@ -3,15 +3,19 @@
 import base64
 from contextlib import closing
 import http.client
+import importlib.util
 import json
+import os
 from pathlib import Path
+from queue import Queue
 import shutil
 import ssl
 import subprocess
+import sys
 import tempfile
-from threading import Event
+from threading import Event, Thread
 import unittest
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit
 
 from chromantis.api.owner_dashboard import make_owner_server
 from chromantis.api.server import ApiServer, make_api_handler
@@ -30,18 +34,23 @@ def request(connection, route, *, method="GET", headers=None, body=None):
         return response.status, response.headers, response.read()
 
 
+def loopback_certificate(root):
+    cert, key = root / "cert.pem", root / "key.pem"
+    subprocess.run(
+        ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+         "-subj", "/CN=Chromantis-Relay", "-addext", "subjectAltName=IP:127.0.0.1",
+         "-keyout", str(key), "-out", str(cert)],
+        check=True, capture_output=True, timeout=15,
+    )
+    return cert, key
+
+
 @unittest.skipUnless(shutil.which("openssl"), "Requires OpenSSL.")
 class FamilyRelayTests(unittest.TestCase):
     def test_pausable_family_https_route_keeps_local_access_and_device_sessions(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
-            cert, key = root / "cert.pem", root / "key.pem"
-            subprocess.run(
-                ["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
-                 "-subj", "/CN=Chromantis-Relay", "-addext", "subjectAltName=IP:127.0.0.1",
-                 "-keyout", str(key), "-out", str(cert)],
-                check=True, capture_output=True, timeout=15,
-            )
+            cert, key = loopback_certificate(root)
             server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             server_tls.load_cert_chain(cert, key)
             client_tls = ssl.create_default_context(cafile=str(cert))
@@ -123,3 +132,86 @@ class FamilyRelayTests(unittest.TestCase):
                     through_relay("/api/v1/health")
                 self.assertEqual(request(http.client.HTTPConnection("127.0.0.1", api.server_port, timeout=3),
                                          "/api/v1/health")[0], 200)
+
+    @unittest.skipUnless(importlib.util.find_spec("PIL"), "Requires Pillow.")
+    def test_interactive_rehearsal_pauses_resumes_and_revokes_a_real_https_session(self):
+        repository = Path(__file__).resolve().parents[1]
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            cert, key = loopback_certificate(root)
+            tls = ssl.create_default_context(cafile=str(cert))
+            args = [sys.executable, str(repository / "tests" / "android_fixture.py"),
+                    "--relay", "--cert", str(cert), "--key", str(key), "--port", "0"]
+            env = {**os.environ, "PYTHONPATH": str(repository / "src"), "TMPDIR": temporary}
+            nonlocal_bind = subprocess.run(
+                args + ["--bind", "0.0.0.0"], cwd=root, env=env, capture_output=True, text=True, timeout=10,
+            )
+            self.assertEqual(nonlocal_bind.returncode, 2)
+            self.assertIn("--relay requires --bind 127.0.0.1", nonlocal_bind.stderr)
+
+            with subprocess.Popen(args, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True) as process:
+                output = Queue()
+
+                def read_output():
+                    for line in process.stdout:
+                        output.put(line.rstrip())
+                    output.put("")
+
+                worker = Thread(target=read_output, daemon=True)
+                worker.start()
+                try:
+                    origin = output.get(timeout=10).removeprefix("Fixture: ")
+                    invitation = output.get(timeout=3).removeprefix("Family code: ")
+                    endpoint = urlsplit(origin)
+                    self.assertEqual(endpoint.hostname, "127.0.0.1")
+                    self.assertTrue(output.get(timeout=3).startswith("Paused."))
+
+                    def send(command, expected):
+                        process.stdin.write(command + "\n")
+                        process.stdin.flush()
+                        self.assertEqual(output.get(timeout=3), expected)
+
+                    def connect():
+                        return http.client.HTTPSConnection(endpoint.hostname, endpoint.port, context=tls, timeout=3)
+
+                    route = "/api/v1/image?" + urlencode({"path": "2024/2024-07-01_playa/Photo_01.jpg"})
+                    self.assertEqual(request(connect(), "/api/v1/health")[0], 503)
+                    send("resume", "Resumed.")
+                    self.assertEqual(request(connect(), route)[0], 401)
+                    status, headers, _ = request(
+                        connect(), "/api/v1/family/session", method="POST",
+                        headers={"Origin": origin, "Content-Type": "application/json"},
+                        body=json.dumps({"code": invitation}),
+                    )
+                    self.assertEqual(status, 200)
+                    self.assertIn("Secure", headers["Set-Cookie"].split("; "))
+                    session = {"Cookie": headers["Set-Cookie"].partition(";")[0]}
+                    status, headers, original = request(connect(), route, headers=session)
+                    self.assertEqual(status, 200)
+                    self.assertEqual(headers["Cache-Control"], "no-store")
+                    self.assertTrue(original.startswith(bytes.fromhex("ffd8ff")))
+
+                    send("pause", "Paused.")
+                    self.assertEqual(request(connect(), route, headers=session)[0], 503)
+                    send("resume", "Resumed.")
+                    status, _, resumed = request(connect(), route, headers=session)
+                    self.assertEqual((status, resumed), (200, original))
+                    send("revoke", "Access revoked.")
+                    send("revoke", "Access already removed.")
+                    self.assertEqual(request(connect(), route, headers=session)[0], 401)
+                    process.stdin.write("quit\n")
+                    process.stdin.flush()
+                    self.assertEqual(process.wait(timeout=5), 0)
+                    self.assertEqual(output.get(timeout=3), "")
+                    with self.assertRaises(ConnectionRefusedError):
+                        request(connect(), "/api/v1/health")
+                finally:
+                    process.stdin.close()
+                    try:
+                        process.wait(timeout=5)
+                    except subprocess.TimeoutExpired:
+                        process.kill()
+                        process.wait()
+                    worker.join(timeout=3)
+            self.assertEqual(set(root.iterdir()), {cert, key})

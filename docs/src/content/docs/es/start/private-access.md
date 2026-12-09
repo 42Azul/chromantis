@@ -68,6 +68,12 @@ python -m unittest discover -s tests -p test_family_relay.py -v
 
 La verificación de Android en CI también usa el cliente HTTPS de la app a través del proxy local. Abre una foto sintética, recibe un 503 temporal y usa la sesión guardada para volver a abrir la foto cuando se reanuda el acceso. Esta recuperación se verifica en el emulador. Para comprobar el cambio entre Wi-Fi y datos móviles hace falta un teléfono físico y un punto de acceso de prueba autorizado.
 
+Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sintéticas](../../use/android/#prueba-con-un-archivo-sintético) y añade `--relay` al comando de prueba. Usa la misma dirección del emulador y el nuevo código de un solo uso. El proxy local arranca en pausa.
+
+1. Escribe `resume` en la terminal de prueba. Vincula Android y abre una foto.
+2. Escribe `pause` y abre otra foto. Android debería indicar que el servidor no está disponible por el momento. Escribe `resume` y pulsa **Reintentar** para abrir esa foto con la misma sesión.
+3. Escribe `revoke` y solicita otra foto. Android debería pedir una invitación nueva. Escribe `quit` para cerrar el ensayo y borrar el archivo temporal y su índice.
+
 Documentación de los proveedores consultada el 8 de diciembre de 2026.
 
 | Ruta | Configuración y coste | HTTPS y controles del propietario |

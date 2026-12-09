@@ -4,18 +4,22 @@ from __future__ import annotations
 
 import argparse
 import ssl
+import sys
 from contextlib import contextmanager
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from threading import Event
 
 from PIL import Image, ImageDraw
 
 from chromantis.api.server import ApiServer, make_api_handler
 from chromantis.api.thumbnails import build_thumbnail_cache
 from chromantis.app import ApplicationService
+from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
+from family_relay_fixture import family_relay, serve
 
 
 def drop_redemption_reply(server, invitation: str) -> None:
@@ -116,6 +120,33 @@ def open_fixture(
             yield server, db, identity, invite
 
 
+def run_relay_rehearsal(args, fixture) -> None:
+    upstream, db, identity, invite = fixture
+    tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    tls.load_cert_chain(args.cert, args.key)
+    enabled = Event()
+    access = FamilyAccess(Repository(db))
+    with serve(upstream), serve(family_relay(upstream.server_port, tls, enabled, port=args.port)) as relay:
+        print(f"Fixture: https://127.0.0.1:{relay.server_port}", flush=True)
+        print(f"Family code: {invite}", flush=True)
+        print("Paused. Commands: resume, pause, revoke, quit", flush=True)
+        for line in sys.stdin:
+            command = line.strip()
+            if command == "resume":
+                enabled.set()
+                print("Resumed.", flush=True)
+            elif command == "pause":
+                enabled.clear()
+                print("Paused.", flush=True)
+            elif command == "revoke":
+                removed = access.revoke(identity)
+                print("Access revoked." if removed else "Access already removed.", flush=True)
+            elif command == "quit":
+                break
+            else:
+                print("Commands: resume, pause, revoke, quit", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--cert", required=True)
@@ -124,17 +155,24 @@ def main() -> None:
     parser.add_argument("--port", type=int, default=8443)
     parser.add_argument("--index-only", action="store_true", help="Disconnect the synthetic archive after indexing.")
     parser.add_argument("--split-year", action="store_true", help="Add 31 albums in two branches of 2003.")
+    parser.add_argument("--relay", action="store_true", help="Rehearse a paused HTTPS route on loopback.")
     args = parser.parse_args()
+    if args.relay and args.bind != "127.0.0.1":
+        parser.error("--relay requires --bind 127.0.0.1.")
 
     with open_fixture(
-        args.cert, args.key, args.bind, args.port, index_only=args.index_only, split_year=args.split_year
+        args.cert, args.key, args.bind, 0 if args.relay else args.port,
+        index_only=args.index_only, split_year=args.split_year, behind_local_proxy=args.relay,
     ) as fixture:
-        server, db, identity, invite = fixture
-        print(f"Fixture: https://{args.bind}:{server.server_port}", flush=True)
-        print(f"SQLite: {db}", flush=True)
-        print(f"Family code: {invite}", flush=True)
-        print(f"Family access ID: {identity}", flush=True)
         try:
+            if args.relay:
+                run_relay_rehearsal(args, fixture)
+                return
+            server, db, identity, invite = fixture
+            print(f"Fixture: https://{args.bind}:{server.server_port}", flush=True)
+            print(f"SQLite: {db}", flush=True)
+            print(f"Family code: {invite}", flush=True)
+            print(f"Family access ID: {identity}", flush=True)
             server.serve_forever()
         except KeyboardInterrupt:
             pass

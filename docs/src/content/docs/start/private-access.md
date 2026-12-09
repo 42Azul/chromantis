@@ -68,6 +68,12 @@ python -m unittest discover -s tests -p test_family_relay.py -v
 
 Android CI also runs the existing HTTPS client through the local relay. It opens a synthetic photo, receives a temporary 503 and uses the stored session to open the photo again after access resumes. This verifies recovery in the emulator. Switching between Wi-Fi and mobile data still needs a physical phone and an approved test endpoint.
 
+For a manual rehearsal, follow the [synthetic emulator setup](../../use/android/#test-with-a-synthetic-archive) and add `--relay` to the fixture command. Use the same emulator address and the new one-time code. The local relay starts paused.
+
+1. Type `resume` in the fixture terminal. Pair Android and open a photo.
+2. Type `pause` and open another photo. Android should report that the server is temporarily unavailable. Type `resume` and select **Reintentar** to open that photo with the same session.
+3. Type `revoke` and request another photo. Android should ask for a new invitation. Type `quit` to stop the rehearsal and remove its temporary archive and index.
+
 Provider documentation reviewed on December 8, 2026.
 
 | Route | Setup and cost | HTTPS and operator controls |
