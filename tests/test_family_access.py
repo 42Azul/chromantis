@@ -113,11 +113,13 @@ class FamilyAccessTests(unittest.TestCase):
             def renew():
                 return self.request("POST", path, body={}, cookie=cookie, origin=origin, extra_headers=tls)
 
-            clock.now.return_value = start + timedelta(days=89)
+            before_expiry = start + timedelta(days=90, seconds=-30)
+            clock.now.return_value = before_expiry
+            image = "/image?" + urlencode({"path": PHOTO})
             with self.repository.write_transaction():
-                status, under_load, _ = renew()
-                self.assertEqual(status, 200)
-                self.assertIn("Max-Age=86400", under_load)
+                self.assertEqual(renew()[:2], (503, None))
+                self.assertEqual(self.request("GET", image, cookie=cookie, extra_headers=tls)[0], 200)
+            clock.now.return_value = before_expiry + timedelta(seconds=10)
             status, refreshed, _ = renew()
             self.assertEqual(status, 200)
             self.assertEqual(refreshed.split(";", 1)[0], cookie)
@@ -130,8 +132,6 @@ class FamilyAccessTests(unittest.TestCase):
             self.assertEqual(status, 200)
             self.assertIn("Max-Age=7732800", repeated)
             self.assertEqual(access.list()[0]["id"], identity)
-            clock.now.return_value = start + timedelta(days=90)
-            image = "/image?" + urlencode({"path": PHOTO})
             self.assertEqual(self.request("GET", image, cookie=cookie, extra_headers=tls)[0], 200)
             self.assertTrue(access.revoke(identity))
             self.assertEqual(renew()[:2], (401, None))

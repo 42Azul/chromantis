@@ -12,8 +12,13 @@ from chromantis.db.repository import Repository
 
 
 SESSION_SECONDS = 90 * 24 * 60 * 60
+SESSION_DURATION = timedelta(seconds=SESSION_SECONDS)
 ACTIVITY_WINDOW_MINUTES = 15
 RENEWAL_INTERVAL = timedelta(days=1)
+
+
+class FamilyRenewalDeferred(Exception):
+    """A valid session is awaiting a renewal write."""
 
 
 @dataclass(frozen=True)
@@ -60,7 +65,7 @@ class FamilyAccess:
             result = connection.execute(
                 """UPDATE family_access SET secret_hash = ?, kind = 'session', expires_at = ?
                    WHERE secret_hash = ? AND kind = 'invite' AND expires_at > ?""",
-                (_digest(secret), (now + timedelta(seconds=SESSION_SECONDS)).isoformat(),
+                (_digest(secret), (now + SESSION_DURATION).isoformat(),
                  invite_hash, now.isoformat()),
             )
             return secret if result.rowcount else None
@@ -93,11 +98,14 @@ class FamilyAccess:
             row = self._active_session(connection, digest, now)
             if row is None:
                 return None
+            cutoff = (now + SESSION_DURATION - RENEWAL_INTERVAL).isoformat()
             self._record_activity(connection, row, digest, now, renew_session=True)
             now = datetime.now(timezone.utc)
             row = self._active_session(connection, digest, now)
             if row is None:
                 return None
+            if row["expires_at"] <= cutoff:
+                raise FamilyRenewalDeferred()
             return ceil((datetime.fromisoformat(row["expires_at"]) - now).total_seconds())
 
     @staticmethod
@@ -115,7 +123,7 @@ class FamilyAccess:
         window_start = now.replace(
             minute=now.minute - now.minute % ACTIVITY_WINDOW_MINUTES, second=0, microsecond=0,
         ).isoformat()
-        expires_at = now + timedelta(seconds=SESSION_SECONDS)
+        expires_at = now + SESSION_DURATION
         renewal_cutoff = (expires_at - RENEWAL_INTERVAL).isoformat() if renew_session else None
         renewal_due = renewal_cutoff is not None and row["expires_at"] <= renewal_cutoff
         if not renewal_due and row["last_seen_at"] is not None and row["last_seen_at"] >= window_start:

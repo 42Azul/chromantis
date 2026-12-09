@@ -29,7 +29,7 @@ from chromantis.app import ApplicationService, AuthOperationError
 from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
 from chromantis.app.recall import RefinementError
-from chromantis.db.family_access import FamilySession, SESSION_SECONDS
+from chromantis.db.family_access import FamilyRenewalDeferred, FamilySession, SESSION_SECONDS
 from chromantis.parsing.path_parser import normalize_text
 from chromantis.source.adapters import ArchiveReadLimit
 from chromantis.source.scanner import ScanBusy
@@ -1097,7 +1097,11 @@ def make_api_handler(
             max_age = None
             if (family_secret and (api_token or api_chat_tokens)
                     and "Authorization" not in self.headers and "X-API-Token" not in self.headers):
-                max_age = app_service.family_access.renew_cookie(family_secret)
+                try:
+                    max_age = app_service.family_access.renew_cookie(family_secret)
+                except FamilyRenewalDeferred:
+                    self._write_json(503, {"error": "La renovación está pendiente. Vuelve a intentarlo."})
+                    return
             if max_age is None:
                 self._write_json(401, {"error": "La sesión familiar ha caducado."})
                 return

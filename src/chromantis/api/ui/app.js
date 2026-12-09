@@ -138,8 +138,11 @@ function renewFamilySession() {
     method: "POST", cache: "no-store", signal: pending.signal,
     headers: { "Content-Type": "application/json" }, body: "{}",
   }).then(response => {
-    if (response.ok && familyRenewal === pending) {
+    if (familyRenewal !== pending) return;
+    if (response.ok) {
       nextFamilyRenewal = Date.now() + 12 * 60 * 60 * 1000;
+    } else if (response.status === 503) {
+      nextFamilyRenewal = Date.now() + 5000;
     }
   }).catch(() => {
     // Keep browsing. A later request can retry without discarding the active cookie.
