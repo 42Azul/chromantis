@@ -38,7 +38,7 @@ Con la autenticación de la API activada, ejecuta en el NAS:
 .venv/bin/python scripts/family_access.py revoke 1
 ```
 
-Envía el código en privado. El familiar abre la dirección local de Chromantis, elige **Acceso familiar** e introduce el código en las 24 horas siguientes. La sesión dura hasta 90 días en ese navegador y permite buscar y etiquetar álbumes sin permisos de administrador. Usa el ID que muestra `list` para revocar la sesión. Genera un código nuevo si cambia de navegador o cierra sesión.
+Envía el código en privado. El familiar abre la dirección local de Chromantis, elige **Acceso familiar** e introduce el código en las 24 horas siguientes. La sesión permite buscar y etiquetar álbumes sin permisos de administrador. Usa el ID que muestra `list` para revocar la sesión. Genera un código nuevo si cambia de navegador o cierra sesión.
 
 Para una invitación breve, ejecuta `python scripts/family_access.py invite "Móvil familiar" --minutes 10` en el equipo del propietario. El código funciona con el acceso manual actual de Android, caduca a los diez minutos y solo se puede canjear una vez. Por defecto sigue durando 24 horas. Trata el código mostrado como un secreto.
 
@@ -50,7 +50,7 @@ Usa `list` en el NAS para identificar la invitación o sesión de ese dispositiv
 
 Chromantis guarda en SQLite los hashes de los secretos de invitación y sesión. Al canjear el código se sustituye por un secreto de sesión nuevo. Trátalo como una contraseña hasta que caduque o se revoque. El navegador usa una cookie limitada al host con `HttpOnly`, `SameSite=Strict` y `Secure` en HTTPS, y el servidor verifica el origen exacto de las escrituras familiares. Android conserva la sesión localmente con cifrado de Android Keystore. El acceso familiar permite buscar y etiquetar en el archivo. Usa un enlace de álbum si el destinatario solo debe ver un álbum.
 
-Android solicita la renovación al navegar por HTTPS con una sesión vigente. Si usas un proxy inverso, reenvía `X-Chromantis-Session-Renewal` a la API familiar junto con la cookie de sesión. El panel del propietario muestra la caducidad actualizada. La sesión del navegador sigue caducando a los 90 días del canje.
+Android solicita la renovación al navegar por HTTPS con una sesión vigente. Si usas un proxy inverso, reenvía `X-Chromantis-Session-Renewal` a la API familiar junto con la cookie de sesión. El panel del propietario muestra la caducidad actualizada. La web familiar también renueva la sesión activa cuando navegas por HTTPS. Ambos clientes conservan el acceso hasta 90 días desde la última renovación. El acceso desde el navegador por HTTP local conserva la caducidad original de 90 días. Si caduca o se revoca, vuelve a entrar con una invitación nueva.
 
 ## Comparte un solo álbum
 

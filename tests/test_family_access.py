@@ -7,11 +7,12 @@ import sys
 import tempfile
 import unittest
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 from http.cookies import SimpleCookie
 from pathlib import Path
 from threading import Thread
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import urlencode
 
 from chromantis.api.server import ApiServer, make_api_handler
@@ -87,6 +88,54 @@ class FamilyAccessTests(unittest.TestCase):
         self.assertIn("Max-Age=7776000", header)
         self.assertNotIn(code, header)
         return header.split(";", 1)[0]
+
+    def test_browser_renewal_refreshes_only_the_same_live_https_session(self):
+        self.start_server(trust_local_proxy=True)
+        origin = f"https://127.0.0.1:{self.address[1]}"
+        tls = {"X-Forwarded-Proto": "https"}
+        path = "/family/session/renew"
+        access = self.app.family_access
+        start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+        with patch("chromantis.db.family_access.datetime", wraps=datetime) as clock:
+            clock.now.return_value = start
+            identity, code = access.invite("Browser")
+            status, issued, _ = self.request("POST", "/family/session", body={"code": code},
+                                             origin=origin, extra_headers=tls)
+            self.assertEqual(status, 200)
+            cookie = issued.split(";", 1)[0]
+            self.assertEqual(self.request("POST", path, body={}, cookie=cookie)[:2], (403, None))
+            self.assertEqual(self.request("POST", path, body={}, cookie=cookie, origin="https://elsewhere.test",
+                                          extra_headers=tls)[:2], (403, None))
+            self.assertEqual(self.request("POST", path, body={}, origin=origin, extra_headers=tls)[:2], (401, None))
+            self.assertEqual(self.request("POST", path, body={}, cookie=cookie, origin=origin,
+                                          extra_headers=tls, token="owner-example")[:2], (401, None))
+
+            def renew():
+                return self.request("POST", path, body={}, cookie=cookie, origin=origin, extra_headers=tls)
+
+            clock.now.return_value = start + timedelta(days=89)
+            with self.repository.write_transaction():
+                status, under_load, _ = renew()
+                self.assertEqual(status, 200)
+                self.assertIn("Max-Age=86400", under_load)
+            status, refreshed, _ = renew()
+            self.assertEqual(status, 200)
+            self.assertEqual(refreshed.split(";", 1)[0], cookie)
+            for attribute in ("HttpOnly", "SameSite=Strict", "Secure", "Path=/api/v1", "Max-Age=7776000"):
+                self.assertIn(attribute, refreshed)
+
+            # Retry a missing response without changing the device identity or overstating SQLite's expiry.
+            clock.now.return_value += timedelta(hours=12)
+            status, repeated, _ = renew()
+            self.assertEqual(status, 200)
+            self.assertIn("Max-Age=7732800", repeated)
+            self.assertEqual(access.list()[0]["id"], identity)
+            clock.now.return_value = start + timedelta(days=90)
+            image = "/image?" + urlencode({"path": PHOTO})
+            self.assertEqual(self.request("GET", image, cookie=cookie, extra_headers=tls)[0], 200)
+            self.assertTrue(access.revoke(identity))
+            self.assertEqual(renew()[:2], (401, None))
+            self.assertEqual(self.request("GET", image, cookie=cookie, extra_headers=tls)[0], 401)
 
     def cli(self, *arguments):
         env = dict(os.environ, SOURCE_TYPE="local", SOURCE_ROOT="/synthetic", SQLITE_PATH=self.db_path,

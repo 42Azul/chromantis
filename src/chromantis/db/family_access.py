@@ -5,6 +5,7 @@ import re
 import secrets
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
+from math import ceil
 from sqlite3 import Connection, OperationalError, Row
 
 from chromantis.db.repository import Repository
@@ -82,6 +83,22 @@ class FamilyAccess:
     def still_active(self, connection: Connection, session: FamilySession) -> bool:
         row = self._active_session(connection, session.secret_hash, datetime.now(timezone.utc))
         return row is not None and row["id"] == session.id
+
+    def renew_cookie(self, secret: str) -> int | None:
+        digest = _digest(secret)
+        if digest is None:
+            return None
+        now = datetime.now(timezone.utc)
+        with self.repository.session() as connection:
+            row = self._active_session(connection, digest, now)
+            if row is None:
+                return None
+            self._record_activity(connection, row, digest, now, renew_session=True)
+            now = datetime.now(timezone.utc)
+            row = self._active_session(connection, digest, now)
+            if row is None:
+                return None
+            return ceil((datetime.fromisoformat(row["expires_at"]) - now).total_seconds())
 
     @staticmethod
     def _active_session(connection: Connection, digest: str, now: datetime) -> Row | None:

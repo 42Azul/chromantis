@@ -19,6 +19,8 @@ let principal;
 let pinnedOnly = false;
 let requestNumber = 0;
 let connectionNumber = 0;
+let familyRenewal;
+let nextFamilyRenewal = 0;
 let photoRequests;
 let canCurateAlbums = false;
 let albumRequest = 0;
@@ -118,8 +120,39 @@ async function api(path, { method = "GET", data, signal, raw = false, multipart 
     error.code = payload.code;
     throw error;
   }
+  if (method === "GET" && !raw && connection === connectionNumber && !token &&
+      principal?.auth_mode === "family" && location.protocol === "https:") {
+    renewFamilySession();
+  }
   if (multipart) return response.formData();
   return raw ? response.blob() : response.json();
+}
+
+function renewFamilySession() {
+  if (familyRenewal || Date.now() < nextFamilyRenewal) return;
+  const pending = new AbortController();
+  familyRenewal = pending;
+  nextFamilyRenewal = Date.now() + 60_000;
+  const timeout = setTimeout(() => pending.abort(), 5000);
+  fetch("/api/v1/family/session/renew", {
+    method: "POST", cache: "no-store", signal: pending.signal,
+    headers: { "Content-Type": "application/json" }, body: "{}",
+  }).then(response => {
+    if (response.ok && familyRenewal === pending) {
+      nextFamilyRenewal = Date.now() + 12 * 60 * 60 * 1000;
+    }
+  }).catch(() => {
+    // Keep browsing. A later request can retry without discarding the active cookie.
+  }).finally(() => {
+    clearTimeout(timeout);
+    if (familyRenewal === pending) familyRenewal = undefined;
+  });
+}
+
+function stopFamilyRenewal() {
+  familyRenewal?.abort();
+  familyRenewal = undefined;
+  nextFamilyRenewal = Infinity;
 }
 
 function queryParams(values) {
@@ -244,6 +277,7 @@ async function loadSharedAlbum(offset = 0) {
 }
 
 function signOut() {
+  stopFamilyRenewal();
   thumbnailCache.clear();
   sessionStorage.removeItem(photoSearchStorageKey);
   $("saved-photo-searches").replaceChildren();
@@ -345,6 +379,8 @@ function archiveHealth(offline = false) {
 }
 
 async function signIn(value, { quiet = false, familyLogin = false } = {}) {
+  stopFamilyRenewal();
+  nextFamilyRenewal = 0;
   thumbnailCache.clear();
   token = value;
   const connection = ++connectionNumber;
@@ -2367,9 +2403,11 @@ $("family-login-form").addEventListener("submit", async event => {
 });
 $("disconnect").addEventListener("click", async () => {
   if (principal?.auth_mode === "family") {
+    stopFamilyRenewal();
     try {
       await api("/family/session", { method: "DELETE" });
     } catch (error) {
+      nextFamilyRenewal = 0;
       message("account-role", error.message);
       return;
     }

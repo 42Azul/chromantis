@@ -38,7 +38,7 @@ With API authentication enabled, run on the NAS:
 .venv/bin/python scripts/family_access.py revoke 1
 ```
 
-Send the one-time code privately. On the device, open the local Chromantis address, choose **Family access** (*Acceso familiar*) and enter the code within 24 hours. The session lasts up to 90 days in that browser and allows search and album review without administrator privileges. Use the ID shown by `list` to revoke a session. Issue a new code for another browser or after sign-out.
+Send the one-time code privately. On the device, open the local Chromantis address, choose **Family access** (*Acceso familiar*) and enter the code within 24 hours. The session allows search and album review without administrator privileges. Use the ID shown by `list` to revoke a session. Issue a new code for another browser or after sign-out.
 
 For a short invitation, run `python scripts/family_access.py invite "Family phone" --minutes 10` on the owner host. The code works with existing Android/manual sign-in, expires after ten minutes and can be redeemed once. The default remains 24 hours. Treat the displayed code as a secret.
 
@@ -50,7 +50,7 @@ Use `list` on the NAS to identify the invitation or session for that device and 
 
 Chromantis stores hashes of the invitation and session secrets in SQLite. Redeeming a code replaces it with a new session secret. Treat that secret like a password until expiry or revocation. The browser uses a host-only `HttpOnly`, `SameSite=Strict` cookie with `Secure` on HTTPS and checks the exact origin for family writes. Android preserves the session locally using Android Keystore encryption. Family access covers archive searches and curation. Use a separate album link if the recipient should see only one album.
 
-Android requests renewal on normal authenticated HTTPS reads. If you use a reverse proxy, forward `X-Chromantis-Session-Renewal` to the family API along with the session cookie. The owner dashboard shows the updated expiry. The browser session still expires 90 days after pairing.
+Android requests renewal on normal authenticated HTTPS reads. If you use a reverse proxy, forward `X-Chromantis-Session-Renewal` to the family API along with the session cookie. The owner dashboard shows the updated expiry. The family web also renews an active session when you browse over HTTPS. Both clients keep access for up to 90 days from the last renewal. Browser access over local HTTP keeps the original 90-day expiry. Pair again after expiry or revocation.
 
 ## Share one album
 

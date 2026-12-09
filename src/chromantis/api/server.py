@@ -38,6 +38,7 @@ LOOPBACK_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?"
 
 FAMILY_COOKIE = "chromantis_family"
 FAMILY_SESSION_PATH = "/api/v1/family/session"
+FAMILY_SESSION_RENEW_PATH = f"{FAMILY_SESSION_PATH}/renew"
 FAMILY_RENEWAL_HEADER = "X-Chromantis-Session-Renewal"
 ALBUM_REVIEW_PATH = "/api/v1/album-review"
 ALBUM_IMAGES_PATH = "/api/v1/album-images"
@@ -1000,6 +1001,9 @@ def make_api_handler(
             if self.path == FAMILY_SESSION_PATH and self.command in {"POST", "DELETE"}:
                 self._handle_family_session(body or {}, family_secret)
                 return
+            if self.path == FAMILY_SESSION_RENEW_PATH and self.command == "POST":
+                self._renew_family_session(body or {}, family_secret)
+                return
             if (family_secret is not None and self.command != "GET"
                     and not (self.headers.get("Authorization") or self.headers.get("X-API-Token"))
                     and not self._same_origin_family_request()):
@@ -1065,7 +1069,6 @@ def make_api_handler(
             if not self._same_origin_family_request():
                 self._write_json(403, {"error": "La petición debe proceder de la web de Chromantis."})
                 return
-            cookie = SimpleCookie()
             if self.command == "POST":
                 if not (api_token or api_chat_tokens):
                     self._write_json(403, {"error": "El acceso familiar requiere proteger primero el archivo."})
@@ -1077,19 +1080,39 @@ def make_api_handler(
                 if secret is None:
                     self._write_json(401, {"error": "El código es incorrecto, ya se usó o ha caducado."})
                     return
-                cookie[FAMILY_COOKIE] = secret
-                cookie[FAMILY_COOKIE]["max-age"] = SESSION_SECONDS
+                cookie = self._family_cookie(secret, SESSION_SECONDS)
             else:
                 if family_secret:
                     app_service.family_access.sign_out(family_secret)
-                cookie[FAMILY_COOKIE] = ""
-                cookie[FAMILY_COOKIE]["max-age"] = 0
+                cookie = self._family_cookie("", 0)
+            self._write_json(200, {"ok": True}, cookie)
+
+        def _renew_family_session(self, body: dict[str, object], family_secret: str | None) -> None:
+            if self.external_scheme != "https" or not self._same_origin_family_request():
+                self._write_json(403, {"error": "La renovación requiere el mismo origen HTTPS."})
+                return
+            if body:
+                self._write_json(400, {"error": "La renovación no admite opciones."})
+                return
+            max_age = None
+            if (family_secret and (api_token or api_chat_tokens)
+                    and "Authorization" not in self.headers and "X-API-Token" not in self.headers):
+                max_age = app_service.family_access.renew_cookie(family_secret)
+            if max_age is None:
+                self._write_json(401, {"error": "La sesión familiar ha caducado."})
+                return
+            self._write_json(200, {"ok": True}, self._family_cookie(family_secret, max_age))
+
+        def _family_cookie(self, secret: str, max_age: int) -> str:
+            cookie = SimpleCookie()
+            cookie[FAMILY_COOKIE] = secret
+            cookie[FAMILY_COOKIE]["max-age"] = max_age
             cookie[FAMILY_COOKIE]["path"] = "/api/v1"
             cookie[FAMILY_COOKIE]["httponly"] = True
             cookie[FAMILY_COOKIE]["samesite"] = "Strict"
             if self.external_scheme == "https":
                 cookie[FAMILY_COOKIE]["secure"] = True
-            self._write_json(200, {"ok": True}, cookie[FAMILY_COOKIE].OutputString())
+            return cookie[FAMILY_COOKIE].OutputString()
 
         def log_message(self, format: str, *args) -> None:
             return
