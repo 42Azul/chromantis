@@ -12,6 +12,7 @@ from chromantis.db.repository import Repository
 
 SESSION_SECONDS = 90 * 24 * 60 * 60
 ACTIVITY_WINDOW_MINUTES = 15
+RENEWAL_INTERVAL = timedelta(days=1)
 
 
 @dataclass(frozen=True)
@@ -63,7 +64,9 @@ class FamilyAccess:
             )
             return secret if result.rowcount else None
 
-    def resolve(self, secret: str, *, record_activity: bool = False) -> FamilySession | None:
+    def resolve(
+        self, secret: str, *, record_activity: bool = False, renew_session: bool = False,
+    ) -> FamilySession | None:
         digest = _digest(secret)
         if digest is None:
             return None
@@ -72,8 +75,8 @@ class FamilyAccess:
             row = self._active_session(connection, digest, now)
             if row is None:
                 return None
-            if record_activity:
-                self._record_activity(connection, row, digest, now)
+            if record_activity or renew_session:
+                self._record_activity(connection, row, digest, now, renew_session)
             return FamilySession(row["id"], row["label"], digest)
 
     def still_active(self, connection: Connection, session: FamilySession) -> bool:
@@ -83,27 +86,36 @@ class FamilyAccess:
     @staticmethod
     def _active_session(connection: Connection, digest: str, now: datetime) -> Row | None:
         return connection.execute(
-            """SELECT id, label, last_seen_at FROM family_access
+            """SELECT id, label, last_seen_at, expires_at FROM family_access
                WHERE secret_hash = ? AND kind = 'session' AND expires_at > ?""",
             (digest, now.isoformat()),
         ).fetchone()
 
     @staticmethod
-    def _record_activity(connection: Connection, row: Row, digest: str, now: datetime) -> None:
+    def _record_activity(
+        connection: Connection, row: Row, digest: str, now: datetime, renew_session: bool,
+    ) -> None:
         window_start = now.replace(
             minute=now.minute - now.minute % ACTIVITY_WINDOW_MINUTES, second=0, microsecond=0,
         ).isoformat()
-        if row["last_seen_at"] is not None and row["last_seen_at"] >= window_start:
+        expires_at = now + timedelta(seconds=SESSION_SECONDS)
+        renewal_cutoff = (expires_at - RENEWAL_INTERVAL).isoformat() if renew_session else None
+        renewal_due = renewal_cutoff is not None and row["expires_at"] <= renewal_cutoff
+        if not renewal_due and row["last_seen_at"] is not None and row["last_seen_at"] >= window_start:
             return
-        # A scan or curation write takes precedence over this approximate timestamp.
+        # A scan or curation write takes precedence. A later request can retry.
         try:
             connection.execute("PRAGMA busy_timeout = 50")
             with connection:
                 connection.execute(
-                    """UPDATE family_access SET last_seen_at = ?
-                       WHERE id = ? AND secret_hash = ? AND kind = 'session' AND expires_at > ?
-                         AND (last_seen_at IS NULL OR last_seen_at < ?)""",
-                    (window_start, row["id"], digest, now.isoformat(), window_start),
+                    """UPDATE family_access SET
+                           last_seen_at = CASE WHEN last_seen_at IS NULL OR last_seen_at < :window
+                                               THEN :window ELSE last_seen_at END,
+                           expires_at = CASE WHEN expires_at <= :cutoff THEN :expiry ELSE expires_at END
+                       WHERE id = :id AND secret_hash = :digest AND kind = 'session' AND expires_at > :now
+                         AND (last_seen_at IS NULL OR last_seen_at < :window OR expires_at <= :cutoff)""",
+                    {"window": window_start, "cutoff": renewal_cutoff, "expiry": expires_at.isoformat(),
+                     "id": row["id"], "digest": digest, "now": now.isoformat()},
                 )
         except OperationalError:
             # The next authenticated request can retry without losing access.

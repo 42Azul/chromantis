@@ -50,6 +50,8 @@ Use `list` on the NAS to identify the invitation or session for that device and 
 
 Chromantis stores hashes of the invitation and session secrets in SQLite. Redeeming a code replaces it with a new session secret. Treat that secret like a password until expiry or revocation. The browser uses a host-only `HttpOnly`, `SameSite=Strict` cookie with `Secure` on HTTPS and checks the exact origin for family writes. Android preserves the session locally using Android Keystore encryption. Family access covers archive searches and curation. Use a separate album link if the recipient should see only one album.
 
+Android requests renewal on normal authenticated HTTPS reads. If you use a reverse proxy, forward `X-Chromantis-Session-Renewal` to the family API along with the session cookie. The owner dashboard shows the updated expiry. The browser session still expires 90 days after pairing.
+
 ## Share one album
 
 1. Sign in as owner and open the album in **Archive**.

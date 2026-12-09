@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import ExitStack
+from datetime import datetime, timedelta, timezone
 import json
 import signal
 import ssl
@@ -35,7 +36,7 @@ def main():
                 args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True,
                 missing_preview=True, empty_scan_once=True,
             ))
-            upstream, _, _, relay_invite = fixtures.enter_context(open_fixture(
+            upstream, relay_db, relay_id, relay_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=0, beach_photos=1, behind_local_proxy=True
             ))
             repository = Repository(ui_db)
@@ -51,11 +52,22 @@ def main():
             enabled = Event()
             enabled.set()
             paused_once = False
+            original_expiry = None
+            relay_repository = Repository(relay_db)
+            relay_access = FamilyAccess(relay_repository)
 
             def pause_after_first_photo(path, status):
-                nonlocal paused_once
+                nonlocal paused_once, original_expiry
+                if path == "/api/v1/family/session" and status == 200 and original_expiry is None:
+                    original_expiry = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+                    with relay_repository.session() as connection:
+                        connection.execute("UPDATE family_access SET expires_at = ? WHERE id = ?",
+                                           (original_expiry, relay_id))
                 if path.startswith("/api/v1/image?"):
                     if status == 200 and not paused_once:
+                        current = next(row["expires_at"] for row in relay_access.list() if row["id"] == relay_id)
+                        if original_expiry is None or current <= original_expiry:
+                            raise AssertionError("Android browsing did not extend the saved session.")
                         paused_once = True
                         enabled.clear()
                     elif status == 503:

@@ -69,7 +69,7 @@ class FamilyClientIntegrationTest {
         }
 
     @Test
-    fun familyHttpsRelayResumesWithTheStoredSession() = withFixture { config, store ->
+    fun familyHttpsRelayRenewsAndResumesWithTheStoredSession() = withFixture { config, store ->
         val origin = config.getString("relay_origin")
         val guest = ChromantisApi(origin)
         assertEquals(FamilyAddressStatus.READY, guest.checkFamilyAddress())
@@ -81,7 +81,7 @@ class FamilyClientIntegrationTest {
         val photo = signedIn.photos(album.path, 0).entries.single()
         expectStatus(401) { guest.photo(photo.path) }
 
-        // The relay pauses immediately after the first successful photo response.
+        // The fixture checks the renewed expiry before delivering the first photo and pausing.
         assertEquals(640, signedIn.photo(photo.path).width)
         val paused = expectStatus(503) { signedIn.photo(photo.path) }
         assertEquals(R.string.server_temporarily_unavailable, errorLabel(paused))

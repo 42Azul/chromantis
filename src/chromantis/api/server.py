@@ -38,6 +38,7 @@ LOOPBACK_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]{1,5})?"
 
 FAMILY_COOKIE = "chromantis_family"
 FAMILY_SESSION_PATH = "/api/v1/family/session"
+FAMILY_RENEWAL_HEADER = "X-Chromantis-Session-Renewal"
 ALBUM_REVIEW_PATH = "/api/v1/album-review"
 ALBUM_IMAGES_PATH = "/api/v1/album-images"
 CONFIRMED_IMAGES_PATH = "/api/v1/confirmed-images"
@@ -94,6 +95,8 @@ def _dispatch(
     thumbnails: ThumbnailCache | None = None,
     start_index_scan: Callable[[], int] | None = None,
     export_reader: Callable[[str, int], bytes] | None = None,
+    *,
+    renew_family_session: bool = False,
 ) -> tuple[int, dict[str, object] | PhotoPayload]:
     try:
         parsed = urlparse(url)
@@ -132,7 +135,9 @@ def _dispatch(
         session = None
         if family_secret is not None:
             if api_token or api_chat_tokens:
-                session = app_service.family_access.resolve(family_secret, record_activity=True)
+                session = app_service.family_access.resolve(
+                    family_secret, record_activity=True, renew_session=renew_family_session,
+                )
             if session is None:
                 return 401, {"error": "La sesión familiar ha caducado."}
         if method == "GET":
@@ -1027,6 +1032,10 @@ def make_api_handler(
                 thumbnails,
                 start_index_scan,
                 export_reader,
+                renew_family_session=(
+                    self.command == "GET" and self.external_scheme == "https"
+                    and self.headers.get_all(FAMILY_RENEWAL_HEADER) == ["1"]
+                ),
             )
             if isinstance(payload, PhotoPayload):
                 if isinstance(payload.content, bytes):

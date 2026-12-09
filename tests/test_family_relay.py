@@ -2,6 +2,7 @@
 
 import base64
 from contextlib import closing, contextmanager
+from datetime import datetime, timedelta, timezone
 import http.client
 import importlib.util
 import json
@@ -17,6 +18,7 @@ import tempfile
 from threading import Event, Thread
 from time import monotonic, sleep
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode, urlsplit
 
 from chromantis.api.owner_dashboard import make_owner_server
@@ -49,6 +51,75 @@ def loopback_certificate(root):
 
 @unittest.skipUnless(shutil.which("openssl"), "Requires OpenSSL.")
 class FamilyRelayTests(unittest.TestCase):
+    def test_https_renewal_preserves_active_devices_and_never_revives_old_sessions(self):
+        with tempfile.TemporaryDirectory() as temporary, patch(
+            "chromantis.db.family_access.datetime", wraps=datetime,
+        ) as clock:
+            root = Path(temporary)
+            cert, key = loopback_certificate(root)
+            server_tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            server_tls.load_cert_chain(cert, key)
+            client_tls = ssl.create_default_context(cafile=str(cert))
+            repository = Repository(str(root / "index.db"))
+            repository.init_schema()
+            access = FamilyAccess(repository)
+            start = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc)
+            clock.now.return_value = start
+            devices = {}
+            for label in ("active", "other", "idle", "web"):
+                identity, code = access.invite(label)
+                secret = access.redeem(code)
+                devices[label] = identity, {"Cookie": f"chromantis_family={secret}"}
+
+            def expiry(label):
+                return next(row["expires_at"] for row in access.list() if row["id"] == devices[label][0])
+
+            handler = make_api_handler(ApplicationService(repository), api_token="synthetic", trust_local_proxy=True)
+            enabled = Event()
+            enabled.set()
+            with serve(ApiServer(("127.0.0.1", 0), handler)) as api, serve(
+                family_relay(api.server_port, server_tls, enabled)
+            ) as relay:
+                marker = {"X-Chromantis-Session-Renewal": "1"}
+
+                def browse(label=None, *, renew=True, path="/api/v1/years"):
+                    headers = devices[label][1].copy() if label else {}
+                    if renew:
+                        headers.update(marker)
+                    return request(http.client.HTTPSConnection(
+                        "127.0.0.1", relay.server_port, context=client_tls, timeout=3,
+                    ), path, headers=headers)[0]
+
+                original = expiry("active")
+                clock.now.return_value = start + timedelta(hours=12)
+                self.assertEqual(browse("active"), 200)
+                self.assertEqual(expiry("active"), original)
+
+                clock.now.return_value = start + timedelta(days=89)
+                self.assertEqual(browse(None), 401)
+                self.assertEqual(browse("idle", path="/api/v1/health"), 200)
+                self.assertEqual(browse("web", renew=False), 200)
+                self.assertEqual(request(
+                    http.client.HTTPConnection("127.0.0.1", api.server_port, timeout=3),
+                    "/api/v1/years", headers={**devices["idle"][1], **marker},
+                )[0], 200)
+                self.assertEqual(expiry("idle"), original)
+                self.assertEqual(expiry("web"), original)
+                with repository.write_transaction():
+                    self.assertEqual(browse("active"), 200)
+                    self.assertEqual(expiry("active"), original)
+                for label in ("active", "other"):
+                    self.assertEqual(browse(label), 200)
+                    self.assertEqual(expiry(label), (start + timedelta(days=179)).isoformat())
+
+                clock.now.return_value = start + timedelta(days=90)
+                self.assertEqual(browse("active"), 200)
+                self.assertEqual(browse("idle"), 401)
+                self.assertEqual(browse("web", renew=False), 401)
+                self.assertTrue(access.revoke(devices["active"][0]))
+                self.assertEqual(browse("active"), 401)
+                self.assertEqual(browse("other"), 200)
+
     def test_api_only_nas_restart_preserves_a_family_session(self):
         project = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temporary:

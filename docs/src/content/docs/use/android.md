@@ -84,6 +84,8 @@ The app encrypts its saved family session with AES-GCM using a device key in [An
 
 If the device key is unavailable or the saved envelope is damaged, request a new family code. The app does not fall back to plaintext storage. If saving a newly issued session fails, it warns you and lets you continue for that app instance. Signing out or session revocation clears the saved session and album shortcut. Server-side expiry and revocation still apply.
 
+On an updated server, browsing over HTTPS renews your session for another 90 days, at most once every 24 hours. An expired or revoked session needs a new invitation. The app only asks for renewal on ordinary browsing requests.
+
 This protects the saved value, not a compromised device or app process. It adds no biometric prompt, external service or NAS workload. Device-backed key creation and recovery still need a physical-device check. On the synthetic fixture, sign in, restart and check that the session resumes; sign out and verify that another code is needed. With a debug build and synthetic data only, inspect the app's preferences: `session_encrypted` should exist, with no `session` plaintext value. Repeat after an in-place upgrade, signed with the same key, from a build that saved the legacy `session` value. Never copy real session credentials into reports.
 
 ## Check the index

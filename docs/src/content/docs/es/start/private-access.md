@@ -50,6 +50,8 @@ Usa `list` en el NAS para identificar la invitación o sesión de ese dispositiv
 
 Chromantis guarda en SQLite los hashes de los secretos de invitación y sesión. Al canjear el código se sustituye por un secreto de sesión nuevo. Trátalo como una contraseña hasta que caduque o se revoque. El navegador usa una cookie limitada al host con `HttpOnly`, `SameSite=Strict` y `Secure` en HTTPS, y el servidor verifica el origen exacto de las escrituras familiares. Android conserva la sesión localmente con cifrado de Android Keystore. El acceso familiar permite buscar y etiquetar en el archivo. Usa un enlace de álbum si el destinatario solo debe ver un álbum.
 
+Android solicita la renovación al navegar por HTTPS con una sesión vigente. Si usas un proxy inverso, reenvía `X-Chromantis-Session-Renewal` a la API familiar junto con la cookie de sesión. El panel del propietario muestra la caducidad actualizada. La sesión del navegador sigue caducando a los 90 días del canje.
+
 ## Comparte un solo álbum
 
 1. Entra como propietario y abre el álbum en **Archivo** (*Archive*).

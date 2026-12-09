@@ -38,8 +38,9 @@ def family_relay(upstream_port, tls, enabled, statuses=None, *, port=0, before_r
                 self.respond(503, b"")
                 return
             # Reconstruct only the headers used by the synthetic Android requests.
-            headers = {name: self.headers[name] for name in ("Host", "Origin", "Cookie", "Content-Type")
-                       if name in self.headers}
+            headers = {name: self.headers[name] for name in (
+                "Host", "Origin", "Cookie", "Content-Type", "X-Chromantis-Session-Renewal",
+            ) if name in self.headers}
             headers["X-Forwarded-Proto"] = "https"
             length = int(self.headers.get("Content-Length", "0"))
             if not 0 <= length <= 2048:

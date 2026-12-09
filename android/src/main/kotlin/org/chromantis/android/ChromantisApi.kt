@@ -458,7 +458,11 @@ internal class ChromantisApi(
             connection.readTimeout = 8000
             connection.useCaches = false
             connection.requestMethod = method
-            secret?.let { connection.setRequestProperty("Cookie", "chromantis_family=$it") }
+            secret?.let {
+                connection.setRequestProperty("Cookie", "chromantis_family=$it")
+                if (method == "GET")
+                    connection.setRequestProperty("X-Chromantis-Session-Renewal", "1")
+            }
             adminToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
             if (method != "GET") connection.setRequestProperty("Origin", origin)
             body?.let {
