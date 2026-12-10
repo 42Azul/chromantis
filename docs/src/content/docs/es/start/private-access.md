@@ -52,6 +52,8 @@ Chromantis guarda en SQLite los hashes de los secretos de invitación y sesión.
 
 Android solicita la renovación al navegar por HTTPS con una sesión vigente. Si usas un proxy inverso, reenvía `X-Chromantis-Session-Renewal` a la API familiar junto con la cookie de sesión. El panel del propietario muestra la caducidad actualizada. La web familiar también renueva la sesión activa cuando navegas por HTTPS. Ambos clientes conservan el acceso hasta 90 días desde la última renovación. El acceso desde el navegador por HTTP local conserva la caducidad original de 90 días. Si caduca o se revoca, vuelve a entrar con una invitación nueva.
 
+Si la web familiar dice que el servidor está ocupado al canjear una invitación, espera unos instantes, pega el mismo código y pulsa **Entrar** de nuevo. El código conserva su caducidad original.
+
 ## Comparte un solo álbum
 
 1. Entra como propietario y abre el álbum en **Archivo** (*Archive*).

@@ -261,4 +261,6 @@ The owner can create a 15-minute pairing invitation in the [private dashboard](.
 
 If a correctly entered invitation is rejected, stay on the sign-in screen and ask the owner for a new invitation. Paste and apply the replacement, review the server again, then sign in. The existing server address remains visible after a failed attempt.
 
+If the server is temporarily unavailable while signing in, wait a moment and tap **Entrar** again with the same code. A busy database leaves the invitation usable until its original expiry.
+
 If connectivity fails while signing in, retry after restoring it. The server may already have redeemed the code before the reply was lost. If retry reports a rejected code, request a new invitation. This differs from a temporary outage during an existing session, which does not require pairing again.

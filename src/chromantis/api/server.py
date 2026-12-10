@@ -29,7 +29,7 @@ from chromantis.app import ApplicationService, AuthOperationError
 from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
 from chromantis.app.recall import RefinementError
-from chromantis.db.family_access import FamilyRenewalDeferred, FamilySession, SESSION_SECONDS
+from chromantis.db.family_access import FamilyRedemptionDeferred, FamilyRenewalDeferred, FamilySession, SESSION_SECONDS
 from chromantis.parsing.path_parser import normalize_text
 from chromantis.source.adapters import ArchiveReadLimit
 from chromantis.source.scanner import ScanBusy
@@ -1086,7 +1086,14 @@ def make_api_handler(
                 if family_secret and app_service.family_access.resolve(family_secret):
                     self._write_json(409, {"error": "Cierra la sesión familiar actual para usar otro código."})
                     return
-                secret = app_service.family_access.redeem(body.get("code"))
+                try:
+                    secret = app_service.family_access.redeem(body.get("code"))
+                except FamilyRedemptionDeferred:
+                    self._write_json(503, {
+                        "error": "El servidor está ocupado. Vuelve a intentarlo con el mismo código.",
+                        "code": "family_redemption_deferred",
+                    })
+                    return
                 if secret is None:
                     self._write_json(401, {"error": "El código es incorrecto, ya se usó o ha caducado."})
                     return

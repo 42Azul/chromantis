@@ -286,6 +286,12 @@ class FamilyRelayTests(unittest.TestCase):
                     self.assertEqual(through_relay("/api/v1/health")[0], 200)
                     self.assertEqual(through_relay(image_route)[0], 401)
                     self.assertEqual(through_relay("/", headers={"Authorization": f"Basic {basic}"})[0], 404)
+                    with repository.write_transaction():
+                        status, headers, body = redeem()
+                        self.assertEqual(status, 503)
+                        self.assertNotIn("Set-Cookie", headers)
+                        self.assertEqual(json.loads(body)["code"], "family_redemption_deferred")
+                        self.assertEqual(access.list()[0]["kind"], "invite")
                     status, headers, _ = redeem()
                     self.assertEqual(status, 200)
                     self.assertIn("Secure", headers["Set-Cookie"].split("; "))
@@ -313,7 +319,7 @@ class FamilyRelayTests(unittest.TestCase):
                     self.assertTrue(access.revoke(access_id))
                     self.assertEqual(through_relay(image_route, headers=session)[0], 401)
                     self.assertEqual(through_relay(image_route)[0], 401)
-                    self.assertEqual(statuses, [503, 200, 401, 404, 200, 401, 200, 503, 200, 401, 401])
+                    self.assertEqual(statuses, [503, 200, 401, 404, 503, 200, 401, 200, 503, 200, 401, 401])
 
                 with self.assertRaises(ConnectionRefusedError):
                     through_relay("/api/v1/health")

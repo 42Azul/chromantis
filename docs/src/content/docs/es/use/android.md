@@ -261,4 +261,6 @@ El propietario puede crear una invitación de 15 minutos en el [panel privado](.
 
 Si se rechaza una invitación que has introducido correctamente, permanece en la pantalla de acceso y pide otra al propietario. Pega y aplica la nueva, revisa de nuevo el servidor y entra. La dirección del servidor sigue visible tras el intento fallido.
 
+Si el servidor no está disponible por el momento al entrar, espera unos instantes y pulsa **Entrar** con el mismo código. Si la base de datos está ocupada, la invitación sigue siendo válida hasta su caducidad original.
+
 Si falla la conexión al entrar, restablécela y vuelve a intentarlo. El servidor podría haber canjeado el código antes de perderse la respuesta. Si al reintentar se rechaza el código, pide una invitación nueva. Una interrupción temporal de una sesión ya abierta no requiere volver a vincular la app.

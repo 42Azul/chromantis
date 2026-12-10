@@ -21,6 +21,10 @@ class FamilyRenewalDeferred(Exception):
     """A valid session is awaiting a renewal write."""
 
 
+class FamilyRedemptionDeferred(Exception):
+    """The invitation could not be redeemed while SQLite was busy."""
+
+
 @dataclass(frozen=True)
 class FamilySession:
     id: int
@@ -60,15 +64,22 @@ class FamilyAccess:
         if invite_hash is None:
             return None
         secret = secrets.token_urlsafe(32)
-        now = datetime.now(timezone.utc)
-        with self.repository.session() as connection:
-            result = connection.execute(
-                """UPDATE family_access SET secret_hash = ?, kind = 'session', expires_at = ?
-                   WHERE secret_hash = ? AND kind = 'invite' AND expires_at > ?""",
-                (_digest(secret), (now + SESSION_DURATION).isoformat(),
-                 invite_hash, now.isoformat()),
-            )
-            return secret if result.rowcount else None
+        secret_hash = _digest(secret)
+        try:
+            with self.repository.session() as connection:
+                connection.execute("PRAGMA busy_timeout = 500")
+                connection.execute("BEGIN IMMEDIATE")
+                now = datetime.now(timezone.utc)
+                result = connection.execute(
+                    """UPDATE family_access SET secret_hash = ?, kind = 'session', expires_at = ?
+                       WHERE secret_hash = ? AND kind = 'invite' AND expires_at > ?""",
+                    (secret_hash, (now + SESSION_DURATION).isoformat(), invite_hash, now.isoformat()),
+                )
+                return secret if result.rowcount else None
+        except OperationalError as error:
+            if str(error) != "database is locked":
+                raise
+            raise FamilyRedemptionDeferred() from error
 
     def resolve(
         self, secret: str, *, record_activity: bool = False, renew_session: bool = False,

@@ -52,6 +52,8 @@ Chromantis stores hashes of the invitation and session secrets in SQLite. Redeem
 
 Android requests renewal on normal authenticated HTTPS reads. If you use a reverse proxy, forward `X-Chromantis-Session-Renewal` to the family API along with the session cookie. The owner dashboard shows the updated expiry. The family web also renews an active session when you browse over HTTPS. Both clients keep access for up to 90 days from the last renewal. Browser access over local HTTP keeps the original 90-day expiry. Pair again after expiry or revocation.
 
+If the family web says the server is busy while redeeming an invitation, wait a moment, paste the same code and select **Entrar** again. The code keeps its original expiry.
+
 ## Share one album
 
 1. Sign in as owner and open the album in **Archive**.
