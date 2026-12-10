@@ -76,6 +76,14 @@ Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sinté
 2. Escribe `pause` y abre otra foto. Android debería indicar que el servidor no está disponible por el momento. Escribe `resume` y pulsa **Reintentar** para abrir esa foto con la misma sesión.
 3. Escribe `revoke` y solicita otra foto. Android debería pedir una invitación nueva. Escribe `quit` para cerrar el ensayo y borrar el archivo temporal y su índice.
 
+En una máquina desechable para un ensayo autorizado, arranca una segunda instancia de la API para la ruta HTTPS familiar. Conserva en `.env` `API_BIND_HOST=127.0.0.1`, la autenticación de la API y la configuración del archivo sintético y de SQLite. Usa un puerto libre, por ejemplo `8789`.
+
+```bash
+API_PORT=8789 API_TRUST_LOCAL_PROXY=true .venv/bin/python scripts/run_api.py --family-only
+```
+
+Apunta el proxy HTTPS a esta instancia. Vincula Android o la web familiar con una invitación del panel privado. La instancia familiar admite estas sesiones y los enlaces existentes a álbumes individuales. Los tokens de API siguen funcionando en la instancia privada. Si las miniaturas están habilitadas, cada instancia usa su propia caché con el límite configurado.
+
 Documentación de los proveedores consultada el 8 de diciembre de 2026.
 
 | Ruta | Configuración y coste | HTTPS y controles del propietario |

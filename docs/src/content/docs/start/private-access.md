@@ -76,6 +76,14 @@ For a manual rehearsal, follow the [synthetic emulator setup](../../use/android/
 2. Type `pause` and open another photo. Android should report that the server is temporarily unavailable. Type `resume` and select **Reintentar** to open that photo with the same session.
 3. Type `revoke` and request another photo. Android should ask for a new invitation. Type `quit` to stop the rehearsal and remove its temporary archive and index.
 
+On a disposable host for an approved trial, start a separate API listener for the family HTTPS route. Keep `API_BIND_HOST=127.0.0.1`, API authentication and the synthetic archive and SQLite settings in `.env`. Use a free port, such as `8789`.
+
+```bash
+API_PORT=8789 API_TRUST_LOCAL_PROXY=true .venv/bin/python scripts/run_api.py --family-only
+```
+
+Point the HTTPS proxy at this listener. Pair Android or the family web with an invitation from the private dashboard. The family listener accepts these sessions and existing individual album links. API tokens keep working on the private API. When thumbnails are enabled, each listener uses its own cache with the configured size limit.
+
 Provider documentation reviewed on December 8, 2026.
 
 | Route | Setup and cost | HTTPS and operator controls |

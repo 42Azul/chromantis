@@ -932,7 +932,10 @@ def make_api_handler(
     *,
     trust_local_proxy: bool = False,
     export_reader: Callable[[str, int], bytes] | None = None,
+    family_only: bool = False,
 ):
+    if family_only and not (api_token or api_chat_tokens):
+        raise ValueError("Family-only access requires API authentication.")
     export_lock = Lock()
 
     class ChromantisApiHandler(BaseHTTPRequestHandler):
@@ -957,6 +960,13 @@ def make_api_handler(
                 self._write_json(403, {
                     "error": "Usa HTTPS con autenticación de API o un túnel SSH a localhost.",
                     "code": "private_transport_required",
+                })
+                return False
+            if family_only and ("Authorization" in self.headers or "X-API-Token" in self.headers):
+                self.close_connection = True
+                self._write_json(403, {
+                    "error": "Usa una invitación familiar en esta dirección.",
+                    "code": "family_session_required",
                 })
                 return False
             self.external_scheme = "https" if secure else "http"

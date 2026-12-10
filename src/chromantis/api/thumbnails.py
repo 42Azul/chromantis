@@ -126,11 +126,14 @@ class ThumbnailCache:
 
 def build_thumbnail_cache(
     sqlite_path: str, budget_mib: int, source: ArchiveSource,
+    *, family_only: bool = False,
 ) -> ThumbnailCache | None:
     if not budget_mib:
         return None
     database = Path(sqlite_path).resolve()
-    directory = database.with_name(f"{database.name}.thumbnails").resolve()
+    # Each listener manages its own eviction and temporary files.
+    suffix = ".family-thumbnails" if family_only else ".thumbnails"
+    directory = database.with_name(database.name + suffix).resolve()
     if isinstance(source, LocalArchiveSource) and directory.is_relative_to(source.root_path):
         logger.warning("The thumbnail cache must be outside the read-only photo archive.")
         return None

@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import sys
 
@@ -17,7 +18,14 @@ from chromantis.source import ArchiveScanner, build_archive_source
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Start the Chromantis HTTP API.")
+    parser.add_argument("--family-only", action="store_true", help="Accept family sessions on a loopback listener.")
+    args = parser.parse_args()
     config = AppConfig.from_env()
+    if args.family_only and (
+        config.api_bind_host != "127.0.0.1" or not (config.api_token or config.api_chat_tokens)
+    ):
+        parser.error("--family-only requires API_BIND_HOST=127.0.0.1 and API authentication.")
     configure_logging(config.log_level)
     repository = Repository(config.sqlite_path)
     repository.init_schema()
@@ -40,9 +48,12 @@ def main() -> None:
         app_service, api_token=config.api_token, api_chat_tokens=config.api_chat_tokens,
         image_fetcher=lambda path: source.read_bytes(path, max_bytes=32 * 1024 * 1024),
         export_reader=lambda path, limit: source.read_bytes(path, max_bytes=limit),
-        thumbnails=build_thumbnail_cache(config.sqlite_path, config.thumbnail_cache_mib, source),
+        thumbnails=build_thumbnail_cache(
+            config.sqlite_path, config.thumbnail_cache_mib, source, family_only=args.family_only,
+        ),
         start_index_scan=scanner.start_incremental,
         trust_local_proxy=config.api_trust_local_proxy,
+        family_only=args.family_only,
         deployment_info={
             "source_type": config.source_type,
             "enrichment_search": config.enrichment_search,
@@ -52,7 +63,9 @@ def main() -> None:
     )
     server = ApiServer((config.api_bind_host, config.api_port), handler)
     print(f"Starting Chromantis API on http://{config.api_bind_host}:{config.api_port}")
-    if config.api_token or config.api_chat_tokens:
+    if args.family_only:
+        print("API authentication: family sessions only")
+    elif config.api_token or config.api_chat_tokens:
         print("API authentication: bearer token required")
     else:
         print("API authentication: disabled (local/trusted use)")

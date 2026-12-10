@@ -40,7 +40,7 @@ class FamilyAccessTests(unittest.TestCase):
         self.ana = self.repository.create_person("Ana")
         self.start_server()
 
-    def start_server(self, *, protected=True, trust_local_proxy=False, peer=None):
+    def start_server(self, *, protected=True, trust_local_proxy=False, peer=None, family_only=False):
         self.image_fetcher = Mock(return_value=b"test")
 
         class PeerApiServer(ApiServer):
@@ -52,6 +52,7 @@ class FamilyAccessTests(unittest.TestCase):
             api_chat_tokens=((10, "owner-example"),) if protected else (),
             image_fetcher=self.image_fetcher,
             trust_local_proxy=trust_local_proxy,
+            family_only=family_only,
         ))
         self.address = server.server_address
         thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
@@ -88,6 +89,38 @@ class FamilyAccessTests(unittest.TestCase):
         self.assertIn("Max-Age=7776000", header)
         self.assertNotIn(code, header)
         return header.split(";", 1)[0]
+
+    def test_family_listener_accepts_invitations_and_keeps_owner_tokens_on_private_listener(self):
+        private_address = self.address
+        token = "owner-example"
+        self.assertEqual(self.request("GET", "/admin/config", token=token)[0], 200)
+        with self.assertRaisesRegex(ValueError, "requires API authentication"):
+            make_api_handler(self.app, family_only=True)
+
+        self.start_server(family_only=True, trust_local_proxy=True)
+        origin = f"https://127.0.0.1:{self.address[1]}"
+        tls = {"X-Forwarded-Proto": "https"}
+        photo = "/image?" + urlencode({"path": PHOTO})
+        self.assertEqual(self.request("GET", "/health", extra_headers=tls)[0], 200)
+        self.assertEqual(self.request("GET", photo, extra_headers=tls)[0], 401)
+        self.assertEqual(self.request("GET", "/admin/config", token=token, extra_headers=tls)[0], 403)
+        self.assertEqual(self.request("GET", photo, extra_headers={**tls, "X-API-Token": token})[0], 403)
+        self.image_fetcher.assert_not_called()
+        identity, code = self.app.family_access.invite("Synthetic device")
+        status, issued, _ = self.request("POST", "/family/session", body={"code": code},
+                                         origin=origin, extra_headers=tls)
+        self.assertEqual(status, 200)
+        self.assertIn("Secure", issued)
+        cookie = issued.split(";", 1)[0]
+        self.assertEqual(self.request("GET", photo, cookie=cookie, extra_headers=tls)[0], 200)
+        self.assertEqual(self.request("POST", "/family/session/renew", cookie=cookie, body={},
+                                      origin=origin, extra_headers=tls)[0], 200)
+        self.assertEqual(self.request("GET", "/admin/config", cookie=cookie, extra_headers=tls)[0], 403)
+        self.assertTrue(self.app.family_access.revoke(identity))
+        self.assertEqual(self.request("GET", photo, cookie=cookie, extra_headers=tls)[0], 401)
+
+        self.address = private_address
+        self.assertEqual(self.request("GET", "/admin/config", token=token)[0], 200)
 
     def test_browser_renewal_refreshes_only_the_same_live_https_session(self):
         self.start_server(trust_local_proxy=True)
