@@ -10,7 +10,7 @@ if str(SRC) not in sys.path:
 from chromantis.api import ApiServer, make_api_handler
 from chromantis.api.thumbnails import build_thumbnail_cache
 from chromantis.app import ApplicationService, CommandQueryInterpreter
-from chromantis.config import AppConfig
+from chromantis.config import AppConfig, resolve_family_api_port
 from chromantis.db.repository import Repository
 from chromantis.logging_utils import configure_logging
 from chromantis.parsing.path_parser import PathParser
@@ -21,14 +21,21 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Start the Chromantis HTTP API.")
     family = parser.add_mutually_exclusive_group()
     family.add_argument("--family-only", action="store_true", help="Accept family sessions on a loopback listener.")
-    family.add_argument("--family-port", type=int, help="Start a separate family listener behind a loopback HTTPS proxy.")
+    family.add_argument(
+        "--family-port", type=int, nargs="?", default=argparse.SUPPRESS,
+        help="Start a separate family listener (defaults to FAMILY_API_PORT or 8789).",
+    )
     args = parser.parse_args()
     config = AppConfig.from_env()
-    family_only = args.family_only or args.family_port is not None
+    separate_listener = hasattr(args, "family_port")
+    family_only = args.family_only or separate_listener
     port = config.api_port
-    if args.family_port is not None:
-        port = args.family_port
-        if not 1 <= port <= 65535 or port == config.api_port:
+    if separate_listener:
+        try:
+            port = resolve_family_api_port(args.family_port)
+        except ValueError as error:
+            parser.error(str(error))
+        if port == config.api_port:
             parser.error("--family-port requiere un puerto válido distinto del API_PORT privado.")
         if not Path(config.sqlite_path).is_file():
             parser.error("Falta el índice SQLite. Ejecuta primero scripts/setup_nas.sh --setup-family.")
@@ -37,7 +44,7 @@ def main() -> None:
     ):
         parser.error("Family-only mode requires API_BIND_HOST=127.0.0.1 and API authentication.")
     configure_logging(config.log_level)
-    repository = Repository(config.sqlite_path, require_existing=args.family_port is not None)
+    repository = Repository(config.sqlite_path, require_existing=separate_listener)
     repository.init_schema()
     interpreter = None
     if config.query_interpreter_command:
@@ -62,7 +69,7 @@ def main() -> None:
             config.sqlite_path, config.thumbnail_cache_mib, source, family_only=family_only,
         ),
         start_index_scan=scanner.start_incremental,
-        trust_local_proxy=config.api_trust_local_proxy or args.family_port is not None,
+        trust_local_proxy=config.api_trust_local_proxy or separate_listener,
         family_only=family_only,
         deployment_info={
             "source_type": config.source_type,

@@ -26,6 +26,17 @@ def _load_dotenv(path: Path) -> None:
         os.environ.setdefault(key, value)
 
 
+def resolve_family_api_port(port: int | None = None) -> int:
+    if port is None:
+        try:
+            port = int(os.getenv("FAMILY_API_PORT", "8789"))
+        except ValueError:
+            raise ValueError("FAMILY_API_PORT debe estar entre 1 y 65535.") from None
+    if not 1 <= port <= 65535:
+        raise ValueError("El puerto familiar debe estar entre 1 y 65535.")
+    return port
+
+
 def normalize_ftp_root(value: str) -> str:
     root = value.strip()
     if not root:

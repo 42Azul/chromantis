@@ -25,7 +25,7 @@ Under **Acceso familiar**, enter a device name and the HTTPS address your relati
 
 If the invitation form is unavailable, the panel explains whether to start the local API, check its authentication settings or check SQLite. After fixing the reported problem, select **Actualizar estado**.
 
-For a proxy pilot, **Instancia familiar para proxy** shows whether the local service is ready to accept HTTPS forwarding. The dashboard checks port 8789 by default. If you started the family listener on another port, pass that number to `scripts/run_owner_dashboard.py --family-port`. When the local check passes, use **Comprobar dirección** in Android to verify the HTTPS address from the intended network.
+For a proxy pilot, **Instancia familiar para proxy** shows whether the local service is ready to accept HTTPS forwarding. The dashboard checks port 8789 by default. If you need another port, set `FAMILY_API_PORT` in `.env` and restart the panel and the family listener. For a one-off check, use `scripts/run_owner_dashboard.py --family-port PORT`. When the local check passes, use **Comprobar dirección** in Android to verify the HTTPS address from the intended network.
 
 Under **Sesiones vigentes**, **Último acceso** shows the last recorded request with that session from Android or the family web, rounded down to a 15-minute interval. Use **Actualizar estado** to refresh the page. A device can keep its session while offline. The server stores one timestamp per session, with no photo, search, or IP history for this feature.
 

@@ -31,7 +31,7 @@ class NasSetupTests(unittest.TestCase):
             scripts = root / "scripts"
             scripts.mkdir()
             for name in ("setup_nas.sh", "configure_nas.py", "run_api.py", "run_owner_dashboard.py",
-                         "init_db.py", "reindex_source.py"):
+                         "init_db.py", "reindex_source.py", "check_setup.py"):
                 shutil.copyfile(source / "scripts" / name, scripts / name)
             env = {"PATH": os.environ["PATH"]}
             menu = ["bash", "scripts/setup_nas.sh", "--guided"]
@@ -51,15 +51,19 @@ class NasSetupTests(unittest.TestCase):
             album.mkdir(parents=True)
             photo = album / "synthetic.jpg"
             photo.write_bytes(b"synthetic-photo")
-            with socket.socket() as api, socket.socket() as dashboard:
+            with socket.socket() as api, socket.socket() as dashboard, socket.socket() as family:
                 api.bind(("127.0.0.1", 0))
                 dashboard.bind(("127.0.0.1", 0))
-                api_port, dashboard_port = api.getsockname()[1], dashboard.getsockname()[1]
+                family.bind(("127.0.0.1", 0))
+                api_port = api.getsockname()[1]
+                dashboard_port = dashboard.getsockname()[1]
+                family_port = family.getsockname()[1]
             password = "synthetic-private-dashboard-password"
             settings = root / ".env"
             settings.write_text(
                 f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={root / 'index.db'}\n"
-                f"API_PORT={api_port}\nAPI_TOKEN=synthetic-local-api\nOWNER_DASHBOARD_PASSWORD={password}\n",
+                f"API_PORT={api_port}\nFAMILY_API_PORT={family_port}\n"
+                f"API_TOKEN=synthetic-local-api\nOWNER_DASHBOARD_PASSWORD={password}\n",
                 encoding="utf-8",
             )
             config_before = settings.read_bytes()
@@ -93,14 +97,52 @@ class NasSetupTests(unittest.TestCase):
                     else:
                         self.fail("The guided API and dashboard did not start.")
                     auth = b64encode(f"propietario:{password}".encode()).decode()
-                    status, payload = request(dashboard_port, "/", {"Authorization": f"Basic {auth}"})
+                    headers = {"Authorization": f"Basic {auth}"}
+                    status, payload = request(dashboard_port, "/", headers)
                     self.assertEqual(status, 200)
                     self.assertIn(b'data-ready="true"', payload)
+                    self.assertIn(f"Puerto {family_port}.".encode(), payload)
+                    self.assertIn(b"Sin respuesta <p>Puerto", payload)
+
+                    local_check = subprocess.run(menu, input="3\n0\n", cwd=root, env=env,
+                                                 capture_output=True, text=True, timeout=5)
+                    self.assertIn("Comprobación local superada", local_check.stdout)
+                    family_check = subprocess.run(menu, input="7\n0\n", cwd=root, env=env,
+                                                  capture_output=True, text=True, timeout=5)
+                    self.assertIn(f"instancia familiar: {family_port}.", family_check.stdout)
+                    self.assertIn("La instancia familiar no responde", family_check.stdout)
+
+                    with subprocess.Popen(menu, cwd=root, env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                          stderr=subprocess.STDOUT, text=True) as listener:
+                        try:
+                            listener.stdin.write("4\n")
+                            listener.stdin.close()
+                            deadline = monotonic() + 5
+                            while listener.poll() is None and monotonic() < deadline:
+                                try:
+                                    if request(family_port, "/api/v1/health")[0] == 200:
+                                        break
+                                except ConnectionRefusedError:
+                                    pass
+                                sleep(0.03)
+                            else:
+                                self.fail("The guided family listener did not start.")
+                            status, payload = request(dashboard_port, "/", headers)
+                            self.assertEqual(status, 200)
+                            self.assertIn(f"Puerto {family_port}.".encode(), payload)
+                            self.assertIn(b"Lista para el proxy local <p>Puerto", payload)
+                            family_check = subprocess.run(menu, input="7\n0\n", cwd=root, env=env,
+                                                          capture_output=True, text=True, timeout=5)
+                            self.assertIn("Instancia familiar lista para un proxy HTTPS local", family_check.stdout)
+                            self.assertIn("Comprobación local superada", family_check.stdout)
+                        finally:
+                            listener.terminate()
+                            listener.wait(timeout=5)
                 finally:
                     process.terminate()
                     output, _ = process.communicate(timeout=5)
                     self.assertNotIn(password, output)
-            for port in (api_port, dashboard_port):
+            for port in (api_port, dashboard_port, family_port):
                 with self.assertRaises(ConnectionRefusedError):
                     request(port, "/")
             self.assertEqual(settings.read_bytes(), config_before)

@@ -80,18 +80,18 @@ For a manual rehearsal, follow the [synthetic emulator setup](../../use/android/
 2. Type `pause` and open another photo. Android should report that the server is temporarily unavailable. Type `resume` and select **Reintentar** to open that photo with the same session.
 3. Type `revoke` and request another photo. Android should ask for a new invitation. Type `quit` to stop the rehearsal and remove its temporary archive and index.
 
-On a disposable host for an approved trial, start a separate API listener for the family HTTPS route. Keep `API_BIND_HOST=127.0.0.1`, API authentication and the synthetic archive and SQLite settings in `.env`. Use a free port, such as `8789`.
+On a disposable host for an approved trial, start a separate API listener for the family HTTPS route. Keep `API_BIND_HOST=127.0.0.1`, API authentication and the synthetic archive and SQLite settings in `.env`. If port 8789 is occupied, set `FAMILY_API_PORT` to a free port in `.env`. In the guided menu, choose **Iniciar la instancia familiar para un proxy**, or run:
 
 ```bash
-bash scripts/setup_nas.sh --start-family-api 8789
+bash scripts/setup_nas.sh --start-family-api
 ```
 
 The command uses the existing SQLite index, trusts HTTPS forwarding from a proxy on the same host and runs in the foreground. Stop it with Ctrl+C and run the same command to restart it. The private API can keep running on its own port. Use a port that is also different from the private dashboard's port.
 
-In a second terminal, check the family port before connecting the HTTPS proxy.
+In a second terminal, choose **Comprobar la instancia familiar para un proxy** in the menu, or run this command before connecting the HTTPS proxy:
 
 ```bash
-.venv/bin/python scripts/check_setup.py --family-port 8789
+.venv/bin/python scripts/check_setup.py --family-port
 ```
 
 The check uses loopback only. It simulates an HTTPS request from the proxy and checks that the listener rejects anonymous archive access and API token authentication. If the check reports a problem, correct the port, the listener mode or the proxy trust setting and run it again. Once the proxy is connected, use **Check address** in Android to test the family's actual HTTPS address.

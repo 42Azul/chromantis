@@ -28,6 +28,7 @@ Chromantis · Configuración y mantenimiento
   4  Iniciar la instancia familiar para un proxy
   5  Reanudar la indexación
   6  Iniciar solo el panel si la API ya está en marcha
+  7  Comprobar la instancia familiar para un proxy
   0  Salir
 
 MENU
@@ -55,14 +56,13 @@ MENU
                     "$checker" scripts/check_setup.py || true
                 fi
                 ;;
-            4)
-                read -r -p "Puerto local para la instancia familiar [8789]: " port || return 0
-                if [[ -z "$port" || "$port" =~ ^[0-9]{1,5}$ ]]; then
-                    exec bash scripts/setup_nas.sh --start-family-api "${port:-8789}"
-                fi
-                echo "Introduce un número de puerto entre 1 y 65535."
-                ;;
+            4) exec bash scripts/setup_nas.sh --start-family-api ;;
             5) bash scripts/setup_nas.sh --resume-index || true ;;
+            7)
+                if checker="$(find_setup_python)"; then
+                    "$checker" scripts/check_setup.py --family-port || true
+                fi
+                ;;
             ""|0) return 0 ;;
             *) echo "Elige un número del menú." ;;
         esac
@@ -74,7 +74,8 @@ setup_package='.[telegram]'
 resume_index=false
 start_api_only=false
 owner_port=
-family_port=
+start_family_api=false
+family_port_args=()
 preview=false
 case "${1:-}" in
     "") setup=true; launch=true ;;
@@ -103,11 +104,12 @@ case "${1:-}" in
         setup=false; launch=true; owner_port="${2-8788}"
         ;;
     --start-family-api)
-        if [[ "$#" -ne 2 || ! "${2:-}" =~ ^[0-9]{1,5}$ ]]; then
-            echo "Usa --start-family-api PUERTO." >&2
+        if [[ "$#" -gt 2 || ( "$#" -eq 2 && ! "$2" =~ ^[0-9]{1,5}$ ) ]]; then
+            echo "Usa --start-family-api [PUERTO]." >&2
             exit 2
         fi
-        setup=false; launch=true; family_port="$2"
+        setup=false; launch=true; start_family_api=true
+        family_port_args=("${@:2}")
         ;;
     --resume-index)
         if [[ "$#" -ne 1 ]]; then
@@ -138,7 +140,7 @@ case "${1:-}" in
         fi
         preview=true
         ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--guided|--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--start-owner [PORT]|--start-family-api PORT|--rotate-token]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--guided|--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--start-owner [PORT]|--start-family-api [PORT]|--rotate-token]" >&2; exit 2 ;;
 esac
 
 if "$preview"; then
@@ -148,10 +150,10 @@ fi
 
 mkdir -p data
 lock_file=data/nas.lock
-if [[ -n "$family_port" ]]; then lock_file=data/family-api.lock; fi
+if "$start_family_api"; then lock_file=data/family-api.lock; fi
 exec 9>"$lock_file"
 if ! flock -n 9; then
-    if [[ -n "$family_port" ]]; then
+    if "$start_family_api"; then
         echo "La instancia familiar ya está en ejecución en este directorio." >&2
     else
         echo "Chromantis is already running or being configured in this checkout." >&2
@@ -223,8 +225,8 @@ if "$launch"; then
         echo "Run bash scripts/setup_nas.sh first." >&2
         exit 1
     fi
-    if [[ -n "$family_port" ]]; then
-        exec "$python" -u scripts/run_api.py --family-port "$family_port"
+    if "$start_family_api"; then
+        exec "$python" -u scripts/run_api.py --family-port "${family_port_args[@]}"
     fi
     if "$start_api_only"; then
         # The foreground API inherits fd 9 and holds the installer lock until it exits.

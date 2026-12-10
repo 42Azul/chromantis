@@ -80,18 +80,18 @@ Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sinté
 2. Escribe `pause` y abre otra foto. Android debería indicar que el servidor no está disponible por el momento. Escribe `resume` y pulsa **Reintentar** para abrir esa foto con la misma sesión.
 3. Escribe `revoke` y solicita otra foto. Android debería pedir una invitación nueva. Escribe `quit` para cerrar el ensayo y borrar el archivo temporal y su índice.
 
-En una máquina desechable para un ensayo autorizado, arranca una segunda instancia de la API para la ruta HTTPS familiar. Conserva en `.env` `API_BIND_HOST=127.0.0.1`, la autenticación de la API y la configuración del archivo sintético y de SQLite. Usa un puerto libre, por ejemplo `8789`.
+En una máquina desechable para un ensayo autorizado, arranca una segunda instancia de la API para la ruta HTTPS familiar. Conserva en `.env` `API_BIND_HOST=127.0.0.1`, la autenticación de la API y la configuración del archivo sintético y de SQLite. Si el puerto 8789 está ocupado, define un puerto libre con `FAMILY_API_PORT` en `.env`. En el menú guiado, elige **Iniciar la instancia familiar para un proxy**, o ejecuta:
 
 ```bash
-bash scripts/setup_nas.sh --start-family-api 8789
+bash scripts/setup_nas.sh --start-family-api
 ```
 
 El comando usa el índice SQLite existente, confía en las peticiones HTTPS que reenvía un proxy del mismo equipo y se queda en primer plano. Pulsa Ctrl+C para detener la instancia y vuelve a ejecutar el comando para reiniciarla. La API privada puede seguir funcionando en su puerto. Elige un puerto distinto también del que usa el panel privado.
 
-En otra terminal, comprueba el puerto familiar antes de conectar el proxy HTTPS.
+En otra terminal, elige **Comprobar la instancia familiar para un proxy** en el menú, o ejecuta este comando antes de conectar el proxy HTTPS:
 
 ```bash
-.venv/bin/python scripts/check_setup.py --family-port 8789
+.venv/bin/python scripts/check_setup.py --family-port
 ```
 
 La comprobación se ejecuta en la interfaz de bucle local. Simula una petición HTTPS del proxy y comprueba que la instancia rechaza las consultas anónimas al archivo y la autenticación por token de API. Si indica un problema, corrige el puerto, el modo de la instancia o el ajuste de confianza en el proxy y vuelve a ejecutarla. Una vez conectado el proxy, usa **Comprobar dirección** en Android para probar la dirección HTTPS que usará la familia.

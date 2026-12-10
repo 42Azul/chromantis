@@ -25,7 +25,7 @@ En **Acceso familiar**, escribe el nombre del dispositivo y la dirección HTTPS 
 
 Si el formulario de invitación no está disponible, el panel indica si debes iniciar la API local, revisar su configuración de autenticación o comprobar SQLite. Tras corregir el problema indicado, pulsa **Actualizar estado**.
 
-Para un ensayo con proxy, **Instancia familiar para proxy** indica si el servicio local está listo para recibir peticiones HTTPS reenviadas. El panel comprueba el puerto 8789 por defecto. Si arrancaste la instancia familiar en otro puerto, indica ese número al ejecutar `scripts/run_owner_dashboard.py --family-port`. Si la comprobación local pasa, usa **Comprobar dirección** en Android para verificar la dirección HTTPS desde la red que usará la familia.
+Para un ensayo con proxy, **Instancia familiar para proxy** indica si el servicio local está listo para recibir peticiones HTTPS reenviadas. El panel comprueba el puerto 8789 por defecto. Si necesitas otro, define `FAMILY_API_PORT` en `.env` y reinicia el panel y la instancia familiar. Puedes indicar un puerto puntual con `scripts/run_owner_dashboard.py --family-port PUERTO`. Si la comprobación local pasa, usa **Comprobar dirección** en Android para verificar la dirección HTTPS desde la red que usará la familia.
 
 En **Sesiones vigentes**, **Último acceso** muestra la última petición registrada con esa sesión desde Android o la web familiar, redondeada al inicio de un intervalo de 15 minutos. Usa **Actualizar estado** para refrescar el panel. Un dispositivo puede conservar la sesión aunque esté desconectado. El servidor guarda una sola marca de tiempo por sesión, sin historial de fotos, búsquedas ni direcciones IP para esta función.
 

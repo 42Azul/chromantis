@@ -153,7 +153,7 @@ class FamilyRelayTests(unittest.TestCase):
             config = root / ".env"
             config.write_text(
                 f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={db}\n"
-                f"API_BIND_HOST=127.0.0.1\nAPI_PORT={api_port}\n"
+                f"API_BIND_HOST=127.0.0.1\nAPI_PORT={api_port}\nFAMILY_API_PORT={family_port}\n"
                 f"API_TRUST_LOCAL_PROXY={'false' if family_only else 'true'}\n"
                 "API_TOKEN=synthetic-family-token\nTELEGRAM_TOKEN=123:synthetic-unavailable-bot\n",
                 encoding="utf-8",
@@ -165,7 +165,7 @@ class FamilyRelayTests(unittest.TestCase):
             command, port = private_command, api_port
             if family_only:
                 port = family_port
-                command = ["bash", "scripts/setup_nas.sh", "--start-family-api", str(port)]
+                command = ["bash", "scripts/setup_nas.sh", "--start-family-api"]
                 missing_index = subprocess.run(command, cwd=root, env=env, capture_output=True,
                                                text=True, timeout=5)
                 self.assertEqual(missing_index.returncode, 2)
@@ -249,7 +249,8 @@ class FamilyRelayTests(unittest.TestCase):
                     health(port)
                 if family_only:
                     self.assertEqual(health(api_port), 200)
-                with api_process(command, port):
+                restart = command + [str(port)] if family_only else command
+                with api_process(restart, port):
                     status, headers, payload = through_relay(image_route, headers=session)
                     self.assertEqual((status, payload), (200, original))
                     self.assertEqual(headers["Cache-Control"], "no-store")
@@ -257,7 +258,7 @@ class FamilyRelayTests(unittest.TestCase):
                     self.assertTrue(access.revoke(access_id))
                     self.assertEqual(through_relay(image_route, headers=session)[0], 401)
                 if family_only:
-                    conflicting_port = subprocess.run(command[:-1] + [str(api_port)], cwd=root, env=env,
+                    conflicting_port = subprocess.run(command + [str(api_port)], cwd=root, env=env,
                                                       capture_output=True, text=True, timeout=5)
                     self.assertEqual(conflicting_port.returncode, 2)
                     self.assertIn("distinto del API_PORT privado", conflicting_port.stderr)
