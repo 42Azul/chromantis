@@ -3,14 +3,89 @@ set -euo pipefail
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.."
 
+find_setup_python() {
+    local candidate
+    for candidate in .venv/bin/python data/nas-venv/bin/python python3; do
+        if "$candidate" -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null; then
+            echo "$candidate"
+            return
+        fi
+    done
+    echo "La comprobación requiere Python 3.10 o posterior." >&2
+    return 1
+}
+
+guided_setup() {
+    local option answer port checker
+    while true; do
+        cat <<'MENU'
+
+Chromantis · Configuración y mantenimiento
+
+  1  Preparar el archivo de fotos
+  2  Iniciar la API y el panel privado
+  3  Comprobar la instalación
+  4  Iniciar la instancia familiar para un proxy
+  5  Reanudar la indexación
+  6  Iniciar solo el panel si la API ya está en marcha
+  0  Salir
+
+MENU
+        read -r -p "Elige una opción [0]: " option || return 0
+        case "$option" in
+            1)
+                bash scripts/setup_nas.sh --setup-family --preview || continue
+                read -r -p "¿Aplicar estos cambios? [s/N]: " answer || return 0
+                if [[ "$answer" == [sS] ]]; then
+                    bash scripts/setup_nas.sh --setup-family || true
+                fi
+                ;;
+            2|6)
+                read -r -p "Puerto local del panel [8788]: " port || return 0
+                if [[ -n "$port" && ! "$port" =~ ^[0-9]{1,5}$ ]]; then
+                    echo "Introduce un número de puerto entre 1 y 65535."
+                elif [[ "$option" == 2 ]]; then
+                    exec bash scripts/setup_nas.sh --start-owner "${port:-8788}"
+                elif checker="$(find_setup_python)"; then
+                    exec "$checker" scripts/run_owner_dashboard.py --port "${port:-8788}"
+                fi
+                ;;
+            3)
+                if checker="$(find_setup_python)"; then
+                    "$checker" scripts/check_setup.py || true
+                fi
+                ;;
+            4)
+                read -r -p "Puerto local para la instancia familiar [8789]: " port || return 0
+                if [[ -z "$port" || "$port" =~ ^[0-9]{1,5}$ ]]; then
+                    exec bash scripts/setup_nas.sh --start-family-api "${port:-8789}"
+                fi
+                echo "Introduce un número de puerto entre 1 y 65535."
+                ;;
+            5) bash scripts/setup_nas.sh --resume-index || true ;;
+            ""|0) return 0 ;;
+            *) echo "Elige un número del menú." ;;
+        esac
+    done
+}
+
 config_args=()
 setup_package='.[telegram]'
 resume_index=false
 start_api_only=false
+owner_port=
 family_port=
 preview=false
 case "${1:-}" in
     "") setup=true; launch=true ;;
+    --guided)
+        if [[ "$#" -ne 1 ]]; then
+            echo "Usa --guided como opción única." >&2
+            exit 2
+        fi
+        guided_setup
+        exit
+        ;;
     --setup-only) setup=true; launch=false ;;
     --start-only) setup=false; launch=true ;;
     --start-api-only)
@@ -19,6 +94,13 @@ case "${1:-}" in
             exit 2
         fi
         setup=false; launch=true; start_api_only=true
+        ;;
+    --start-owner)
+        if [[ "$#" -gt 2 || ! "${2-8788}" =~ ^[0-9]{1,5}$ ]]; then
+            echo "Usa --start-owner [PUERTO]." >&2
+            exit 2
+        fi
+        setup=false; launch=true; owner_port="${2-8788}"
         ;;
     --start-family-api)
         if [[ "$#" -ne 2 || ! "${2:-}" =~ ^[0-9]{1,5}$ ]]; then
@@ -56,17 +138,12 @@ case "${1:-}" in
         fi
         preview=true
         ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--start-family-api PORT|--rotate-token]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--guided|--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--start-owner [PORT]|--start-family-api PORT|--rotate-token]" >&2; exit 2 ;;
 esac
 
 if "$preview"; then
-    for preview_python in .venv/bin/python data/nas-venv/bin/python python3; do
-        if "$preview_python" -c 'import sys; assert sys.version_info >= (3, 10)' 2>/dev/null; then
-            exec "$preview_python" -B scripts/configure_nas.py "${config_args[@]}" --preview
-        fi
-    done
-    echo "La vista previa requiere Python 3.10 o posterior." >&2
-    exit 1
+    preview_python="$(find_setup_python)"
+    exec "$preview_python" -B scripts/configure_nas.py "${config_args[@]}" --preview
 fi
 
 mkdir -p data
@@ -137,8 +214,8 @@ if "$setup" || "$resume_index"; then
 fi
 
 if [[ "${config_args[0]:-}" == --family ]]; then
-    echo "Índice listo. Inicia la API con bash scripts/setup_nas.sh --start-api-only."
-    echo "Abre el panel desde otro terminal con $python scripts/run_owner_dashboard.py."
+    echo "Índice listo. En el menú guiado, elige 2 para iniciar la API y el panel privado."
+    echo "Para abrir el menú desde la terminal: bash scripts/setup_nas.sh --guided"
 fi
 
 if "$launch"; then
@@ -153,11 +230,15 @@ if "$launch"; then
         # The foreground API inherits fd 9 and holds the installer lock until it exits.
         exec "$python" -u scripts/run_api.py
     fi
-    api_pid= bot_pid=
+    api_pid= companion_pid=
     cleanup() {
-        for pid in "$api_pid" "$bot_pid"; do
+        for pid in "$api_pid" "$companion_pid"; do
             if [[ -n "$pid" ]]; then
                 kill "$pid" 2>/dev/null || true
+            fi
+        done
+        for pid in "$api_pid" "$companion_pid"; do
+            if [[ -n "$pid" ]]; then
                 wait "$pid" 2>/dev/null || true
             fi
         done
@@ -168,9 +249,15 @@ if "$launch"; then
     trap 'exit 129' HUP
     "$python" -u scripts/run_api.py &
     api_pid=$!
-    "$python" -u scripts/run_bot.py &
-    bot_pid=$!
-    echo "Press Ctrl+C to stop the API and bot."
+    if [[ -n "$owner_port" ]]; then
+        "$python" -u scripts/run_owner_dashboard.py --port "$owner_port" &
+        companion_pid=$!
+        echo "Pulsa Ctrl+C para detener la API y el panel privado."
+    else
+        "$python" -u scripts/run_bot.py &
+        companion_pid=$!
+        echo "Press Ctrl+C to stop the API and bot."
+    fi
     if wait -n; then
         echo "A Chromantis process stopped."
     else

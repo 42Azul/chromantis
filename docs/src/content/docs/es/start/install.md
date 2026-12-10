@@ -23,17 +23,17 @@ Abre [http://127.0.0.1:8787/](http://127.0.0.1:8787/) y busca `city 2021`. El ej
 
 ## Configura el acceso familiar en un NAS
 
-Desde el repositorio, revisa la instalación y después aplícala:
+Desde el repositorio, abre el menú de la terminal:
 
 ```bash
-bash scripts/setup_nas.sh --setup-family --preview
-bash scripts/setup_nas.sh --setup-family
-bash scripts/setup_nas.sh --start-api-only
+bash scripts/setup_nas.sh --guided
 ```
 
-Cuando se te pida, indica la carpeta local que contiene las carpetas por año. La instalación prepara Python, inicializa SQLite, indexa el archivo y configura una caché de miniaturas de 16 MiB por defecto. Guarda un token de solo lectura para la API y una contraseña independiente para el panel en el archivo privado `.env` cuando hacen falta. Al repetirla conserva los ajustes y las credenciales existentes.
+1. Elige **Preparar el archivo de fotos**. Revisa la vista previa y confirma con `s`. Si se te pide, indica la carpeta que contiene las carpetas por año. La instalación prepara Python, indexa el archivo en SQLite y configura una caché de miniaturas de 16 MiB por defecto. Al repetirla conserva el archivo configurado y las credenciales.
+2. Elige **Iniciar la API y el panel privado** y acepta el puerto local propuesto. Deja abierta la terminal mientras estén en marcha. Si la API ya está arrancada, elige **Iniciar solo el panel**.
+3. Abre la dirección que aparece en la terminal y entra como `propietario` con la contraseña guardada en `OWNER_DASHBOARD_PASSWORD` en el archivo privado `.env`. Si accedes desde otro equipo, sigue la [guía del panel privado](../operate/maintenance.md#abre-el-panel-privado-de-propietario).
 
-Con la API en marcha, [abre el panel privado](../operate/maintenance.md#abre-el-panel-privado-de-propietario) desde un segundo terminal y usa la contraseña guardada en `OWNER_DASHBOARD_PASSWORD`. El panel genera la invitación de un solo uso para Android. Usa tu dirección HTTPS privada y [compruébala desde Android](../use/android.md) antes de compartir la invitación. Una instalación nueva escucha en el propio NAS. Para actualizar el índice más adelante, usa los comandos de la [guía de mantenimiento](../operate/maintenance.md#incorpora-las-carpetas-nuevas).
+Desde el panel puedes crear invitaciones de un solo uso y revocar dispositivos individuales. [Comprueba la dirección HTTPS desde Android](../use/android.md) antes de compartir una invitación. El menú también permite comprobar la instalación, reanudar el índice y arrancar una instancia local separada para un [ensayo autorizado con proxy](./private-access.md).
 
 ## Configura un NAS con Telegram
 
