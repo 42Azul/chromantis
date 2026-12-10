@@ -31,7 +31,7 @@ class NasSetupTests(unittest.TestCase):
             scripts = root / "scripts"
             scripts.mkdir()
             for name in ("setup_nas.sh", "configure_nas.py", "run_api.py", "run_owner_dashboard.py",
-                         "init_db.py", "reindex_source.py", "check_setup.py"):
+                         "init_db.py", "reindex_source.py", "check_setup.py", "setup_menu.py"):
                 shutil.copyfile(source / "scripts" / name, scripts / name)
             env = {"PATH": os.environ["PATH"]}
             menu = ["bash", "scripts/setup_nas.sh", "--guided"]
@@ -40,6 +40,7 @@ class NasSetupTests(unittest.TestCase):
                                      text=True, timeout=5)
             self.assertEqual(preview.returncode, 0, preview.stderr)
             self.assertIn("Crear .env.", preview.stdout)
+            self.assertIn("SQLite: aún no existe", preview.stdout)
             self.assertFalse((root / ".env").exists())
             self.assertFalse((root / "data").exists())
 
@@ -67,10 +68,18 @@ class NasSetupTests(unittest.TestCase):
                 encoding="utf-8",
             )
             config_before = settings.read_bytes()
+            repository = Repository(str(root / "index.db"))
+            repository.init_schema()
+            database_before = (root / "index.db").read_bytes()
+            pending = subprocess.run(menu, input="0\n", cwd=root, env=env, capture_output=True,
+                                     text=True, timeout=5)
+            self.assertIn("SQLite: detectada, primer índice pendiente", pending.stdout)
+            self.assertEqual((root / "index.db").read_bytes(), database_before)
             indexed = subprocess.run(menu, input="5\n0\n", cwd=root, env=env, capture_output=True,
                                      text=True, timeout=8)
             self.assertEqual(indexed.returncode, 0, indexed.stderr)
-            self.assertEqual(Repository(str(root / "index.db")).get_index_stats().images, 1)
+            self.assertEqual(repository.get_index_stats().images, 1)
+            self.assertIn("SQLite: índice existente", indexed.stdout)
 
             def request(port, path, headers=None):
                 conn = HTTPConnection("127.0.0.1", port, timeout=1)
@@ -147,6 +156,27 @@ class NasSetupTests(unittest.TestCase):
                     request(port, "/")
             self.assertEqual(settings.read_bytes(), config_before)
             self.assertEqual(photo.read_bytes(), b"synthetic-photo")
+
+    def test_family_setup_reuses_the_legacy_default_index(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            (root / "archive" / "2024").mkdir(parents=True)
+            index = root / "chromantis.db"
+            Repository(str(index)).init_schema()
+            original = index.read_bytes()
+            (root / ".env").write_text(f"SOURCE_TYPE=local\nSOURCE_ROOT={root / 'archive'}\n", encoding="utf-8")
+            other_index = root / "data" / "chromantis.db"
+            Repository(str(other_index)).init_schema()
+            other_before = other_index.read_bytes()
+            env = {"PATH": os.environ["PATH"]}
+            command = [sys.executable, "-B", str(Path(configure_nas.__file__).resolve()), "--family"]
+            preview = subprocess.run(command + ["--preview"], env=env, cwd=root,
+                                     capture_output=True, text=True, check=True, timeout=5)
+            self.assertIn("Añadir SQLITE_PATH=./chromantis.db.", preview.stdout)
+            subprocess.run(command, env=env, cwd=root, capture_output=True, check=True, timeout=5)
+            self.assertEqual(configure_nas.read_env(root / ".env")["SQLITE_PATH"], "./chromantis.db")
+            self.assertEqual(index.read_bytes(), original)
+            self.assertEqual(other_index.read_bytes(), other_before)
 
     def test_family_setup_preserves_settings_and_never_uses_telegram(self) -> None:
         with tempfile.TemporaryDirectory() as temp:

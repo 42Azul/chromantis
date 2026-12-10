@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import closing
 import getpass
 import json
 import os
 from pathlib import Path
 import re
 import secrets
+import sqlite3
 import sys
 from tempfile import NamedTemporaryFile
 import time
@@ -147,6 +149,24 @@ def configured_web_tokens(existing: dict[str, str]) -> dict[str, str]:
     return tokens
 
 
+def setup_sqlite_path(existing: dict[str, str]) -> str:
+    if path := existing.get("SQLITE_PATH"):
+        return path
+    default = SETUP_DEFAULTS["SQLITE_PATH"]
+    legacy = Path("chromantis.db")
+    # A configured service without SQLITE_PATH opens chromantis.db by default.
+    if not legacy.is_file() or (not existing and Path(default).exists()):
+        return default
+    try:
+        with closing(sqlite3.connect(legacy.resolve().as_uri() + "?mode=ro", uri=True, timeout=1)) as db:
+            tables = db.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ('images', 'folders')"
+            ).fetchone()
+    except (OSError, sqlite3.Error):
+        return default
+    return "./chromantis.db" if tables[0] == 2 else default
+
+
 def preview(path: Path = Path(".env"), *, family: bool = False) -> None:
     existing = read_env(path)
     if configured_source(existing) is not None:
@@ -185,7 +205,8 @@ def preview(path: Path = Path(".env"), *, family: bool = False) -> None:
             print("Conservar el propietario configurado.")
         print("Conservar el token web del propietario." if owner is not None and str(owner) in tokens else
               "Crear el token web del propietario cuando quede vinculado.")
-    for key, default in (FAMILY_DEFAULTS if family else SETUP_DEFAULTS).items():
+    defaults = FAMILY_DEFAULTS if family else SETUP_DEFAULTS
+    for key, default in {**defaults, "SQLITE_PATH": setup_sqlite_path(existing)}.items():
         print(f"Conservar {key}." if existing.get(key) else f"Añadir {key}={default}.")
     print("Al aplicar, preparar el entorno, inicializar SQLite y actualizar el índice.")
 
@@ -234,7 +255,8 @@ def main(rotate_token: bool = False, path: Path = Path(".env"), *, family: bool 
     else:
         telegram, owner = configure_telegram(existing, rotate_token)
         changed.update(telegram)
-    for key, value in (FAMILY_DEFAULTS if family else SETUP_DEFAULTS).items():
+    defaults = FAMILY_DEFAULTS if family else SETUP_DEFAULTS
+    for key, value in {**defaults, "SQLITE_PATH": setup_sqlite_path(existing)}.items():
         if not existing.get(key):
             changed[key] = value
     if any(existing.get(key) != value for key, value in changed.items()):

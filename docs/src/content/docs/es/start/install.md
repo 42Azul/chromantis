@@ -29,6 +29,8 @@ Desde el repositorio, abre el menú de la terminal:
 bash scripts/setup_nas.sh --guided
 ```
 
+Usa las flechas y Enter para elegir una acción, o pulsa su número. En terminales básicas puedes elegir por número. La cabecera indica si ya existe SQLite y si tiene un índice correcto. Si el índice está listo, ve directamente al paso 2.
+
 1. Elige **Preparar el archivo de fotos**. Revisa la vista previa y confirma con `s`. Si se te pide, indica la carpeta que contiene las carpetas por año. La instalación prepara Python, indexa el archivo en SQLite y configura una caché de miniaturas de 16 MiB por defecto. Al repetirla conserva el archivo configurado y las credenciales.
 2. Elige **Iniciar la API y el panel privado** y acepta el puerto local propuesto. Deja abierta la terminal mientras estén en marcha. Si la API ya está arrancada, elige **Iniciar solo el panel**.
 3. Abre la dirección que aparece en la terminal y entra como `propietario` con la contraseña guardada en `OWNER_DASHBOARD_PASSWORD` en el archivo privado `.env`. Si accedes desde otro equipo, sigue la [guía del panel privado](../operate/maintenance.md#abre-el-panel-privado-de-propietario).

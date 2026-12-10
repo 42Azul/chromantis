@@ -16,29 +16,44 @@ find_setup_python() {
 }
 
 guided_setup() {
-    local option answer port checker
+    local option answer port checker menu_result visual
+    local choices=(
+        "1  Preparar el archivo de fotos"
+        "2  Iniciar la API y el panel privado"
+        "3  Comprobar la instalación"
+        "4  Iniciar la instancia familiar para un proxy"
+        "5  Reanudar la indexación"
+        "6  Iniciar solo el panel si la API ya está en marcha"
+        "7  Comprobar la instancia familiar para un proxy"
+        "0  Salir"
+    )
     while true; do
-        cat <<'MENU'
-
-Chromantis · Configuración y mantenimiento
-
-  1  Preparar el archivo de fotos
-  2  Iniciar la API y el panel privado
-  3  Comprobar la instalación
-  4  Iniciar la instancia familiar para un proxy
-  5  Reanudar la indexación
-  6  Iniciar solo el panel si la API ya está en marcha
-  7  Comprobar la instancia familiar para un proxy
-  0  Salir
-
-MENU
-        read -r -p "Elige una opción [0]: " option || return 0
+        checker="$(find_setup_python 2>/dev/null || true)"
+        visual=false option=
+        if [[ -t 0 && -t 1 && -n "$checker" ]]; then
+            menu_result=0
+            "$checker" -B scripts/setup_menu.py "${choices[@]}" || menu_result=$?
+            if [[ "$menu_result" == 130 ]]; then return 130; fi
+            if (( menu_result >= 10 && menu_result <= 17 )); then
+                visual=true option=$((menu_result - 10))
+            fi
+        fi
+        if ! "$visual"; then
+            printf '\nChromantis · Configuración y mantenimiento\n\n'
+            if [[ -n "$checker" ]]; then
+                "$checker" -B scripts/setup_menu.py --status || true
+                printf '\n'
+            fi
+            printf '  %s\n' "${choices[@]}"
+            read -r -p "Elige una opción [0]: " option || return 0
+        fi
         case "$option" in
             1)
-                bash scripts/setup_nas.sh --setup-family --preview || continue
-                read -r -p "¿Aplicar estos cambios? [s/N]: " answer || return 0
-                if [[ "$answer" == [sS] ]]; then
-                    bash scripts/setup_nas.sh --setup-family || true
+                if bash scripts/setup_nas.sh --setup-family --preview; then
+                    read -r -p "¿Aplicar estos cambios? [s/N]: " answer || return 0
+                    if [[ "$answer" == [sS] ]]; then
+                        bash scripts/setup_nas.sh --setup-family || true
+                    fi
                 fi
                 ;;
             2|6)
@@ -66,6 +81,9 @@ MENU
             ""|0) return 0 ;;
             *) echo "Elige un número del menú." ;;
         esac
+        if "$visual"; then
+            read -r -p "Pulsa Enter para volver al menú. " answer || return 0
+        fi
     done
 }
 

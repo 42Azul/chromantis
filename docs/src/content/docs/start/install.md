@@ -29,6 +29,8 @@ From the checkout, open the terminal menu:
 bash scripts/setup_nas.sh --guided
 ```
 
+Use the arrow keys and Enter to choose an action, or type its number. On simpler terminals the menu accepts numbers. The header shows whether SQLite already exists and whether it has a successful index. If the index is ready, go straight to step 2.
+
 1. Choose **Preparar el archivo de fotos**. Review the preview and confirm with `s`. If asked, enter the folder that contains the year folders. Setup prepares Python, indexes the archive in SQLite and defaults to a 16 MiB thumbnail cache. Rerunning setup keeps the configured archive and credentials.
 2. Choose **Iniciar la API y el panel privado** and accept the suggested local port. Keep the terminal open while they run. If the API is already running, choose **Iniciar solo el panel**.
 3. Open the address printed in the terminal and sign in as `propietario` with the password stored in `OWNER_DASHBOARD_PASSWORD` in the private `.env`. To connect from another computer, follow the [private dashboard guide](../operate/maintenance.md#open-the-private-owner-dashboard).

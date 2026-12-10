@@ -23,7 +23,7 @@ From a checkout on the NAS, open the guided setup:
 bash scripts/setup_nas.sh --guided
 ```
 
-Choose **Preparar el archivo de fotos** to preview and apply setup. Then choose **Iniciar la API y el panel privado**. If you also use a Telegram bot, use the Telegram installer:
+Use the arrow keys and Enter, or choose by number. The menu shows whether it found the SQLite index. Choose **Preparar el archivo de fotos** to preview and apply setup. Then choose **Iniciar la API y el panel privado**. If you also use a Telegram bot, use the Telegram installer:
 
 ```bash
 bash scripts/setup_nas.sh
