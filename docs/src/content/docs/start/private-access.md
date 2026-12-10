@@ -86,7 +86,7 @@ On a disposable host for an approved trial, start a separate API listener for th
 bash scripts/setup_nas.sh --start-family-api
 ```
 
-The command uses the existing SQLite index, trusts HTTPS forwarding from a proxy on the same host and runs in the foreground. Stop it with Ctrl+C and run the same command to restart it. The private API can keep running on its own port. Use a port that is also different from the private dashboard's port.
+The command requires an existing SQLite index with at least one successful scan. If the first scan is still pending, choose **Reanudar la indexación** in the guided menu. If a later scan failed, the listener can start with the last successful index. The listener trusts HTTPS forwarding from a proxy on the same host and runs in the foreground. Stop it with Ctrl+C and run the same command to restart it. The private API can keep running on its own port. Use a port that is also different from the private dashboard's port.
 
 In a second terminal, choose **Comprobar la instancia familiar para un proxy** in the menu, or run this command before connecting the HTTPS proxy:
 

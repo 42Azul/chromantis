@@ -86,7 +86,7 @@ En una máquina desechable para un ensayo autorizado, arranca una segunda instan
 bash scripts/setup_nas.sh --start-family-api
 ```
 
-El comando usa el índice SQLite existente, confía en las peticiones HTTPS que reenvía un proxy del mismo equipo y se queda en primer plano. Pulsa Ctrl+C para detener la instancia y vuelve a ejecutar el comando para reiniciarla. La API privada puede seguir funcionando en su puerto. Elige un puerto distinto también del que usa el panel privado.
+El comando requiere un índice SQLite existente y al menos un escaneo correcto. Si el primer escaneo está pendiente, elige **Reanudar la indexación** en el menú guiado. Si falló un escaneo posterior, la instancia puede arrancar con el último índice correcto. La instancia confía en las peticiones HTTPS que reenvía un proxy del mismo equipo y se queda en primer plano. Pulsa Ctrl+C para detener la instancia y vuelve a ejecutar el comando para reiniciarla. La API privada puede seguir funcionando en su puerto. Elige un puerto distinto también del que usa el panel privado.
 
 En otra terminal, elige **Comprobar la instancia familiar para un proxy** en el menú, o ejecuta este comando antes de conectar el proxy HTTPS:
 

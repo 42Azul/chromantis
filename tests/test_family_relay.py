@@ -133,7 +133,7 @@ class FamilyRelayTests(unittest.TestCase):
             shutil.copytree(project / "src", root / "src")
             scripts = root / "scripts"
             scripts.mkdir()
-            for name in ("setup_nas.sh", "run_api.py", "reindex_source.py"):
+            for name in ("setup_nas.sh", "run_api.py", "init_db.py", "reindex_source.py"):
                 shutil.copyfile(project / "scripts" / name, scripts / name)
             bin_dir = root / ".venv" / "bin"
             bin_dir.mkdir(parents=True)
@@ -163,17 +163,45 @@ class FamilyRelayTests(unittest.TestCase):
             env = {"PATH": os.environ["PATH"]}
             private_command = ["bash", "scripts/setup_nas.sh", "--start-api-only"]
             command, port = private_command, api_port
+            repository = Repository(str(db))
             if family_only:
                 port = family_port
                 command = ["bash", "scripts/setup_nas.sh", "--start-family-api"]
-                missing_index = subprocess.run(command, cwd=root, env=env, capture_output=True,
-                                               text=True, timeout=5)
-                self.assertEqual(missing_index.returncode, 2)
-                self.assertIn("Falta el índice SQLite", missing_index.stderr)
+
+                def refused_start(message):
+                    result = subprocess.run(command, cwd=root, env=env, capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn(message, result.stderr)
+                    self.assertNotIn(str(db), result.stderr)
+                    self.assertNotIn("synthetic-family-token", result.stderr)
+
+                refused_start("Falta el índice SQLite")
                 self.assertFalse(db.exists())
-            subprocess.run([sys.executable, "scripts/reindex_source.py"], cwd=root, env=env,
-                           check=True, capture_output=True, timeout=5)
-            repository = Repository(str(db))
+
+                invalid = b"synthetic unreadable index"
+                db.write_bytes(invalid)
+                refused_start("No se pudo leer el índice de Chromantis")
+                self.assertEqual(db.read_bytes(), invalid)
+
+                db.unlink()
+                repository.init_schema()
+                unindexed = db.read_bytes()
+                refused_start("Falta el primer índice correcto")
+                self.assertEqual(db.read_bytes(), unindexed)
+
+            scan = [sys.executable, "scripts/reindex_source.py"]
+            first_scan = ["bash", "scripts/setup_nas.sh", "--resume-index"] if family_only else scan
+            subprocess.run(first_scan, cwd=root, env=env, check=True, capture_output=True, timeout=5)
+            if family_only:
+                offline = root / "offline-photos"
+                archive.rename(offline)
+                archive.mkdir()
+                failed = subprocess.run(scan, cwd=root, env=env, capture_output=True, timeout=5)
+                archive.rmdir()
+                offline.rename(archive)
+                self.assertNotEqual(failed.returncode, 0)
+                self.assertEqual(repository.archive_index_status()["sync_status"], "failed")
             before = repository.archive_index_status()
             access = FamilyAccess(repository)
             access_id, code = access.invite("Synthetic device")

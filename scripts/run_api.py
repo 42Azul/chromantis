@@ -1,5 +1,7 @@
 import argparse
+from contextlib import closing
 from pathlib import Path
+import sqlite3
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -43,6 +45,16 @@ def main() -> None:
         config.api_bind_host != "127.0.0.1" or not (config.api_token or config.api_chat_tokens)
     ):
         parser.error("Family-only mode requires API_BIND_HOST=127.0.0.1 and API authentication.")
+    if separate_listener:
+        try:
+            index = Repository(config.sqlite_path, read_only=True)
+            with closing(index.connect()) as connection:
+                indexed_at = index.archive_index_status(connection=connection)["indexed_at"]
+        except (sqlite3.Error, OSError, ValueError):
+            parser.error("No se pudo leer el índice de Chromantis. Comprueba SQLITE_PATH y los permisos.")
+        if not indexed_at:
+            parser.error("Falta el primer índice correcto. Elige Reanudar la indexación en el menú guiado.")
+
     configure_logging(config.log_level)
     repository = Repository(config.sqlite_path, require_existing=separate_listener)
     repository.init_schema()
