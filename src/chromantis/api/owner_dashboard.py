@@ -13,7 +13,7 @@ import sqlite3
 from string import Template
 from urllib.parse import parse_qsl
 
-from chromantis.app.owner_status import OwnerStatus, family_api_requires_auth, read_owner_status
+from chromantis.app.owner_status import OwnerStatus, check_family_listener, family_api_requires_auth, read_owner_status
 from chromantis.app.pairing import pairing_origin, pairing_payload
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
@@ -35,9 +35,18 @@ SCAN_FAILURE_DETAILS = {
         "Comprueba el montaje o la configuración del origen antes de reintentar."
     ),
 }
+FAMILY_LISTENER_MESSAGES = {
+    "unavailable": ("Sin respuesta", "Inicia la instancia familiar desde el menú guiado y actualiza el panel."),
+    "proxy": ("Reenvío HTTPS sin confirmar", "Arranca la instancia familiar con el modo para proxy local."),
+    "family_mode": ("Modo familiar sin confirmar", "Comprueba que el puerto corresponde a la instancia familiar."),
+    "conflict": ("Puerto en uso por Chromantis", "Usa un puerto distinto del de la API local y del panel."),
+    "ready": ("Lista para el proxy local", "Comprueba la dirección HTTPS desde Android antes de compartirla."),
+}
 
 
-def make_owner_server(port: int, password: str, sqlite_path: str, api_port: int) -> ThreadingHTTPServer:
+def make_owner_server(
+    port: int, password: str, sqlite_path: str, api_port: int, *, family_port: int | None = None,
+) -> ThreadingHTTPServer:
     if re.fullmatch(r"[!-~]{32,}", password) is None:
         raise ValueError("Configura OWNER_DASHBOARD_PASSWORD con al menos 32 caracteres ASCII sin espacios.")
     credential = f"propietario:{password}".encode("ascii")
@@ -76,7 +85,14 @@ def make_owner_server(port: int, password: str, sqlite_path: str, api_port: int)
                 self._write(200, script, "text/javascript; charset=utf-8")
                 return
             state = read_owner_status(sqlite_path, api_port)
-            self._write(200, _render(template, state, csrf_token), "text/html; charset=utf-8")
+            family_check = None
+            if family_port is not None:
+                status = (
+                    "conflict" if family_port in (api_port, self.server.server_port)
+                    else check_family_listener(family_port)
+                )
+                family_check = (family_port, status)
+            self._write(200, _render(template, state, csrf_token, family_check), "text/html; charset=utf-8")
 
         def do_POST(self) -> None:  # noqa: N802
             if self.path not in ("/access/invite", "/access/revoke"):
@@ -207,7 +223,9 @@ def _access_row(row: dict, csrf_token: str) -> str:
     )
 
 
-def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
+def _render(
+    template: Template, state: OwnerStatus, csrf_token: str, family_check: tuple[int, str] | None,
+) -> str:
     scan = state.latest_run
     scan_status = "Sin escaneos registrados"
     scan_detail = ""
@@ -241,6 +259,11 @@ def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
         for kind in ("invite", "session")
     }
     empty = "No se puede consultar SQLite."
+    family_status = "Comprobación sin configurar"
+    if family_check is not None:
+        family_port, check = family_check
+        label, detail = FAMILY_LISTENER_MESSAGES[check]
+        family_status = f'{label} <p>Puerto {family_port}. {detail}</p>'
     return template.substitute(
         csrf=csrf_token,
         api="Responde en el puerto local" if state.api_responding else "Sin respuesta en el puerto local",
@@ -248,6 +271,7 @@ def _render(template: Template, state: OwnerStatus, csrf_token: str) -> str:
         index_time=index_time if state.sqlite_readable else "Sin datos disponibles",
         scan_status=scan_status if state.sqlite_readable else "Sin datos disponibles",
         scan_detail=scan_detail,
+        family_status=family_status,
         invite_ready="false" if invite_issue else "true",
         invite_notice=(
             f'<p class="attention invite-notice">{invite_issue} Después, pulsa Actualizar estado.</p>'

@@ -93,6 +93,41 @@ class OwnerDashboardTests(unittest.TestCase):
             self.assertNotIn("Panel de propietario", body)
             self.assertNotIn("Private device", body)
 
+    def test_owner_checks_the_family_listener_without_blocking_private_invitations(self):
+        service = ApplicationService(self.repository)
+        regular = make_api_handler(service, api_token="synthetic-family-api", trust_local_proxy=True)
+        family = ApiServer(("127.0.0.1", 0), regular)
+        self.addCleanup(family.server_close)
+        owner = self.serve(make_owner_server(
+            0, PASSWORD, str(self.database), self.api.server_port, family_port=family.server_port,
+        ))
+        self.assertEqual(self.request(server=owner)[0], 401)
+        page = self.request({"Authorization": AUTH}, server=owner)[2]
+        self.assertIn('data-ready="true"', page)
+        self.assertIn(f"Puerto {family.server_port}", page)
+        self.assertIn("Sin respuesta", page)
+
+        self.serve(family)
+        for family_only, proxy, label in (
+            (False, True, "Modo familiar sin confirmar"),
+            (True, False, "Reenvío HTTPS sin confirmar"),
+            (True, True, "Lista para el proxy local"),
+        ):
+            family.RequestHandlerClass = make_api_handler(
+                service, api_token="synthetic-family-api", trust_local_proxy=proxy, family_only=family_only,
+            )
+            page = self.request({"Authorization": AUTH}, server=owner)[2]
+            self.assertIn(label, page)
+            self.assertIn(f"Puerto {family.server_port}", page)
+            self.assertNotIn(PASSWORD, page)
+            self.assertNotIn("synthetic-family-api", page)
+            self.assertIn('data-ready="true"', page)
+
+        conflict = self.serve(make_owner_server(
+            0, PASSWORD, str(self.database), self.api.server_port, family_port=self.api.server_port,
+        ))
+        self.assertIn("Puerto en uso por Chromantis", self.request({"Authorization": AUTH}, server=conflict)[2])
+
     def test_scan_failure_preserves_success_and_sessions_are_filtered(self):
         archive = self.root / "archive"
         album = archive / "2024" / "20240101 - Synthetic"
