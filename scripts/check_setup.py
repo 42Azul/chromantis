@@ -2,6 +2,7 @@
 
 import argparse
 from datetime import datetime
+from itertools import chain
 from os import scandir
 from pathlib import Path
 import sys
@@ -11,6 +12,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from chromantis.app.owner_status import check_family_listener, read_owner_status
 from chromantis.config import AppConfig, resolve_family_api_port
+from chromantis.source.adapters import YEAR_DIR_RE
 
 
 def main() -> int:
@@ -48,17 +50,23 @@ def main() -> int:
     else:
         print("SQLite inaccesible. Comprueba SQLITE_PATH y los permisos. En una instalación nueva, inicia la API.")
 
-    archive_ready = True
+    archive_issue = None
     if config.source_type == "local":
         try:
             with scandir(config.source_root) as entries:
-                archive_ready = next(entries, None) is not None
+                first = next(entries, None)
+                if first is None:
+                    archive_issue = "Archivo local vacío. Comprueba que el volumen de fotos esté montado."
+                elif not any(
+                    YEAR_DIR_RE.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)
+                    for entry in chain((first,), entries)
+                ):
+                    archive_issue = (
+                        "Archivo local sin carpetas por año. Comprueba el montaje y SOURCE_ROOT."
+                    )
         except OSError:
-            archive_ready = False
-            print("Archivo local inaccesible. Comprueba el montaje, SOURCE_ROOT y los permisos.")
-        else:
-            print("Directorio del archivo local accesible." if archive_ready else
-                  "Archivo local vacío. Comprueba que el volumen de fotos esté montado.")
+            archive_issue = "Archivo local inaccesible. Comprueba el montaje, SOURCE_ROOT y los permisos."
+        print(archive_issue or "Directorio del archivo local accesible. Se encontraron carpetas por año.")
 
     auth_configured = bool(config.api_token or config.api_chat_tokens)
     auth_verified = state.api_requires_auth
@@ -68,7 +76,7 @@ def main() -> int:
         print("La API rechaza peticiones sin credenciales.")
     elif state.api_responding:
         print("La API no confirma la autenticación. Reiníciala con la configuración actual y vuelve a comprobar.")
-    ready = archive_ready and state.sqlite_readable and bool(state.indexed_at) and auth_configured and auth_verified
+    ready = archive_issue is None and state.sqlite_readable and bool(state.indexed_at) and auth_configured and auth_verified
     if family_port is not None:
         print(f"Puerto local de la instancia familiar: {family_port}.")
         status = "private_port" if family_port == config.api_port else check_family_listener(family_port)

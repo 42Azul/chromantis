@@ -1,11 +1,13 @@
 import os
-from contextlib import ExitStack
+from contextlib import closing, ExitStack
+from http.client import HTTPConnection
 from pathlib import Path
 import subprocess
 import sys
 import tempfile
 from threading import Thread
 import unittest
+from urllib.parse import urlencode
 
 from chromantis.api.server import ApiServer, make_api_handler
 from chromantis.app import ApplicationService
@@ -95,8 +97,9 @@ class CheckSetupTests(unittest.TestCase):
             repository = Repository(str(database))
             repository.init_schema()
             app_service = ApplicationService(repository)
+            source = LocalArchiveSource(str(archive))
             with ApiServer(("127.0.0.1", 0), make_api_handler(
-                app_service, api_token="synthetic-local-setup-token"
+                app_service, api_token="synthetic-local-setup-token", image_fetcher=source.read_bytes,
             )) as server:
                 thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True)
                 thread.start()
@@ -107,10 +110,22 @@ class CheckSetupTests(unittest.TestCase):
                     self.assertIn("Falta el primer índice correcto", unindexed.stdout)
                     self.assertIn("API local disponible", unindexed.stdout)
 
-                    album = archive / "2024" / "20240101 - Synthetic"
+                    album = archive / "2024(2)" / "20240101 - Synthetic"
                     album.mkdir(parents=True)
-                    (album / "synthetic.jpg").write_bytes(b"synthetic fixture")
-                    ArchiveScanner(LocalArchiveSource(str(archive)), repository, PathParser()).scan()
+                    photo = album / "synthetic.jpg"
+                    photo.write_bytes(b"synthetic fixture")
+                    ArchiveScanner(source, repository, PathParser()).scan()
+                    _, invite = app_service.family_access.invite("Synthetic device")
+                    session = app_service.family_access.redeem(invite)
+                    route = "/api/v1/image?" + urlencode({"path": photo.relative_to(archive).as_posix()})
+
+                    def open_photo():
+                        with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=1)) as conn:
+                            conn.request("GET", route, headers={"Cookie": f"chromantis_family={session}"})
+                            response = conn.getresponse()
+                            return response.status, response.read()
+
+                    self.assertEqual(open_photo(), (200, b"synthetic fixture"))
                     before_config = config.read_bytes()
                     before_database = database.read_bytes()
                     for _ in range(2):
@@ -136,12 +151,22 @@ class CheckSetupTests(unittest.TestCase):
                     self.assertEqual(empty_mount.returncode, 1)
                     self.assertIn("Archivo local vacío", empty_mount.stdout)
                     self.assertEqual(list(archive.iterdir()), [])
-                    archive.rmdir()
 
+                    (archive / "lost+found").mkdir()
+                    (archive / "2024").touch()
+                    (archive / "2024(2)").symlink_to(disconnected / "2024(2)", target_is_directory=True)
+                    wrong_mount = run()
+                    self.assertEqual(wrong_mount.returncode, 1)
+                    self.assertIn("Archivo local sin carpetas por año", wrong_mount.stdout)
+                    self.assertNotIn("Comprobación local superada", wrong_mount.stdout)
+                    self.assertEqual(open_photo()[0], 404)
+
+                    archive.rename(root / "placeholder")
                     disconnected.rename(archive)
                     mounted = run()
                     self.assertEqual(mounted.returncode, 0)
                     self.assertIn("Directorio del archivo local accesible", mounted.stdout)
+                    self.assertEqual(open_photo(), (200, b"synthetic fixture"))
                     self.assertEqual(config.read_bytes(), before_config)
                     self.assertEqual(database.read_bytes(), before_database)
                     self.assertEqual((album / "synthetic.jpg").read_bytes(), b"synthetic fixture")

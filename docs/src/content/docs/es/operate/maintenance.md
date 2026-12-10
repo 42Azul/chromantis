@@ -39,7 +39,7 @@ Después de instalar o cambiar la configuración, ejecuta desde el repositorio:
 .venv/bin/python scripts/check_setup.py
 ```
 
-El comando comprueba la API local, SQLite, el primer índice correcto y si el servicio en ejecución rechaza las consultas sin credenciales al estado del índice. Si el archivo es local, también comprueba que su directorio se pueda leer y contenga alguna entrada. Si aparece vacío o inaccesible tras reiniciar, comprueba el montaje del volumen de fotos antes de reindexar. El comando devuelve 1 si falta alguna comprobación y deja intactos los archivos y los ajustes. Comprueba la dirección HTTPS por separado desde el móvil de un familiar.
+El comando comprueba la API local, SQLite, el primer índice correcto y si el servicio en ejecución rechaza las consultas sin credenciales al estado del índice. Para un archivo local, comprueba que el directorio se pueda leer y contenga una carpeta por año como `2024` o `2024(2)`. Si faltan las carpetas por año tras reiniciar, comprueba el montaje del volumen de fotos y `SOURCE_ROOT` antes de reindexar. El comando devuelve 1 si falta alguna comprobación y deja intactos los archivos y los ajustes. Comprueba la dirección HTTPS por separado desde el móvil de un familiar.
 
 ## Incorpora las carpetas nuevas
 
