@@ -1,7 +1,7 @@
 """Loopback-only prototype of pausing the family HTTPS route."""
 
 import base64
-from contextlib import closing, contextmanager
+from contextlib import closing, contextmanager, nullcontext
 from datetime import datetime, timedelta, timezone
 import http.client
 import importlib.util
@@ -121,6 +121,12 @@ class FamilyRelayTests(unittest.TestCase):
                 self.assertEqual(browse("other"), 200)
 
     def test_api_only_nas_restart_preserves_a_family_session(self):
+        self.check_nas_api_restart(family_only=False)
+
+    def test_isolated_family_restart_keeps_the_private_api_and_session_available(self):
+        self.check_nas_api_restart(family_only=True)
+
+    def check_nas_api_restart(self, *, family_only):
         project = Path(__file__).resolve().parents[1]
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
@@ -139,40 +145,51 @@ class FamilyRelayTests(unittest.TestCase):
             original = b"synthetic-photo"
             photo.write_bytes(original)
             db = root / "index.db"
-            with socket.socket() as reservation:
-                reservation.bind(("127.0.0.1", 0))
-                api_port = reservation.getsockname()[1]
+            with socket.socket() as private_socket, socket.socket() as family_socket:
+                private_socket.bind(("127.0.0.1", 0))
+                family_socket.bind(("127.0.0.1", 0))
+                api_port = private_socket.getsockname()[1]
+                family_port = family_socket.getsockname()[1]
             config = root / ".env"
             config.write_text(
                 f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={db}\n"
-                f"API_BIND_HOST=127.0.0.1\nAPI_PORT={api_port}\nAPI_TRUST_LOCAL_PROXY=true\n"
+                f"API_BIND_HOST=127.0.0.1\nAPI_PORT={api_port}\n"
+                f"API_TRUST_LOCAL_PROXY={'false' if family_only else 'true'}\n"
                 "API_TOKEN=synthetic-family-token\nTELEGRAM_TOKEN=123:synthetic-unavailable-bot\n",
                 encoding="utf-8",
             )
             config.chmod(0o600)
             config_before = config.read_bytes()
             env = {"PATH": os.environ["PATH"]}
+            private_command = ["bash", "scripts/setup_nas.sh", "--start-api-only"]
+            command, port = private_command, api_port
+            if family_only:
+                port = family_port
+                command = ["bash", "scripts/setup_nas.sh", "--start-family-api", str(port)]
+                missing_index = subprocess.run(command, cwd=root, env=env, capture_output=True,
+                                               text=True, timeout=5)
+                self.assertEqual(missing_index.returncode, 2)
+                self.assertIn("Falta el índice SQLite", missing_index.stderr)
+                self.assertFalse(db.exists())
             subprocess.run([sys.executable, "scripts/reindex_source.py"], cwd=root, env=env,
                            check=True, capture_output=True, timeout=5)
             repository = Repository(str(db))
             before = repository.archive_index_status()
             access = FamilyAccess(repository)
             access_id, code = access.invite("Synthetic device")
-            command = ["bash", "scripts/setup_nas.sh", "--start-api-only"]
-
-            def health():
-                return request(http.client.HTTPConnection("127.0.0.1", api_port, timeout=1),
+            def health(listener_port):
+                return request(http.client.HTTPConnection("127.0.0.1", listener_port, timeout=1),
                                "/api/v1/health")[0]
 
             @contextmanager
-            def api_process():
-                with subprocess.Popen(command, cwd=root, env=env, stdout=subprocess.PIPE,
+            def api_process(launch, listener_port):
+                with subprocess.Popen(launch, cwd=root, env=env, stdout=subprocess.PIPE,
                                       stderr=subprocess.STDOUT, text=True) as process:
                     try:
                         deadline = monotonic() + 5
                         while process.poll() is None and monotonic() < deadline:
                             try:
-                                if health() == 200:
+                                if health(listener_port) == 200:
                                     break
                             except ConnectionRefusedError:
                                 pass
@@ -198,17 +215,26 @@ class FamilyRelayTests(unittest.TestCase):
             enabled = Event()
             enabled.set()
             image_route = "/api/v1/image?" + urlencode({"path": relative_path})
-            with serve(family_relay(api_port, server_tls, enabled)) as relay:
+            private = api_process(private_command, api_port) if family_only else nullcontext()
+            with private, serve(family_relay(port, server_tls, enabled)) as relay:
                 def through_relay(route, **options):
                     return request(http.client.HTTPSConnection(
                         "127.0.0.1", relay.server_port, context=client_tls, timeout=3,
                     ), route, **options)
 
-                with api_process():
+                with api_process(command, port):
                     duplicate = subprocess.run(command, cwd=root, env=env, capture_output=True,
                                                text=True, timeout=5)
                     self.assertEqual(duplicate.returncode, 1)
-                    self.assertIn("already running or being configured", duplicate.stderr)
+                    self.assertIn("ya está en ejecución" if family_only else "already running or being configured",
+                                  duplicate.stderr)
+                    if family_only:
+                        token = {"Authorization": "Bearer synthetic-family-token"}
+                        for listener_port, expected in ((api_port, 200), (port, 403)):
+                            self.assertEqual(request(
+                                http.client.HTTPConnection("127.0.0.1", listener_port, timeout=1),
+                                "/api/v1/archive-status", headers=token,
+                            )[0], expected)
                     status, headers, _ = through_relay(
                         "/api/v1/family/session", method="POST",
                         headers={"Origin": f"https://127.0.0.1:{relay.server_port}",
@@ -220,14 +246,21 @@ class FamilyRelayTests(unittest.TestCase):
                     session = {"Cookie": headers["Set-Cookie"].partition(";")[0]}
                     self.assertEqual(through_relay(image_route, headers=session)[2], original)
                 with self.assertRaises(ConnectionRefusedError):
-                    health()
-                with api_process():
+                    health(port)
+                if family_only:
+                    self.assertEqual(health(api_port), 200)
+                with api_process(command, port):
                     status, headers, payload = through_relay(image_route, headers=session)
                     self.assertEqual((status, payload), (200, original))
                     self.assertEqual(headers["Cache-Control"], "no-store")
                     self.assertEqual(through_relay(image_route)[0], 401)
                     self.assertTrue(access.revoke(access_id))
                     self.assertEqual(through_relay(image_route, headers=session)[0], 401)
+                if family_only:
+                    conflicting_port = subprocess.run(command[:-1] + [str(api_port)], cwd=root, env=env,
+                                                      capture_output=True, text=True, timeout=5)
+                    self.assertEqual(conflicting_port.returncode, 2)
+                    self.assertIn("distinto del API_PORT privado", conflicting_port.stderr)
 
             self.assertEqual(config.read_bytes(), config_before)
             self.assertEqual(config.stat().st_mode & 0o777, 0o600)

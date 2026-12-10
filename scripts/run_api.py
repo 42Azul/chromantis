@@ -19,15 +19,25 @@ from chromantis.source import ArchiveScanner, build_archive_source
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="Start the Chromantis HTTP API.")
-    parser.add_argument("--family-only", action="store_true", help="Accept family sessions on a loopback listener.")
+    family = parser.add_mutually_exclusive_group()
+    family.add_argument("--family-only", action="store_true", help="Accept family sessions on a loopback listener.")
+    family.add_argument("--family-port", type=int, help="Start a separate family listener behind a loopback HTTPS proxy.")
     args = parser.parse_args()
     config = AppConfig.from_env()
-    if args.family_only and (
+    family_only = args.family_only or args.family_port is not None
+    port = config.api_port
+    if args.family_port is not None:
+        port = args.family_port
+        if not 1 <= port <= 65535 or port == config.api_port:
+            parser.error("--family-port requiere un puerto válido distinto del API_PORT privado.")
+        if not Path(config.sqlite_path).is_file():
+            parser.error("Falta el índice SQLite. Ejecuta primero scripts/setup_nas.sh --setup-family.")
+    if family_only and (
         config.api_bind_host != "127.0.0.1" or not (config.api_token or config.api_chat_tokens)
     ):
-        parser.error("--family-only requires API_BIND_HOST=127.0.0.1 and API authentication.")
+        parser.error("Family-only mode requires API_BIND_HOST=127.0.0.1 and API authentication.")
     configure_logging(config.log_level)
-    repository = Repository(config.sqlite_path)
+    repository = Repository(config.sqlite_path, require_existing=args.family_port is not None)
     repository.init_schema()
     interpreter = None
     if config.query_interpreter_command:
@@ -49,11 +59,11 @@ def main() -> None:
         image_fetcher=lambda path: source.read_bytes(path, max_bytes=32 * 1024 * 1024),
         export_reader=lambda path, limit: source.read_bytes(path, max_bytes=limit),
         thumbnails=build_thumbnail_cache(
-            config.sqlite_path, config.thumbnail_cache_mib, source, family_only=args.family_only,
+            config.sqlite_path, config.thumbnail_cache_mib, source, family_only=family_only,
         ),
         start_index_scan=scanner.start_incremental,
-        trust_local_proxy=config.api_trust_local_proxy,
-        family_only=args.family_only,
+        trust_local_proxy=config.api_trust_local_proxy or args.family_port is not None,
+        family_only=family_only,
         deployment_info={
             "source_type": config.source_type,
             "enrichment_search": config.enrichment_search,
@@ -61,9 +71,9 @@ def main() -> None:
             "incremental_index": True,
         },
     )
-    server = ApiServer((config.api_bind_host, config.api_port), handler)
-    print(f"Starting Chromantis API on http://{config.api_bind_host}:{config.api_port}")
-    if args.family_only:
+    server = ApiServer((config.api_bind_host, port), handler)
+    print(f"Starting Chromantis API on http://{config.api_bind_host}:{port}")
+    if family_only:
         print("API authentication: family sessions only")
     elif config.api_token or config.api_chat_tokens:
         print("API authentication: bearer token required")

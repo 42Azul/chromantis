@@ -81,8 +81,10 @@ For a manual rehearsal, follow the [synthetic emulator setup](../../use/android/
 On a disposable host for an approved trial, start a separate API listener for the family HTTPS route. Keep `API_BIND_HOST=127.0.0.1`, API authentication and the synthetic archive and SQLite settings in `.env`. Use a free port, such as `8789`.
 
 ```bash
-API_PORT=8789 API_TRUST_LOCAL_PROXY=true .venv/bin/python scripts/run_api.py --family-only
+bash scripts/setup_nas.sh --start-family-api 8789
 ```
+
+The command uses the existing SQLite index, trusts HTTPS forwarding from a proxy on the same host and runs in the foreground. Stop it with Ctrl+C and run the same command to restart it. The private API can keep running on its own port. Use a port that is also different from the private dashboard's port.
 
 In a second terminal, check the family port before connecting the HTTPS proxy.
 

@@ -81,8 +81,10 @@ Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sinté
 En una máquina desechable para un ensayo autorizado, arranca una segunda instancia de la API para la ruta HTTPS familiar. Conserva en `.env` `API_BIND_HOST=127.0.0.1`, la autenticación de la API y la configuración del archivo sintético y de SQLite. Usa un puerto libre, por ejemplo `8789`.
 
 ```bash
-API_PORT=8789 API_TRUST_LOCAL_PROXY=true .venv/bin/python scripts/run_api.py --family-only
+bash scripts/setup_nas.sh --start-family-api 8789
 ```
+
+El comando usa el índice SQLite existente, confía en las peticiones HTTPS que reenvía un proxy del mismo equipo y se queda en primer plano. Pulsa Ctrl+C para detener la instancia y vuelve a ejecutar el comando para reiniciarla. La API privada puede seguir funcionando en su puerto. Elige un puerto distinto también del que usa el panel privado.
 
 En otra terminal, comprueba el puerto familiar antes de conectar el proxy HTTPS.
 

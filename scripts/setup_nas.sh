@@ -7,6 +7,7 @@ config_args=()
 setup_package='.[telegram]'
 resume_index=false
 start_api_only=false
+family_port=
 preview=false
 case "${1:-}" in
     "") setup=true; launch=true ;;
@@ -18,6 +19,13 @@ case "${1:-}" in
             exit 2
         fi
         setup=false; launch=true; start_api_only=true
+        ;;
+    --start-family-api)
+        if [[ "$#" -ne 2 || ! "${2:-}" =~ ^[0-9]{1,5}$ ]]; then
+            echo "Usa --start-family-api PUERTO." >&2
+            exit 2
+        fi
+        setup=false; launch=true; family_port="$2"
         ;;
     --resume-index)
         if [[ "$#" -ne 1 ]]; then
@@ -48,7 +56,7 @@ case "${1:-}" in
         fi
         preview=true
         ;;
-    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--rotate-token]" >&2; exit 2 ;;
+    *) echo "Usage: bash scripts/setup_nas.sh [--preview|--setup-family [--preview]|--setup-only|--resume-index|--start-only|--start-api-only|--start-family-api PORT|--rotate-token]" >&2; exit 2 ;;
 esac
 
 if "$preview"; then
@@ -62,9 +70,15 @@ if "$preview"; then
 fi
 
 mkdir -p data
-exec 9>data/nas.lock
+lock_file=data/nas.lock
+if [[ -n "$family_port" ]]; then lock_file=data/family-api.lock; fi
+exec 9>"$lock_file"
 if ! flock -n 9; then
-    echo "Chromantis is already running or being configured in this checkout." >&2
+    if [[ -n "$family_port" ]]; then
+        echo "La instancia familiar ya está en ejecución en este directorio." >&2
+    else
+        echo "Chromantis is already running or being configured in this checkout." >&2
+    fi
     exit 1
 fi
 
@@ -131,6 +145,9 @@ if "$launch"; then
     if [[ ! -r .env || ! -x "$python" ]]; then
         echo "Run bash scripts/setup_nas.sh first." >&2
         exit 1
+    fi
+    if [[ -n "$family_port" ]]; then
+        exec "$python" -u scripts/run_api.py --family-port "$family_port"
     fi
     if "$start_api_only"; then
         # The foreground API inherits fd 9 and holds the installer lock until it exits.
