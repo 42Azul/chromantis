@@ -54,6 +54,8 @@ Android requests renewal on normal authenticated HTTPS reads. If you use a rever
 
 If the family web says the server is busy while redeeming an invitation, wait a moment, paste the same code and select **Entrar** again. The code keeps its original expiry.
 
+If the server is temporarily unavailable when you sign out in Android or family web, wait a moment and select **Cerrar sesión** again. The server ends the session on that device when sign-out succeeds.
+
 ## Share one album
 
 1. Sign in as owner and open the album in **Archive**.

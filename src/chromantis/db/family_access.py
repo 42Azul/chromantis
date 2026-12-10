@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import contextmanager
 import hashlib
 import re
 import secrets
@@ -21,8 +22,8 @@ class FamilyRenewalDeferred(Exception):
     """A valid session is awaiting a renewal write."""
 
 
-class FamilyRedemptionDeferred(Exception):
-    """The invitation could not be redeemed while SQLite was busy."""
+class FamilySessionWriteDeferred(Exception):
+    """A session change could not be committed while SQLite was busy."""
 
 
 @dataclass(frozen=True)
@@ -65,21 +66,26 @@ class FamilyAccess:
             return None
         secret = secrets.token_urlsafe(32)
         secret_hash = _digest(secret)
+        with self._session_write() as connection:
+            now = datetime.now(timezone.utc)
+            result = connection.execute(
+                """UPDATE family_access SET secret_hash = ?, kind = 'session', expires_at = ?
+                   WHERE secret_hash = ? AND kind = 'invite' AND expires_at > ?""",
+                (secret_hash, (now + SESSION_DURATION).isoformat(), invite_hash, now.isoformat()),
+            )
+            return secret if result.rowcount else None
+
+    @contextmanager
+    def _session_write(self):
         try:
             with self.repository.session() as connection:
                 connection.execute("PRAGMA busy_timeout = 500")
                 connection.execute("BEGIN IMMEDIATE")
-                now = datetime.now(timezone.utc)
-                result = connection.execute(
-                    """UPDATE family_access SET secret_hash = ?, kind = 'session', expires_at = ?
-                       WHERE secret_hash = ? AND kind = 'invite' AND expires_at > ?""",
-                    (secret_hash, (now + SESSION_DURATION).isoformat(), invite_hash, now.isoformat()),
-                )
-                return secret if result.rowcount else None
+                yield connection
         except OperationalError as error:
             if str(error) != "database is locked":
                 raise
-            raise FamilyRedemptionDeferred() from error
+            raise FamilySessionWriteDeferred() from error
 
     def resolve(
         self, secret: str, *, record_activity: bool = False, renew_session: bool = False,
@@ -178,7 +184,7 @@ class FamilyAccess:
     def sign_out(self, secret: str) -> None:
         digest = _digest(secret)
         if digest is not None:
-            with self.repository.session() as connection:
+            with self._session_write() as connection:
                 connection.execute(
                     "DELETE FROM family_access WHERE secret_hash = ? AND kind = 'session'", (digest,),
                 )

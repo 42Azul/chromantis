@@ -304,6 +304,35 @@ class FamilyAccessTests(unittest.TestCase):
         self.assertIn("Max-Age=0", header)
         self.assertEqual(self.request("GET", "/auth/me", cookie=cookie)[0], 401)
 
+    def test_sign_out_retries_when_sqlite_is_busy_and_leaves_other_devices_signed_in(self):
+        self.start_server(trust_local_proxy=True, family_only=True)
+        proxy_headers = {"X-Forwarded-Proto": "https"}
+        origin = f"https://127.0.0.1:{self.address[1]}"
+        sessions = []
+        for label in ("First device", "Second device"):
+            _, code = self.app.family_access.invite(label)
+            status, issued, _ = self.request("POST", "/family/session", body={"code": code},
+                                             origin=origin, extra_headers=proxy_headers)
+            self.assertEqual(status, 200)
+            sessions.append(issued.split(";", 1)[0])
+        first, second = sessions
+
+        def sign_out():
+            return self.request("DELETE", "/family/session", cookie=first,
+                                origin=origin, extra_headers=proxy_headers)
+
+        with self.repository.write_transaction():
+            status, issued, body = sign_out()
+            self.assertEqual((status, issued), (503, None))
+            self.assertEqual(json.loads(body)["code"], "family_sign_out_deferred")
+            self.assertEqual(self.request("GET", "/years", cookie=first, extra_headers=proxy_headers)[0], 200)
+        status, issued, _ = sign_out()
+        self.assertEqual(status, 200)
+        self.assertIn("Max-Age=0", issued)
+        self.assertEqual(self.request("GET", "/years", cookie=first, extra_headers=proxy_headers)[0], 401)
+        self.assertEqual(self.request("GET", "/years", cookie=second, extra_headers=proxy_headers)[0], 200)
+        self.assertEqual(sign_out()[0], 200)
+
     def test_family_browses_an_exact_indexed_album_without_reading_photos(self):
         other_album = "2023/2023-01-05_beach_trip"
         extra_photo = ALBUM + "/another.jpg"

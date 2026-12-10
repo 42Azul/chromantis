@@ -54,6 +54,8 @@ Android solicita la renovación al navegar por HTTPS con una sesión vigente. Si
 
 Si la web familiar dice que el servidor está ocupado al canjear una invitación, espera unos instantes, pega el mismo código y pulsa **Entrar** de nuevo. El código conserva su caducidad original.
 
+Si el servidor no está disponible por el momento al salir desde Android o la web familiar, espera unos instantes y pulsa **Cerrar sesión** de nuevo. Cuando se completa el cierre, el servidor da por terminada la sesión de ese dispositivo.
+
 ## Comparte un solo álbum
 
 1. Entra como propietario y abre el álbum en **Archivo** (*Archive*).

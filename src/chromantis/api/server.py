@@ -29,7 +29,7 @@ from chromantis.app import ApplicationService, AuthOperationError
 from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
 from chromantis.app.recall import RefinementError
-from chromantis.db.family_access import FamilyRedemptionDeferred, FamilyRenewalDeferred, FamilySession, SESSION_SECONDS
+from chromantis.db.family_access import FamilyRenewalDeferred, FamilySession, FamilySessionWriteDeferred, SESSION_SECONDS
 from chromantis.parsing.path_parser import normalize_text
 from chromantis.source.adapters import ArchiveReadLimit
 from chromantis.source.scanner import ScanBusy
@@ -1088,7 +1088,7 @@ def make_api_handler(
                     return
                 try:
                     secret = app_service.family_access.redeem(body.get("code"))
-                except FamilyRedemptionDeferred:
+                except FamilySessionWriteDeferred:
                     self._write_json(503, {
                         "error": "El servidor está ocupado. Vuelve a intentarlo con el mismo código.",
                         "code": "family_redemption_deferred",
@@ -1100,7 +1100,14 @@ def make_api_handler(
                 cookie = self._family_cookie(secret, SESSION_SECONDS)
             else:
                 if family_secret:
-                    app_service.family_access.sign_out(family_secret)
+                    try:
+                        app_service.family_access.sign_out(family_secret)
+                    except FamilySessionWriteDeferred:
+                        self._write_json(503, {
+                            "error": "El servidor está ocupado. Vuelve a pulsar Cerrar sesión en unos instantes.",
+                            "code": "family_sign_out_deferred",
+                        })
+                        return
                 cookie = self._family_cookie("", 0)
             self._write_json(200, {"ok": True}, cookie)
 
