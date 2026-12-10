@@ -1,4 +1,5 @@
 import os
+from contextlib import ExitStack
 from pathlib import Path
 import subprocess
 import sys
@@ -11,12 +12,62 @@ from chromantis.app import ApplicationService
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
+from family_relay_fixture import serve
 
 
 COMMAND = Path(__file__).resolve().parents[1] / "scripts" / "check_setup.py"
 
 
 class CheckSetupTests(unittest.TestCase):
+    def test_setup_checks_the_family_listener_before_a_proxy_is_connected(self):
+        with tempfile.TemporaryDirectory() as temp, ExitStack() as servers:
+            root = Path(temp)
+            archive = root / "archive"
+            album = archive / "2024" / "20240101 - Synthetic"
+            album.mkdir(parents=True)
+            original = album / "synthetic.jpg"
+            original.write_bytes(b"synthetic fixture")
+            database = root / "index.db"
+            repository = Repository(str(database))
+            repository.init_schema()
+            ArchiveScanner(LocalArchiveSource(str(archive)), repository, PathParser()).scan()
+            service = ApplicationService(repository)
+            handler = make_api_handler(service, api_token="synthetic-local-setup-token", trust_local_proxy=True)
+            owner = servers.enter_context(serve(ApiServer(("127.0.0.1", 0), handler)))
+            family = servers.enter_context(ApiServer(("127.0.0.1", 0), handler))
+            config = root / ".env"
+            config.write_text(
+                f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={database}\nAPI_PORT={owner.server_port}\n"
+                "API_TOKEN=synthetic-local-setup-token\n", encoding="utf-8",
+            )
+            config_before = config.read_bytes()
+            database_before = database.read_bytes()
+            environment = {key: value for key, value in os.environ.items() if key in {"PATH", "SYSTEMROOT"}}
+
+            def check(port, exit_code, message):
+                result = subprocess.run([sys.executable, str(COMMAND), "--family-port", str(port)],
+                                        cwd=root, env=environment, capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, exit_code, result.stdout)
+                self.assertIn(message, result.stdout)
+                self.assertNotIn("synthetic-local-setup-token", result.stdout + result.stderr)
+
+            check(owner.server_port, 1, "puerto familiar distinto")
+            # A bound socket without a running HTTP server cannot satisfy the probe.
+            check(family.server_port, 1, "instancia familiar no responde")
+            servers.enter_context(serve(family))
+            check(family.server_port, 1, "El puerto no confirma el modo familiar")
+            family.RequestHandlerClass = make_api_handler(
+                service, api_token="synthetic-local-setup-token", family_only=True,
+            )
+            check(family.server_port, 1, "no acepta HTTPS del proxy local")
+            family.RequestHandlerClass = make_api_handler(
+                service, api_token="synthetic-local-setup-token", family_only=True, trust_local_proxy=True,
+            )
+            check(family.server_port, 0, "Instancia familiar lista para un proxy HTTPS local")
+            self.assertEqual(config.read_bytes(), config_before)
+            self.assertEqual(database.read_bytes(), database_before)
+            self.assertEqual(original.read_bytes(), b"synthetic fixture")
+
     def test_setup_check_recovers_from_fresh_installation_and_preserves_existing_state(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

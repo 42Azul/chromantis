@@ -82,6 +82,14 @@ En una máquina desechable para un ensayo autorizado, arranca una segunda instan
 API_PORT=8789 API_TRUST_LOCAL_PROXY=true .venv/bin/python scripts/run_api.py --family-only
 ```
 
+En otra terminal, comprueba el puerto familiar antes de conectar el proxy HTTPS.
+
+```bash
+.venv/bin/python scripts/check_setup.py --family-port 8789
+```
+
+La comprobación se ejecuta en la interfaz de bucle local. Simula una petición HTTPS del proxy y comprueba que la instancia rechaza las consultas anónimas al archivo y la autenticación por token de API. Si indica un problema, corrige el puerto, el modo de la instancia o el ajuste de confianza en el proxy y vuelve a ejecutarla. Una vez conectado el proxy, usa **Comprobar dirección** en Android para probar la dirección HTTPS que usará la familia.
+
 Apunta el proxy HTTPS a esta instancia. Vincula Android o la web familiar con una invitación del panel privado. La instancia familiar admite estas sesiones y los enlaces existentes a álbumes individuales. Los tokens de API siguen funcionando en la instancia privada. Si las miniaturas están habilitadas, cada instancia usa su propia caché con el límite configurado.
 
 Documentación de los proveedores consultada el 8 de diciembre de 2026.

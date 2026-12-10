@@ -9,12 +9,16 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "src"))
 
-from chromantis.app.owner_status import read_owner_status
+from chromantis.app.owner_status import check_family_listener, read_owner_status
 from chromantis.config import AppConfig
 
 
 def main() -> int:
-    argparse.ArgumentParser(description=__doc__).parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--family-port", type=int, help="Comprueba también la instancia familiar en este puerto local.")
+    args = parser.parse_args()
+    if args.family_port is not None and not 1 <= args.family_port <= 65535:
+        parser.error("--family-port debe estar entre 1 y 65535.")
     try:
         config = AppConfig.from_env()
     except (ValueError, OSError):
@@ -57,6 +61,18 @@ def main() -> int:
     elif state.api_responding:
         print("La API no confirma la autenticación. Reiníciala con la configuración actual y vuelve a comprobar.")
     ready = archive_ready and state.sqlite_readable and bool(state.indexed_at) and auth_configured and auth_verified
+    if args.family_port is not None:
+        status = ("private_port" if args.family_port == config.api_port else
+                  check_family_listener(args.family_port))
+        messages = {
+            "private_port": "Indica un puerto familiar distinto del API_PORT privado.",
+            "unavailable": "La instancia familiar no responde. Revisa el puerto e inicia run_api.py --family-only.",
+            "proxy": "La instancia familiar no acepta HTTPS del proxy local. Revisa API_TRUST_LOCAL_PROXY.",
+            "family_mode": "El puerto no confirma el modo familiar. Inicia esa instancia con run_api.py --family-only.",
+            "ready": "Instancia familiar lista para un proxy HTTPS local. Requiere una sesión o un enlace de álbum.",
+        }
+        print(messages[status])
+        ready = ready and status == "ready"
     if ready:
         print("Comprobación local superada. El acceso HTTPS desde el móvil se comprueba por separado.")
     return 0 if ready else 1

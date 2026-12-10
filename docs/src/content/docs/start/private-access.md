@@ -82,6 +82,14 @@ On a disposable host for an approved trial, start a separate API listener for th
 API_PORT=8789 API_TRUST_LOCAL_PROXY=true .venv/bin/python scripts/run_api.py --family-only
 ```
 
+In a second terminal, check the family port before connecting the HTTPS proxy.
+
+```bash
+.venv/bin/python scripts/check_setup.py --family-port 8789
+```
+
+The check uses loopback only. It simulates an HTTPS request from the proxy and checks that the listener rejects anonymous archive access and API token authentication. If the check reports a problem, correct the port, the listener mode or the proxy trust setting and run it again. Once the proxy is connected, use **Check address** in Android to test the family's actual HTTPS address.
+
 Point the HTTPS proxy at this listener. Pair Android or the family web with an invitation from the private dashboard. The family listener accepts these sessions and existing individual album links. API tokens keep working on the private API. When thumbnails are enabled, each listener uses its own cache with the configured size limit.
 
 Provider documentation reviewed on December 8, 2026.

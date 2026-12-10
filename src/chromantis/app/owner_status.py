@@ -41,13 +41,34 @@ def family_api_requires_auth(port: int) -> bool:
     return _check_api(port, "/api/v1/archive-status", 401, {"error": "Unauthorized"})
 
 
-def _check_api(port: int, path: str, status: int, payload: dict[str, str]) -> bool:
+def check_family_listener(port: int) -> str:
+    health = "/api/v1/health"
+    if not _check_api(port, health, 200, {"status": "ok"}):
+        return "unavailable"
+    proxy = {"Host": "chromantis-trial.invalid", "X-Forwarded-Proto": "https"}
+    if not _check_api(port, health, 200, {"status": "ok"}, headers=proxy):
+        return "proxy"
+    if not (
+        _check_api(port, "/api/v1/archive-status", 401, {"error": "Unauthorized"}, headers=proxy)
+        and _check_api(port, health, 403, {"code": "family_session_required"},
+                       headers={**proxy, "Authorization": "Bearer chromantis-local-check"})
+    ):
+        return "family_mode"
+    return "ready"
+
+
+def _check_api(
+    port: int, path: str, status: int, payload: dict[str, str], *, headers: dict[str, str] | None = None,
+) -> bool:
     if not 1 <= port <= 65535:
         return False
     with closing(HTTPConnection("127.0.0.1", port, timeout=1)) as connection:
         try:
-            connection.request("GET", path)
+            connection.request("GET", path, headers=headers or {})
             response = connection.getresponse()
-            return response.status == status and json.loads(response.read(256)) == payload
+            if response.status != status:
+                return False
+            body = json.loads(response.read(256))
+            return isinstance(body, dict) and all(body.get(key) == value for key, value in payload.items())
         except (OSError, HTTPException, ValueError):
             return False
