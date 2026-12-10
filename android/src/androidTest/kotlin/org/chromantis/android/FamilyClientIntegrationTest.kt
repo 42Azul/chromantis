@@ -90,8 +90,14 @@ class FamilyClientIntegrationTest {
 
         val restored = ChromantisApi(origin, store.restore(origin))
         assertEquals(640, restored.photo(photo.path).width)
-        restored.signOut()
-        expectStatus(401) { restored.photo(photo.path) }
+        val otherDevice = guest.signIn(config.getString("other_relay_code"))
+        val busySignOut = expectStatus(503) { restored.signOut() }
+        assertEquals(R.string.server_temporarily_unavailable, errorLabel(busySignOut))
+        val afterFailedSignOut = ChromantisApi(origin, store.restore(origin))
+        assertEquals(640, afterFailedSignOut.photo(photo.path).width)
+        afterFailedSignOut.signOut()
+        expectStatus(401) { afterFailedSignOut.photo(photo.path) }
+        assertEquals(640, otherDevice.photo(photo.path).width)
     }
 
     private fun withFixture(action: suspend (JSONObject, FamilySessionStore) -> Unit) =

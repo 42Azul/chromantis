@@ -55,19 +55,20 @@ def main():
             original_expiry = None
             relay_repository = Repository(relay_db)
             relay_access = FamilyAccess(relay_repository)
-            first_redemption = True
+            _, other_relay_invite = relay_access.invite("Second Android device")
+            busy_once = {"POST", "DELETE"}
 
-            class BusyFirstRedemption(upstream.RequestHandlerClass):
+            class BusySessionWrites(upstream.RequestHandlerClass):
                 def _handle_family_session(self, body, family_secret):
-                    nonlocal first_redemption
-                    if first_redemption and self.command == "POST" and body.get("code") == relay_invite:
-                        first_redemption = False
+                    is_test_write = body.get("code") == relay_invite if self.command == "POST" else family_secret
+                    if self.command in busy_once and is_test_write:
+                        busy_once.remove(self.command)
                         with relay_repository.write_transaction():
                             super()._handle_family_session(body, family_secret)
                         return
                     super()._handle_family_session(body, family_secret)
 
-            upstream.RequestHandlerClass = BusyFirstRedemption
+            upstream.RequestHandlerClass = BusySessionWrites
 
             def pause_after_first_photo(path, status):
                 nonlocal paused_once, original_expiry
@@ -99,6 +100,7 @@ def main():
                 'launcher_code': launcher_invite,
                 'relay_origin': 'https://10.0.2.2:8445',
                 'relay_code': relay_invite,
+                'other_relay_code': other_relay_invite,
                 'certificate': Path(args.cert).read_text(),
             }))
             print('Synthetic index-only, visual and relay HTTPS fixtures ready.', flush=True)
