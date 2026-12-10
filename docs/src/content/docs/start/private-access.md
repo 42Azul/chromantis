@@ -70,7 +70,7 @@ The loopback prototype exercises invitation redemption, a photo request, pausing
 python -m unittest discover -s tests -p test_family_relay.py -v
 ```
 
-Android CI also runs the existing HTTPS client through the local relay. It opens a synthetic photo, receives a temporary 503 and uses the stored session to open the photo again after access resumes. This verifies recovery in the emulator. Switching between Wi-Fi and mobile data still needs a physical phone and an approved test endpoint.
+Android CI runs the existing HTTPS client through the family-only listener and local relay. A concurrent SQLite write temporarily delays pairing. Android retries with the same code, opens a synthetic photo and uses the stored session to open it again after a temporary pause. These checks run in the emulator. Switching between Wi-Fi and mobile data still needs a physical phone and an approved test endpoint.
 
 For a manual rehearsal, follow the [synthetic emulator setup](../../use/android/#test-with-a-synthetic-archive) and add `--relay` to the fixture command. Use the same emulator address and the new one-time code. The local relay starts paused.
 

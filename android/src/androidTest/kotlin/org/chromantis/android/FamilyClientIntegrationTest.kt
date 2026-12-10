@@ -74,6 +74,8 @@ class FamilyClientIntegrationTest {
         val guest = ChromantisApi(origin)
         assertEquals(FamilyAddressStatus.READY, guest.checkFamilyAddress())
         val code = config.getString("relay_code")
+        val busy = expectStatus(503) { guest.signIn(code) }
+        assertEquals(R.string.server_temporarily_unavailable, signInErrorLabel(busy))
         val signedIn = guest.signIn(code)
         expectStatus(401) { guest.signIn(code) }
         assertTrue(store.save(origin, signedIn.secret!!))

@@ -116,6 +116,7 @@ def open_fixture(
             export_reader=lambda path, limit: source.read_bytes(path, max_bytes=limit),
             thumbnails=None if index_only else build_thumbnail_cache(db, 8, source),
             trust_local_proxy=behind_local_proxy,
+            family_only=behind_local_proxy,
         )
         with ApiServer((bind, port), handler) as server:
             if not behind_local_proxy:

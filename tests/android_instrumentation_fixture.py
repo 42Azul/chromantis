@@ -55,6 +55,19 @@ def main():
             original_expiry = None
             relay_repository = Repository(relay_db)
             relay_access = FamilyAccess(relay_repository)
+            first_redemption = True
+
+            class BusyFirstRedemption(upstream.RequestHandlerClass):
+                def _handle_family_session(self, body, family_secret):
+                    nonlocal first_redemption
+                    if first_redemption and self.command == "POST" and body.get("code") == relay_invite:
+                        first_redemption = False
+                        with relay_repository.write_transaction():
+                            super()._handle_family_session(body, family_secret)
+                        return
+                    super()._handle_family_session(body, family_secret)
+
+            upstream.RequestHandlerClass = BusyFirstRedemption
 
             def pause_after_first_photo(path, status):
                 nonlocal paused_once, original_expiry

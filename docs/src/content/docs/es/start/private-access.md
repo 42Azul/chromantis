@@ -70,7 +70,7 @@ El prototipo local comprueba el canje de una invitación, la apertura de una fot
 python -m unittest discover -s tests -p test_family_relay.py -v
 ```
 
-La verificación de Android en CI también usa el cliente HTTPS de la app a través del proxy local. Abre una foto sintética, recibe un 503 temporal y usa la sesión guardada para volver a abrir la foto cuando se reanuda el acceso. Esta recuperación se verifica en el emulador. Para comprobar el cambio entre Wi-Fi y datos móviles hace falta un teléfono físico y un punto de acceso de prueba autorizado.
+La verificación de Android en CI usa el cliente HTTPS de la app a través de la instancia familiar y el proxy local. Una escritura concurrente en SQLite retrasa el emparejado. Android reintenta con el mismo código, abre una foto sintética y usa la sesión guardada para volver a abrirla después de una pausa temporal. Estas comprobaciones se hacen en el emulador. Para comprobar el cambio entre Wi-Fi y datos móviles hace falta un teléfono físico y un punto de acceso de prueba autorizado.
 
 Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sintéticas](../../use/android/#prueba-con-un-archivo-sintético) y añade `--relay` al comando de prueba. Usa la misma dirección del emulador y el nuevo código de un solo uso. El proxy local arranca en pausa.
 
