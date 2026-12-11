@@ -167,16 +167,27 @@ if "$preview"; then
 fi
 
 mkdir -p data
-lock_file=data/nas.lock
-if "$start_family_api"; then lock_file=data/family-api.lock; fi
-exec 9>"$lock_file"
-if ! flock -n 9; then
-    if "$start_family_api"; then
-        echo "La instancia familiar ya está en ejecución en este directorio." >&2
-    else
-        echo "Chromantis is already running or being configured in this checkout." >&2
+if ! "$resume_index"; then
+    lock_file=data/nas.lock
+    if "$start_family_api"; then lock_file=data/family-api.lock; fi
+    exec 9>"$lock_file"
+    if ! flock -n 9; then
+        if "$start_family_api"; then
+            echo "La instancia familiar ya está en ejecución en este directorio." >&2
+        else
+            echo "Chromantis is already running or being configured in this checkout." >&2
+        fi
+        exit 1
     fi
-    exit 1
+fi
+
+if "$setup" || "$resume_index"; then
+    # Setup can change .env or Python. A running API only holds its runtime lock.
+    exec 8>data/nas-setup.lock
+    if ! flock -n 8; then
+        echo "Ya hay una instalación o indexación en marcha. Espera a que termine." >&2
+        exit 1
+    fi
 fi
 
 venv=.venv
@@ -226,11 +237,11 @@ if "$resume_index" && ! "$python" -c 'import sys; assert sys.version_info >= (3,
 fi
 
 if "$setup" || "$resume_index"; then
-    if ! { "$python" scripts/init_db.py &&
-           "$python" scripts/reindex_source.py --incremental --progress-every 500; }; then
+    if ! "$python" scripts/reindex_source.py --incremental --progress-every 500; then
         echo "No se completó el índice. Corrige el error anterior y ejecuta bash scripts/setup_nas.sh --resume-index." >&2
         exit 1
     fi
+    exec 8>&-
 fi
 
 if [[ "${config_args[0]:-}" == --family ]]; then

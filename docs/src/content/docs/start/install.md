@@ -57,7 +57,9 @@ The setup script creates a virtual environment, writes a private `.env` with a s
 
 Preview mode uses an existing Python 3.10 or newer. It reads local configuration, checks the local archive directory when configured, and lists changes without showing credential values. Once you are happy with the preview, run the usual setup command to apply it.
 
-If setup saved `.env` and then failed during indexing, fix the reported error and run `--resume-index`. It reuses the saved configuration and prepared Python environment, initializes SQLite if needed, and runs an incremental scan. After the scan passes, use `--start-only` to launch the API and bot.
+If setup saved `.env` and then failed during indexing, fix the reported error and run `--resume-index`. It reuses the saved configuration and prepared Python environment, initializes SQLite if needed, and runs an incremental scan. If the API and bot were stopped, start them with `--start-only` after the scan passes.
+
+If the API or bot is already running, you can leave it on while you reindex. If setup or another index scan is in progress, wait for it to finish before retrying.
 
 Use `--start-api-only` if your family uses Android or the web and the Telegram bot is unavailable or optional for you. The command keeps the API in the foreground with the saved address and SQLite index. Stop it with Ctrl+C. Family members can reopen the app with their existing valid sessions after restarting the service.
 

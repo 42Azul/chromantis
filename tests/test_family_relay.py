@@ -11,6 +11,7 @@ from pathlib import Path
 from queue import Queue
 import shutil
 import socket
+import sqlite3
 import ssl
 import subprocess
 import sys
@@ -133,7 +134,7 @@ class FamilyRelayTests(unittest.TestCase):
             shutil.copytree(project / "src", root / "src")
             scripts = root / "scripts"
             scripts.mkdir()
-            for name in ("setup_nas.sh", "run_api.py", "init_db.py", "reindex_source.py"):
+            for name in ("setup_nas.sh", "run_api.py", "reindex_source.py"):
                 shutil.copyfile(project / "scripts" / name, scripts / name)
             bin_dir = root / ".venv" / "bin"
             bin_dir.mkdir(parents=True)
@@ -191,8 +192,9 @@ class FamilyRelayTests(unittest.TestCase):
                 self.assertEqual(db.read_bytes(), unindexed)
 
             scan = [sys.executable, "scripts/reindex_source.py"]
-            first_scan = ["bash", "scripts/setup_nas.sh", "--resume-index"] if family_only else scan
-            subprocess.run(first_scan, cwd=root, env=env, check=True, capture_output=True, timeout=5)
+            resume = ["bash", "scripts/setup_nas.sh", "--resume-index"]
+            subprocess.run(resume if family_only else scan, cwd=root, env=env,
+                           check=True, capture_output=True, timeout=5)
             if family_only:
                 offline = root / "offline-photos"
                 archive.rename(offline)
@@ -273,6 +275,39 @@ class FamilyRelayTests(unittest.TestCase):
                     self.assertIn("Secure", headers["Set-Cookie"].split("; "))
                     session = {"Cookie": headers["Set-Cookie"].partition(";")[0]}
                     self.assertEqual(through_relay(image_route, headers=session)[2], original)
+                    if family_only:
+                        new_photo = photo.with_name("new.jpg")
+                        new_content = b"synthetic new photo"
+                        new_photo.write_bytes(new_content)
+                        new_route = "/api/v1/image?" + urlencode({"path": new_photo.relative_to(archive).as_posix()})
+                        self.assertEqual(through_relay(new_route, headers=session)[0], 404)
+
+                        busy = subprocess.run(
+                            ["flock", str(root / "data" / "nas-setup.lock"), *resume],
+                            cwd=root, env=env, capture_output=True, text=True, timeout=5,
+                        )
+                        self.assertEqual(busy.returncode, 1)
+                        self.assertIn("Ya hay una instalación o indexación", busy.stderr)
+                        self.assertEqual(repository.archive_index_status(), before)
+
+                        scan_lock = db.with_name(db.name + ".scan.lock")
+                        with closing(sqlite3.connect(scan_lock)) as active_scan:
+                            active_scan.execute("BEGIN IMMEDIATE")
+                            busy_scan = subprocess.run(resume, cwd=root, env=env, capture_output=True,
+                                                       text=True, timeout=5)
+                        self.assertEqual(busy_scan.returncode, 1)
+                        self.assertIn("An index scan is already running", busy_scan.stderr)
+                        self.assertEqual(repository.archive_index_status(), before)
+
+                        resumed = subprocess.run(resume, cwd=root, env=env, capture_output=True,
+                                                 text=True, timeout=5)
+                        self.assertEqual(resumed.returncode, 0, resumed.stderr)
+                        before = repository.archive_index_status()
+                        self.assertEqual(before["sync_status"], "succeeded")
+                        self.assertEqual(health(api_port), 200)
+                        status, _, payload = through_relay(new_route, headers=session)
+                        self.assertEqual((status, payload), (200, new_content))
+                        self.assertEqual(new_photo.read_bytes(), new_content)
                 with self.assertRaises(ConnectionRefusedError):
                     health(port)
                 if family_only:
