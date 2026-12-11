@@ -95,6 +95,8 @@ mkdir -p backups
 
 La copia en línea incluye los cambios confirmados del registro WAL y muestra el tamaño y el resumen SHA-256. Contiene datos privados del índice y del etiquetado, incluidos los registros de acceso. Guarda una copia privada fuera del NAS. Haz por separado las copias de las fotos originales y de la configuración local.
 
+Si dos operaciones eligen el mismo destino, el primer archivo completo conserva ese nombre y el otro comando indica que ya está ocupado. Crea y restaura en un sistema de archivos local que admita enlaces duros. Si hace falta, copia después el archivo verificado a tu unidad de copias.
+
 ## Restaura en un archivo nuevo
 
 ```bash

@@ -95,6 +95,8 @@ mkdir -p backups
 
 The online backup includes committed WAL changes and prints the size and SHA-256 digest. The backup contains private index and curation data, including access records. Keep a private copy outside the NAS. Back up your original photos and local configuration separately.
 
+If two operations choose the same output name, the first completed file keeps that name and the other command reports a conflict. Create and restore to a local filesystem that supports hard links, then copy the verified backup to your private backup drive if needed.
+
 ## Restore to a new file
 
 ```bash

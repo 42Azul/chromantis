@@ -1,10 +1,11 @@
 from __future__ import annotations
 
+from contextlib import closing
 import hashlib
 import os
 import sqlite3
 import tempfile
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 
@@ -57,7 +58,7 @@ def verify_backup(path: str | Path) -> DatabaseBackup:
     backup = Path(path)
     if not backup.is_file():
         raise FileNotFoundError(f"Database backup not found: {backup}")
-    with _read_only_connection(backup) as connection:
+    with closing(_read_only_connection(backup)) as connection:
         _validate(connection)
     return _summary(backup)
 
@@ -76,23 +77,26 @@ def _copy_database(source: Path, destination: Path, *, migrate: bool) -> Databas
     os.close(handle)
     temporary = Path(temporary_name)
     try:
-        with _read_only_connection(source) as source_connection:
+        with closing(_read_only_connection(source)) as source_connection:
             _validate(source_connection)
-            with sqlite3.connect(temporary) as target_connection:
+            with closing(sqlite3.connect(temporary)) as target_connection:
                 source_connection.backup(target_connection)
         if migrate:
             repository = Repository(str(temporary))
             repository.init_schema()
             # A snapshot cannot tell which grants were revoked after it was taken.
-            with repository.write_transaction() as connection:
+            with closing(repository.connect()) as connection, connection:
                 connection.execute("DELETE FROM family_access")
                 connection.execute("DELETE FROM album_shares")
-        verify_backup(temporary)
-        os.replace(temporary, destination)
-        return _summary(destination)
-    except Exception:
+        verified = verify_backup(temporary)
+        # Publish the verified SQLite file only if no other writer took this name.
+        try:
+            os.link(temporary, destination)
+        except FileExistsError:
+            raise FileExistsError(f"Refusing to overwrite existing file: {destination}") from None
+        return replace(verified, path=destination)
+    finally:
         temporary.unlink(missing_ok=True)
-        raise
 
 
 def create_backup(database: str | Path, destination: str | Path) -> DatabaseBackup:

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from http.client import HTTPConnection
 import json
@@ -7,7 +8,9 @@ from pathlib import Path
 import subprocess
 import sys
 import tempfile
+from threading import Barrier
 import unittest
+from unittest.mock import patch
 from urllib.parse import urlencode
 
 from chromantis.api import ApiServer, make_api_handler
@@ -128,6 +131,40 @@ class DatabaseBackupTests(unittest.TestCase):
 
         self.assertEqual(verify_backup(backup), summary)
         self.assertEqual(self.database.read_bytes(), original_db)
+        self.assertEqual(self.photo.read_bytes(), self.original)
+
+    def test_concurrent_backup_and_restore_keep_the_first_complete_database(self) -> None:
+        previous = self.root / "previous.sqlite"
+        create_backup(self.database, previous)
+        destination = self.root / "shared-name.sqlite"
+        verified = Barrier(2, timeout=5)
+
+        def verify_before_publication(path):
+            result = verify_backup(path)
+            verified.wait()
+            return result
+
+        with patch("chromantis.db.backup.verify_backup", side_effect=verify_before_publication):
+            with ThreadPoolExecutor(max_workers=2) as workers:
+                pending = (
+                    workers.submit(create_backup, self.database, destination),
+                    workers.submit(restore_backup, previous, destination),
+                )
+                completed, conflicts = [], []
+                for operation in pending:
+                    try:
+                        completed.append(operation.result(timeout=10))
+                    except FileExistsError as error:
+                        conflicts.append(error)
+        (winner,) = completed
+        (conflict,) = conflicts
+        self.assertIn("Refusing to overwrite existing file", str(conflict))
+        self.assertEqual(verify_backup(destination), winner)
+        self.assertEqual(list(self.root.glob(".shared-name.sqlite.*.tmp")), [])
+
+        recovered = restore_backup(destination, self.root / "recovered.sqlite")
+        app = ApplicationService(Repository(str(recovered.path)), static_owner_chat_ids=(10,))
+        self.assertEqual(app.get_album_review(10, path=ALBUM)["title"], "Comida familiar")
         self.assertEqual(self.photo.read_bytes(), self.original)
 
     def test_commands_refuse_overwrite_and_reject_unrelated_sqlite(self) -> None:
