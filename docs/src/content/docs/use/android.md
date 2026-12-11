@@ -232,6 +232,8 @@ On Android 10 and newer, **Guardar selección** saves the marked originals to **
 
 If the server cannot be reached, check connectivity and, if you use a private network, check that it is available. Then select **Retry** on the current screen. You do not need to pair again for a temporary outage. A certificate error is reported separately; retrying does not bypass HTTPS checks. An expired or revoked session still requires a new invitation.
 
+If the local photo archive is temporarily disconnected, folder browsing can continue using the index. When the archive returns, tap **Reintentar** in the photo viewer to reopen the original with the same session.
+
 If Android says the server is temporarily unavailable, wait a moment and retry from the same screen. During pairing, use **Comprobar dirección** or **Entrar** again with the same address.
 
 If a proxy temporarily rejects a request while you are signed in, choose **Retry**. Android keeps the current session and asks for a new invitation when the Chromantis service confirms that access has expired or been revoked.

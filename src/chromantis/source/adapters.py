@@ -6,6 +6,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from ftplib import FTP, all_errors, error_perm
+from itertools import chain
+from os import scandir
 from pathlib import Path, PurePosixPath
 from typing import Iterator, Protocol
 
@@ -13,6 +15,17 @@ logger = logging.getLogger(__name__)
 
 MAX_SCAN_DEPTH = 2
 YEAR_DIR_RE = re.compile(r"^\d{4}(?:\(\d+\))?$")
+
+
+def local_archive_layout(root: str | Path) -> str:
+    with scandir(root) as entries:
+        first = next(entries, None)
+        if first is None:
+            return "empty"
+        if any(YEAR_DIR_RE.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)
+               for entry in chain((first,), entries)):
+            return "ready"
+        return "missing_years"
 
 
 class ArchiveReadLimit(ValueError):
@@ -351,11 +364,19 @@ class LocalArchiveSource:
 
     def read_bytes(self, relative_path: str, *, max_bytes: int | None = None) -> bytes:
         path = self._absolute_path(relative_path)
-        if max_bytes is None:
-            return path.read_bytes()
-        with path.open("rb") as source:
-            content = source.read(max_bytes + 1)
-        if len(content) > max_bytes:
+        try:
+            with path.open("rb") as source:
+                content = source.read() if max_bytes is None else source.read(max_bytes + 1)
+        except FileNotFoundError as error:
+            # Successful reads never need to inspect the archive layout.
+            try:
+                layout = local_archive_layout(self.root_path)
+            except FileNotFoundError:
+                raise OSError("Local archive is unavailable.") from error
+            if layout != "ready":
+                raise OSError("Local archive is unavailable.") from error
+            raise
+        if max_bytes is not None and len(content) > max_bytes:
             raise ArchiveReadLimit("Archive file exceeds the read limit.")
         return content
 

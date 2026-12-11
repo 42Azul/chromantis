@@ -145,12 +145,14 @@ class CheckSetupTests(unittest.TestCase):
                     self.assertIn("Archivo local inaccesible", missing_archive.stdout)
                     self.assertNotIn(str(archive), missing_archive.stdout)
                     self.assertFalse(archive.exists())
+                    self.assertEqual(open_photo()[0], 502)
 
                     archive.mkdir()
                     empty_mount = run()
                     self.assertEqual(empty_mount.returncode, 1)
                     self.assertIn("Archivo local vacío", empty_mount.stdout)
                     self.assertEqual(list(archive.iterdir()), [])
+                    self.assertEqual(open_photo()[0], 502)
 
                     (archive / "lost+found").mkdir()
                     (archive / "2024").touch()

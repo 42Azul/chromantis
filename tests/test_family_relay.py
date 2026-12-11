@@ -318,6 +318,24 @@ class FamilyRelayTests(unittest.TestCase):
                     self.assertEqual((status, payload), (200, original))
                     self.assertEqual(headers["Cache-Control"], "no-store")
                     self.assertEqual(through_relay(image_route)[0], 401)
+                    if family_only:
+                        offline = root / "offline-photos"
+                        archive.rename(offline)
+                        archive.mkdir()
+                        status, headers, payload = through_relay(image_route, headers=session)
+                        self.assertEqual((status, json.loads(payload)), (502, {"error": "Archive unavailable"}))
+                        self.assertEqual(headers["Cache-Control"], "no-store")
+                        self.assertNotIn("Set-Cookie", headers)
+                        self.assertEqual(through_relay("/api/v1/years", headers=session)[0], 200)
+                        self.assertEqual(through_relay(image_route)[0], 401)
+                        archive.rmdir()
+                        offline.rename(archive)
+                        self.assertEqual(through_relay(image_route, headers=session)[2], original)
+
+                        moved_photo = root / "removed.jpg"
+                        photo.rename(moved_photo)
+                        self.assertEqual(through_relay(image_route, headers=session)[0], 404)
+                        moved_photo.rename(photo)
                     self.assertTrue(access.revoke(access_id))
                     self.assertEqual(through_relay(image_route, headers=session)[0], 401)
                 if family_only:

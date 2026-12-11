@@ -53,6 +53,8 @@ def main():
             enabled.set()
             paused_once = False
             original_expiry = None
+            relay_archive = Path(relay_db).parent / "archive"
+            disconnected_archive = relay_archive.with_name("disconnected")
             relay_repository = Repository(relay_db)
             relay_access = FamilyAccess(relay_repository)
             _, other_relay_invite = relay_access.invite("Second Android device")
@@ -84,8 +86,11 @@ def main():
                             raise AssertionError("Android browsing did not extend the saved session.")
                         paused_once = True
                         enabled.clear()
-                    elif status == 401:
+                    elif status == 401 and not enabled.is_set():
+                        relay_archive.rename(disconnected_archive)
                         enabled.set()
+                    elif status == 502 and disconnected_archive.exists():
+                        disconnected_archive.rename(relay_archive)
 
             for fixture in (ui_server, upstream, family_relay(
                 upstream.server_port, tls, enabled, port=8445, before_response=pause_after_first_photo,

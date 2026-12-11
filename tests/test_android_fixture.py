@@ -123,13 +123,13 @@ class AndroidFixtureTests(unittest.TestCase):
         request("GET", "/folders", 400, params={"name": "x" * 121})
         uncached = {"path": second["items"][1]["path"]}
         cover = {"path": "2003(2)/album_00"}
-        request("GET", "/thumbnail", 404, params=uncached)
-        request("GET", "/album-cover", 404, params=cover)
+        request("GET", "/thumbnail", 502, params=uncached)
+        request("GET", "/album-cover", 502, params=cover)
         cached = request("GET", "/thumbnail", params={"path": photo})
         self.assertTrue(cached.startswith(b"\xff\xd8"))
-        request("GET", "/image", 404, params={"path": photo})
-        request("POST", "/photo-export", 404, body=selection)
-        request("POST", "/photo-export", 404, body=large_album)
+        request("GET", "/image", 502, params={"path": photo})
+        request("POST", "/photo-export", 502, body=selection)
+        request("POST", "/photo-export", 502, body=large_album)
         offline, _ = request("GET", "/album-images", params={"path": album, "limit": 30, "offset": 30})
         self.assertEqual(offline, second)
         catalog, _ = request("GET", "/album-tags", params={"limit": 1})

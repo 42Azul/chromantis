@@ -891,8 +891,13 @@ async function openPhoto(item, filename, previewURL, fetchOriginal, spanish) {
     message("original-status");
   } catch (error) {
     if (request.signal.aborted || originalRequest !== request) return;
-    if (error.status === 502) archiveHealth(true);
-    message("original-status", spanish ? "No se pudo abrir el original." : "Could not open the original.");
+    if (error.status === 502) {
+      archiveHealth(true);
+      message("original-status", spanish ? "El archivo no está disponible. Vuelve a abrir la foto en unos instantes."
+        : "The archive is unavailable. Reopen this photo in a moment.");
+    } else {
+      message("original-status", spanish ? "No se pudo abrir el original." : "Could not open the original.");
+    }
   }
 }
 

@@ -56,8 +56,9 @@ class FamilyClientIntegrationTest {
                 client.tagCatalog(photos = true, name = "ROMÉ", offset = 0).items.single()
             assertEquals(CatalogTag("romeria", 1), photoLabel)
             assertEquals(photoPath, client.taggedPhotos(photoLabel.label, 0).entries.single().path)
-            // No archive is mounted: metadata works, opening a photo fails explicitly.
-            expectStatus(404) { client.photo(second.entries.first().path) }
+            // The archive is disconnected; indexed metadata still works.
+            val unavailable = expectStatus(502) { client.photo(second.entries.first().path) }
+            assertEquals(R.string.server_temporarily_unavailable, errorLabel(unavailable))
             val ana = client.people().single { "Anita" in it.aliases }
             val review = client.review(album.path, 0)!!
             client.saveReview(review, review.people + ana.id, "", emptyMap())
@@ -92,6 +93,8 @@ class FamilyClientIntegrationTest {
         assertEquals(R.string.server_temporarily_unavailable, errorLabel(pause))
 
         val restored = ChromantisApi(origin, store.restore(origin))
+        val outage = expectStatus(502) { restored.photo(photo.path) }
+        assertEquals(R.string.server_temporarily_unavailable, errorLabel(outage))
         assertEquals(640, restored.photo(photo.path).width)
         val otherDevice = guest.signIn(config.getString("other_relay_code"))
         val busySignOut = expectStatus(503) { restored.signOut() }

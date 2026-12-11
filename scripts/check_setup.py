@@ -2,8 +2,6 @@
 
 import argparse
 from datetime import datetime
-from itertools import chain
-from os import scandir
 from pathlib import Path
 import sys
 
@@ -12,7 +10,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from chromantis.app.owner_status import check_family_listener, read_owner_status
 from chromantis.config import AppConfig, resolve_family_api_port
-from chromantis.source.adapters import YEAR_DIR_RE
+from chromantis.source.adapters import local_archive_layout
 
 
 def main() -> int:
@@ -53,17 +51,11 @@ def main() -> int:
     archive_issue = None
     if config.source_type == "local":
         try:
-            with scandir(config.source_root) as entries:
-                first = next(entries, None)
-                if first is None:
-                    archive_issue = "Archivo local vacío. Comprueba que el volumen de fotos esté montado."
-                elif not any(
-                    YEAR_DIR_RE.fullmatch(entry.name) and entry.is_dir(follow_symlinks=False)
-                    for entry in chain((first,), entries)
-                ):
-                    archive_issue = (
-                        "Archivo local sin carpetas por año. Comprueba el montaje y SOURCE_ROOT."
-                    )
+            layout = local_archive_layout(config.source_root)
+            if layout == "empty":
+                archive_issue = "Archivo local vacío. Comprueba que el volumen de fotos esté montado."
+            elif layout == "missing_years":
+                archive_issue = "Archivo local sin carpetas por año. Comprueba el montaje y SOURCE_ROOT."
         except OSError:
             archive_issue = "Archivo local inaccesible. Comprueba el montaje, SOURCE_ROOT y los permisos."
         print(archive_issue or "Directorio del archivo local accesible. Se encontraron carpetas por año.")

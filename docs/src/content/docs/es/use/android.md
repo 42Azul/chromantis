@@ -232,6 +232,8 @@ En Android 10 o posterior, **Guardar selección** copia las fotos marcadas a **P
 
 Si no se puede conectar con el servidor, comprueba la conexión y, si usas una red privada, que esté disponible. Después pulsa **Reintentar** en la pantalla actual. Una interrupción temporal no requiere volver a vincular la app. Los errores de certificado se muestran por separado; reintentar no omite las comprobaciones HTTPS. Una sesión caducada o revocada sigue requiriendo una nueva invitación.
 
+Si el archivo local de fotos se desconecta temporalmente, puedes seguir navegando por las carpetas del índice. Cuando vuelva a estar disponible, pulsa **Reintentar** en el visor para abrir el original con la misma sesión.
+
 Si Android indica que el servidor no está disponible por el momento, espera unos instantes y reintenta desde la misma pantalla. Durante el emparejamiento, vuelve a pulsar **Comprobar dirección** o **Entrar** con la misma dirección.
 
 Si el proxy rechaza temporalmente una solicitud con la sesión iniciada, pulsa **Reintentar**. Android conserva la sesión y pide una nueva invitación cuando el servicio de Chromantis confirma que el acceso ha caducado o se ha revocado.

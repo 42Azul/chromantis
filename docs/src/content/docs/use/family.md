@@ -15,6 +15,8 @@ In a family session, open **Buscar álbumes** to browse by year or search by fol
 
 Choose **Explorar por año** to see the indexed years and their album and photo counts. Open a year, then an album. **Página siguiente** shows more albums and **Volver a años** returns to the year list. After reviewing an album, **Volver a resultados** restores the same page. This navigation works with the photo archive disconnected.
 
+If the local photo archive is temporarily disconnected, the photo viewer reports that the archive is unavailable. Close the viewer and reopen the same photo once the archive is back. Your session and indexed folders are still available.
+
 Inside a year, enter part of the **Nombre del álbum**, choose **Por carpeta**, **Por nombre**, or **Por fecha**, and press **Aplicar**. Leave the name empty to show all albums. You can combine the filter and order, and both remain active when returning from an album.
 
 Use the album timeline to browse by place or date. A date can come from the indexed folder or a saved correction. The photo viewer shows camera-reported and file modification dates separately when available.
