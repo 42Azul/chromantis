@@ -84,11 +84,12 @@ def main():
                             raise AssertionError("Android browsing did not extend the saved session.")
                         paused_once = True
                         enabled.clear()
-                    elif status == 503:
+                    elif status == 401:
                         enabled.set()
 
             for fixture in (ui_server, upstream, family_relay(
-                upstream.server_port, tls, enabled, port=8445, before_response=pause_after_first_photo
+                upstream.server_port, tls, enabled, port=8445, before_response=pause_after_first_photo,
+                paused_status=401,
             )):
                 fixtures.enter_context(serve(fixture))
             config.write_text(json.dumps({

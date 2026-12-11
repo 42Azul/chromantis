@@ -473,7 +473,12 @@ internal class ChromantisApi(
                 connection.outputStream.use { output -> output.write(bytes) }
             }
             val status = connection.responseCode
-            if (status == 401) thumbnails.evictAll()
+            if (status == 401) {
+                if (secret != null && !connection.confirmsExpiredFamilySession()) {
+                    throw UnexpectedFamilyAuthorization()
+                }
+                thumbnails.evictAll()
+            }
             if (status !in 200..299 && status != allowedStatus) throw HttpFailure(status)
             return read(connection)
         } finally {
@@ -514,6 +519,19 @@ internal class ChromantisApi(
 }
 
 internal class ResponseTooLarge : IOException("Response is too large.")
+
+internal class UnexpectedFamilyAuthorization : IOException("The proxy rejected a family request.")
+
+private fun HttpsURLConnection.confirmsExpiredFamilySession(): Boolean =
+    try {
+        errorStream?.use {
+            it.readBoundedBytes(256)
+                .decodeToString()
+                .matchesField("error", "La sesión familiar ha caducado.")
+        } == true
+    } catch (_: IOException) {
+        false
+    }
 
 private fun String.matchesField(name: String, expected: String): Boolean =
     try {

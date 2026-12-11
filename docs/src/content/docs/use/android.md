@@ -234,6 +234,8 @@ If the server cannot be reached, check connectivity and, if you use a private ne
 
 If Android says the server is temporarily unavailable, wait a moment and retry from the same screen. During pairing, use **Comprobar dirección** or **Entrar** again with the same address.
 
+If a proxy temporarily rejects a request while you are signed in, choose **Retry**. Android keeps the current session and asks for a new invitation when the Chromantis service confirms that access has expired or been revoked.
+
 ## Physical-phone release checks
 
 Use the same APK for every row and record its build or commit, the Android version, the device model and the date. Use a disposable family invitation and synthetic photos served on a private network. Keep addresses, codes and photo contents out of the results. Record **Pass**, **Fail** or **N/A** for each row and explain any N/A. Keep a required check open until it has been run.

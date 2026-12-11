@@ -1399,7 +1399,8 @@ internal fun errorLabel(error: Throwable) =
             error is java.net.ConnectException ||
             error is java.net.SocketTimeoutException ||
             error is java.net.NoRouteToHostException -> R.string.server_unreachable
-        error is ChromantisApi.HttpFailure && error.status in 502..504 ->
+        error is UnexpectedFamilyAuthorization ||
+            (error is ChromantisApi.HttpFailure && error.status in 502..504) ->
             R.string.server_temporarily_unavailable
         error.hasStatus(404) || error.hasStatus(422) -> R.string.content_unavailable
         error.hasStatus(403) -> R.string.operation_forbidden

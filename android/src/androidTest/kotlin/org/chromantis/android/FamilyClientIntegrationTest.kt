@@ -12,6 +12,7 @@ import javax.net.ssl.TrustManagerFactory
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
@@ -85,8 +86,10 @@ class FamilyClientIntegrationTest {
 
         // The fixture checks the renewed expiry before delivering the first photo and pausing.
         assertEquals(640, signedIn.photo(photo.path).width)
-        val paused = expectStatus(503) { signedIn.photo(photo.path) }
-        assertEquals(R.string.server_temporarily_unavailable, errorLabel(paused))
+        val pause = checkNotNull(attempt { signedIn.photo(photo.path) }.exceptionOrNull())
+        assertTrue(pause is UnexpectedFamilyAuthorization)
+        assertFalse(pause.hasStatus(401))
+        assertEquals(R.string.server_temporarily_unavailable, errorLabel(pause))
 
         val restored = ChromantisApi(origin, store.restore(origin))
         assertEquals(640, restored.photo(photo.path).width)

@@ -18,7 +18,8 @@ def serve(server):
             worker.join(timeout=3)
 
 
-def family_relay(upstream_port, tls, enabled, statuses=None, *, port=0, before_response=None):
+def family_relay(upstream_port, tls, enabled, statuses=None, *, port=0, before_response=None,
+                 paused_status=503):
     """Terminate HTTPS and route the synthetic API to one fixed loopback service."""
     class Handler(BaseHTTPRequestHandler):
         timeout = 3
@@ -35,7 +36,7 @@ def family_relay(upstream_port, tls, enabled, statuses=None, *, port=0, before_r
                 self.respond(404, b"")
                 return
             if not enabled.is_set():
-                self.respond(503, b"")
+                self.respond(paused_status, b"")
                 return
             # Reconstruct only the headers used by the synthetic Android requests.
             headers = {name: self.headers[name] for name in (

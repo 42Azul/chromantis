@@ -234,6 +234,8 @@ Si no se puede conectar con el servidor, comprueba la conexión y, si usas una r
 
 Si Android indica que el servidor no está disponible por el momento, espera unos instantes y reintenta desde la misma pantalla. Durante el emparejamiento, vuelve a pulsar **Comprobar dirección** o **Entrar** con la misma dirección.
 
+Si el proxy rechaza temporalmente una solicitud con la sesión iniciada, pulsa **Reintentar**. Android conserva la sesión y pide una nueva invitación cuando el servicio de Chromantis confirma que el acceso ha caducado o se ha revocado.
+
 ## Comprobaciones en un teléfono físico
 
 Usa la misma APK para todas las filas y anota su compilación o commit, la versión de Android, el modelo del teléfono y la fecha. Usa una invitación familiar desechable y fotos sintéticas en una red privada. Omite direcciones, códigos y contenido de las fotos en los resultados. Anota **Correcto**, **Fallo** o **No aplica** en cada fila y explica cuándo no aplica. Deja abierta cada comprobación obligatoria hasta realizarla.
