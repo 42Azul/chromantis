@@ -111,20 +111,24 @@ internal class ChromantisApi(
             val health = request("GET", "/health") { it.readBytes(256).decodeToString() }
             if (!health.matchesField("status", "ok"))
                 return@withContext FamilyAddressStatus.UNEXPECTED
-            request("GET", "/archive-status", allowedStatus = 401) { connection ->
-                when (connection.responseCode) {
-                    200 -> FamilyAddressStatus.UNPROTECTED
-                    401 -> {
-                        val payload =
-                            connection.errorStream?.use {
-                                it.readBoundedBytes(256).decodeToString()
-                            }
-                        if (payload?.matchesField("error", "Unauthorized") == true)
-                            FamilyAddressStatus.READY
-                        else FamilyAddressStatus.UNEXPECTED
+            val access =
+                request("GET", "/archive-status", allowedStatus = 401) { connection ->
+                    when {
+                        connection.responseCode == 200 -> FamilyAddressStatus.UNPROTECTED
+                        connection.matchesError("Unauthorized") -> FamilyAddressStatus.READY
+                        else -> FamilyAddressStatus.UNEXPECTED
                     }
-                    else -> FamilyAddressStatus.UNEXPECTED
                 }
+            if (access != FamilyAddressStatus.READY) return@withContext access
+
+            // An empty request checks routing and Origin without redeeming any invitation.
+            request("POST", "/family/session", JSONObject(), allowedStatus = 401) { connection ->
+                if (
+                    connection.responseCode == 401 &&
+                        connection.matchesError("El código es incorrecto, ya se usó o ha caducado.")
+                )
+                    FamilyAddressStatus.READY
+                else FamilyAddressStatus.UNEXPECTED
             }
         }
 
@@ -524,14 +528,14 @@ internal class UnexpectedFamilyAuthorization : IOException("The proxy rejected a
 
 private fun HttpsURLConnection.confirmsExpiredFamilySession(): Boolean =
     try {
-        errorStream?.use {
-            it.readBoundedBytes(256)
-                .decodeToString()
-                .matchesField("error", "La sesión familiar ha caducado.")
-        } == true
+        matchesError("La sesión familiar ha caducado.")
     } catch (_: IOException) {
         false
     }
+
+private fun HttpsURLConnection.matchesError(message: String): Boolean =
+    errorStream?.use { it.readBoundedBytes(256).decodeToString().matchesField("error", message) } ==
+        true
 
 private fun String.matchesField(name: String, expected: String): Boolean =
     try {

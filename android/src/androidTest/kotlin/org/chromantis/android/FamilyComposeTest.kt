@@ -259,6 +259,14 @@ class FamilyComposeTest {
                 .assertTextContains(config.getString("ui_origin"))
             compose.onNodeWithText(label(R.string.server_unreachable)).assertDoesNotExist()
             compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
+            await(label(R.string.address_check_unexpected))
+            compose.onNodeWithText(label(R.string.address_check_unexpected)).performScrollTo()
+            capture("pairing-origin-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("pairing-origin-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            compose.runOnIdle { assertEquals(null, api.value) }
+            compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
             await(label(R.string.address_check_ready))
             compose.onNodeWithText(label(R.string.address_check_ready)).performScrollTo()
             capture("pairing-light")

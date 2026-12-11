@@ -46,6 +46,17 @@ def main():
             _, launcher_invite = access.invite("Android launcher fixture")
             _, interrupted_invite = access.invite("Android interrupted redemption fixture")
             drop_redemption_reply(ui_server, interrupted_invite)
+            strip_origin_once = True
+
+            class PairingOriginFiltered(ui_server.RequestHandlerClass):
+                def _handle_family_session(self, body, family_secret):
+                    nonlocal strip_origin_once
+                    if strip_origin_once and self.command == "POST" and not body:
+                        strip_origin_once = False
+                        del self.headers["Origin"]
+                    super()._handle_family_session(body, family_secret)
+
+            ui_server.RequestHandlerClass = PairingOriginFiltered
 
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.load_cert_chain(args.cert, args.key)
