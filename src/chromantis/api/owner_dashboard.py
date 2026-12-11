@@ -36,6 +36,7 @@ SCAN_FAILURE_DETAILS = {
     ),
 }
 FAMILY_LISTENER_MESSAGES = {
+    "invalid": ("Puerto familiar no válido", "Corrige FAMILY_API_PORT en .env y reinicia el panel."),
     "unavailable": ("Sin respuesta", "Inicia la instancia familiar desde el menú guiado y actualiza el panel."),
     "proxy": ("Reenvío HTTPS sin confirmar", "Arranca la instancia familiar con el modo para proxy local."),
     "family_mode": ("Modo familiar sin confirmar", "Comprueba que el puerto corresponde a la instancia familiar."),
@@ -46,6 +47,7 @@ FAMILY_LISTENER_MESSAGES = {
 
 def make_owner_server(
     port: int, password: str, sqlite_path: str, api_port: int, *, family_port: int | None = None,
+    invalid_family_port: bool = False,
 ) -> ThreadingHTTPServer:
     if re.fullmatch(r"[!-~]{32,}", password) is None:
         raise ValueError("Configura OWNER_DASHBOARD_PASSWORD con al menos 32 caracteres ASCII sin espacios.")
@@ -86,7 +88,9 @@ def make_owner_server(
                 return
             state = read_owner_status(sqlite_path, api_port)
             family_check = None
-            if family_port is not None:
+            if invalid_family_port:
+                family_check = (None, "invalid")
+            elif family_port is not None:
                 status = (
                     "conflict" if family_port in (api_port, self.server.server_port)
                     else check_family_listener(family_port)
@@ -224,7 +228,7 @@ def _access_row(row: dict, csrf_token: str) -> str:
 
 
 def _render(
-    template: Template, state: OwnerStatus, csrf_token: str, family_check: tuple[int, str] | None,
+    template: Template, state: OwnerStatus, csrf_token: str, family_check: tuple[int | None, str] | None,
 ) -> str:
     scan = state.latest_run
     scan_status = "Sin escaneos registrados"
@@ -263,7 +267,8 @@ def _render(
     if family_check is not None:
         family_port, check = family_check
         label, detail = FAMILY_LISTENER_MESSAGES[check]
-        family_status = f'{label} <p>Puerto {family_port}. {detail}</p>'
+        port_hint = f"Puerto {family_port}. " if family_port is not None else ""
+        family_status = f"{label} <p>{port_hint}{detail}</p>"
     return template.substitute(
         csrf=csrf_token,
         api="Responde en el puerto local" if state.api_responding else "Sin respuesta en el puerto local",

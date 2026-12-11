@@ -2,11 +2,17 @@ import base64
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPConnection
 import json
+import os
 from pathlib import Path
 import re
+import socket
 import sqlite3
+import subprocess
+import sys
 import tempfile
 from threading import Thread
+from time import monotonic, sleep
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 from urllib.parse import urlencode
@@ -127,6 +133,73 @@ class OwnerDashboardTests(unittest.TestCase):
             0, PASSWORD, str(self.database), self.api.server_port, family_port=self.api.server_port,
         ))
         self.assertIn("Puerto en uso por Chromantis", self.request({"Authorization": AUTH}, server=conflict)[2])
+
+    def test_invalid_optional_proxy_port_does_not_prevent_owner_revocation(self):
+        archive = self.root / "archive"
+        album = archive / "2024" / "20240101 - Synthetic"
+        album.mkdir(parents=True)
+        photo = album / "synthetic.jpg"
+        photo.write_bytes(b"synthetic-photo")
+        source = LocalArchiveSource(str(archive))
+        ArchiveScanner(source, self.repository, PathParser()).scan()
+        self.api.RequestHandlerClass = make_api_handler(
+            ApplicationService(self.repository), api_token="synthetic-family-api",
+            image_fetcher=source.read_bytes,
+        )
+        first_id, first_code = self.access.invite("First synthetic device")
+        _, second_code = self.access.invite("Second synthetic device")
+        first = self.access.redeem(first_code)
+        second = self.access.redeem(second_code)
+        route = "/api/v1/image?" + urlencode({"path": photo.relative_to(archive).as_posix()})
+
+        def open_photo(secret):
+            status, _, body = self.request({"Cookie": f"chromantis_family={secret}"},
+                                           server=self.api, path=route)
+            return status, body
+
+        with socket.socket() as available:
+            available.bind(("127.0.0.1", 0))
+            port = available.getsockname()[1]
+        dotenv = self.root / ".env"
+        dotenv.write_text(
+            f"SOURCE_TYPE=local\nSOURCE_ROOT={archive}\nSQLITE_PATH={self.database}\n"
+            f"API_PORT={self.api.server_port}\nAPI_TOKEN=synthetic-family-api\n"
+            f"OWNER_DASHBOARD_PASSWORD={PASSWORD}\nFAMILY_API_PORT=synthetic-invalid-port\n",
+            encoding="utf-8",
+        )
+        script = Path(__file__).resolve().parents[1] / "scripts" / "run_owner_dashboard.py"
+        command = [sys.executable, str(script), "--port", str(port)]
+        owner = SimpleNamespace(server_port=port)
+        with subprocess.Popen(command, cwd=self.root, env={"PATH": os.environ["PATH"]},
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True) as dashboard:
+            try:
+                deadline = monotonic() + 5
+                while dashboard.poll() is None and monotonic() < deadline:
+                    try:
+                        self.assertEqual(self.request(server=owner)[0], 401)
+                        break
+                    except ConnectionRefusedError:
+                        sleep(0.02)
+                else:
+                    self.fail("The owner dashboard did not start.")
+                self.assertEqual(open_photo(first), (200, "synthetic-photo"))
+                self.assertEqual(open_photo(second), (200, "synthetic-photo"))
+
+                status, _, page = self.request({"Authorization": AUTH}, server=owner)
+                self.assertEqual(status, 200)
+                self.assertIn("Puerto familiar no válido", page)
+                self.assertNotIn("synthetic-invalid-port", page)
+                csrf = re.search(r'name="csrf" value="([^"]+)"', page).group(1)
+                headers = {"Authorization": AUTH, "Origin": f"http://127.0.0.1:{port}",
+                           "Content-Type": "application/x-www-form-urlencoded"}
+                data = urlencode({"id": first_id, "csrf": csrf})
+                self.assertEqual(self.request(headers, method="POST", path="/access/revoke",
+                                              data=data, server=owner)[0], 303)
+                self.assertEqual(open_photo(first)[0], 401)
+                self.assertEqual(open_photo(second), (200, "synthetic-photo"))
+            finally:
+                dashboard.terminate()
+                dashboard.communicate(timeout=5)
 
     def test_scan_failure_preserves_success_and_sessions_are_filtered(self):
         archive = self.root / "archive"

@@ -26,10 +26,19 @@ def main() -> None:
         parser.error("Usa un puerto distinto del de la API familiar.")
     if password and (password == config.api_token or password in dict(config.api_chat_tokens).values()):
         parser.error("Usa una contraseña exclusiva para el panel.")
+    invalid_family_port = False
     try:
         family_port = resolve_family_api_port(args.family_port)
+    except ValueError as error:
+        if args.family_port is not None:
+            parser.error(str(error))
+        family_port = None
+        invalid_family_port = True
+
+    try:
         server = make_owner_server(
             args.port, password, config.sqlite_path, config.api_port, family_port=family_port,
+            invalid_family_port=invalid_family_port,
         )
     except ValueError as error:
         parser.error(str(error))
