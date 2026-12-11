@@ -81,7 +81,12 @@ def _copy_database(source: Path, destination: Path, *, migrate: bool) -> Databas
             with sqlite3.connect(temporary) as target_connection:
                 source_connection.backup(target_connection)
         if migrate:
-            Repository(str(temporary)).init_schema()
+            repository = Repository(str(temporary))
+            repository.init_schema()
+            # A snapshot cannot tell which grants were revoked after it was taken.
+            with repository.write_transaction() as connection:
+                connection.execute("DELETE FROM family_access")
+                connection.execute("DELETE FROM album_shares")
         verify_backup(temporary)
         os.replace(temporary, destination)
         return _summary(destination)

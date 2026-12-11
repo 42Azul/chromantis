@@ -1,14 +1,22 @@
 from __future__ import annotations
 
+from contextlib import closing
+from http.client import HTTPConnection
+import json
+from pathlib import Path
+import subprocess
+import sys
 import tempfile
 import unittest
-from pathlib import Path
+from urllib.parse import urlencode
 
+from chromantis.api import ApiServer, make_api_handler
 from chromantis.app import ApplicationService
 from chromantis.db.backup import create_backup, restore_backup, verify_backup
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
+from family_relay_fixture import serve
 
 
 ALBUM = "2024/2024-04-21_family_lunch"
@@ -40,6 +48,9 @@ class DatabaseBackupTests(unittest.TestCase):
         self.photo = photo
 
     def test_backup_restore_preserves_collections_and_corrections(self) -> None:
+        with self.repository.write_transaction() as connection:
+            connection.execute("DROP TABLE family_access")
+            connection.execute("DROP TABLE album_shares")
         backup = self.root / "backups" / "chromantis.sqlite"
         created = create_backup(self.database, backup)
         self.assertEqual(created, verify_backup(backup))
@@ -58,6 +69,65 @@ class DatabaseBackupTests(unittest.TestCase):
             collection, = collections.list()
             self.assertEqual(collection["name"], "Favoritos")
             self.assertEqual(collections.get(collection["id"])["entries"][0]["path"], ALBUM)
+        self.assertEqual(self.photo.read_bytes(), self.original)
+
+    def test_restore_keeps_curation_and_requires_fresh_family_access(self) -> None:
+        _, used_code = self.app.family_access.invite("Prior device")
+        saved_session = self.app.family_access.redeem(used_code)
+        self.assertIsNotNone(saved_session)
+        _, unused_code = self.app.family_access.invite("Prior invitation")
+        with self.app.owner_album_shares(10, write=True) as shares:
+            _, album_link = shares.create(ALBUM, 7)
+        backup = self.root / "backup.sqlite"
+        summary = create_backup(self.database, backup)
+        original_db = self.database.read_bytes()
+        restored_path = self.root / "restored.sqlite"
+        script = Path(__file__).resolve().parents[1] / "scripts" / "database_backup.py"
+        subprocess.run(
+            [sys.executable, str(script), "--database", str(restored_path), "restore", str(backup)],
+            cwd=self.root, capture_output=True, check=True, timeout=5,
+        )
+
+        restored = ApplicationService(Repository(str(restored_path)), static_owner_chat_ids=(10,))
+        self.assertEqual(restored.get_album_review(10, path=ALBUM)["title"], "Comida familiar")
+        source = LocalArchiveSource(str(self.root / "archive"))
+        handler = make_api_handler(
+            restored, api_token="synthetic-restore-api", family_only=True, trust_local_proxy=True,
+            image_fetcher=source.read_bytes,
+        )
+        photo_query = urlencode({"path": f"{ALBUM}/{self.photo.name}"})
+        route = f"/api/v1/image?{photo_query}"
+        with serve(ApiServer(("127.0.0.1", 0), handler)) as server:
+            def request(path, *, session=None, code=None):
+                headers = {"X-Forwarded-Proto": "https"}
+                if session is not None:
+                    headers["Cookie"] = f"chromantis_family={session}"
+                if code is not None:
+                    headers.update({"Origin": f"https://127.0.0.1:{server.server_port}",
+                                    "Content-Type": "application/json"})
+                with closing(HTTPConnection("127.0.0.1", server.server_port, timeout=2)) as conn:
+                    conn.request("POST" if code else "GET", path,
+                                 body=json.dumps({"code": code}) if code else None, headers=headers)
+                    reply = conn.getresponse()
+                    return reply.status, reply.read(), reply.getheader("Set-Cookie", "")
+
+            self.assertEqual(request(route, session=saved_session)[0], 401)
+            self.assertEqual(request("/api/v1/family/session", code=unused_code)[0], 401)
+            self.assertEqual(request(f"/api/v1/shared/{album_link}/image?{photo_query}")[0], 404)
+
+            _, fresh_code = restored.family_access.invite("Device after recovery")
+            status, _, cookie = request("/api/v1/family/session", code=fresh_code)
+            self.assertEqual(status, 200)
+            session = cookie.split(";", 1)[0].split("=", 1)[1]
+            self.assertEqual(request(route, session=session)[:2], (200, self.original))
+
+            with restored.owner_album_shares(10, write=True) as shares:
+                _, fresh_link = shares.create(ALBUM, 7)
+            self.assertEqual(request(f"/api/v1/shared/{fresh_link}/image?{photo_query}")[:2],
+                             (200, self.original))
+
+        self.assertEqual(verify_backup(backup), summary)
+        self.assertEqual(self.database.read_bytes(), original_db)
         self.assertEqual(self.photo.read_bytes(), self.original)
 
     def test_commands_refuse_overwrite_and_reject_unrelated_sqlite(self) -> None:

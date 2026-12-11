@@ -26,7 +26,7 @@ def main() -> None:
     )
     commands.add_parser("verify", help="Check backup integrity and print its digest.").add_argument("backup")
     commands.add_parser(
-        "restore", help="Restore into a new database path; existing files are never overwritten."
+        "restore", help="Restore into a new file and reset family invitations, sessions, and album links."
     ).add_argument("backup")
     args = parser.parse_args()
 

@@ -104,6 +104,8 @@ La copia en línea incluye los cambios confirmados del registro WAL y muestra el
 
 La restauración aplica las migraciones de esquema actuales y evita sobrescribir bases de datos existentes. Detén la API y el bot antes de cambiar `SQLITE_PATH`, conserva la base de datos anterior y reinicia con la restaurada. Comprueba un álbum que hayas corregido y una colección privada. Reindexa si cambió la ubicación o el contenido del archivo de fotos. Para hacer, verificar o restaurar la copia basta con SQLite.
 
+La base restaurada empieza sin invitaciones, sesiones familiares ni enlaces de álbum. Emite invitaciones nuevas para Android y la web familiar, y vuelve a crear los enlaces de álbum que necesites. Así la copia restaurada no reactiva accesos retirados desde la copia de seguridad.
+
 ## Falta una carpeta de un año
 
 La vista por años agrupa los álbumes indexados bajo el año de cuatro cifras. Si el año está dividido en `2003(1)` y `2003(2)`, recorre todas las páginas y compara las rutas. Dos álbumes con el mismo título pueden tener rutas distintas. Los clientes muestran 30 álbumes por página.

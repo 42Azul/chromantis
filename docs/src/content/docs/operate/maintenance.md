@@ -103,6 +103,7 @@ The online backup includes committed WAL changes and prints the size and SHA-256
 ```
 
 Restore applies current schema migrations and refuses to overwrite an existing database. Stop the API and bot before switching `SQLITE_PATH`, keep the old database, and restart against the restored file. Check a corrected album and a private collection. Reindex if the archive location or contents have changed. Backup, verification, and restore work without the photo source.
+The restored database starts with family invitations, sessions and album links cleared. Issue new invitations for Android and family web, and create new album links as needed. This keeps a restored snapshot from bringing back access withdrawn since the backup.
 
 ## A year branch is missing
 
