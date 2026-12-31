@@ -45,6 +45,8 @@ For phone administration and optional guest viewing, keep `OWNER_MOBILE_TOKEN`, 
 
 For photo cataloguing, run `python scripts/folder_curation_mcp.py --help` with Python 3.11+ and the `mcp,thumbnails` extras. The [MCP guide](docs/src/content/docs/reference/mcp.md) explains how to opt into small previews and separately authorize resumable Spanish visual annotations.
 
+On a POSIX client, run `python scripts/catalogue_albums.py --server-argv-json PRIVATE/server.json --progress PRIVATE/simulation.json` to preview a batch of folder edits. To write the proposed edits, use a separate progress file, `--apply` and a server with `--allow-apply`. See the [resumption and date rules](docs/src/content/docs/reference/mcp.md#resume-folder-review).
+
 ## Development
 
 Run the service suite in an isolated Python 3.11+ environment so the MCP stdio subprocess uses the same installed SDK as the test runner. The service verification workflow runs these Python and Node checks.

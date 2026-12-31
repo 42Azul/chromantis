@@ -20,6 +20,25 @@ For places, prefer `place_id` from `place_candidates` when the folder explicitly
 
 For whole-library browsing, pass `next_after` back as `after` with the same filters until it is `null`. Pages are bounded, not the total number of albums you can inspect. To amend a proposal after discussing it, pass its current filename in `replaces` when proposing the revised changes. MCP can only apply the latest proposals from its current connection. Proposal files remain on disk for terminal review if you disconnect. The default proposal budget is 100 per server process; adjust with `--max-proposals` if needed.
 
+## Resume folder review
+
+The server recognizes `YYYYMMDD - title` when the date matches the year directory. Only enable `serve --month-day-prefix` for an archive known to use `MMDD - title` beneath the year. Use the same flag with `review` for those proposals. Invalid dates and multiple dates are skipped.
+
+On POSIX with `.[mcp]`, create a private directory (mode `0700`). Save the trusted stdio command as a JSON array in `PRIVATE/server.json` (mode `0600`), one argument per string. For example:
+
+```json
+[".venv/bin/python", "scripts/folder_curation_mcp.py", "--database", "PRIVATE/index.db", "serve", "--all-albums", "--allow-apply", "--proposals", "PRIVATE/proposals"]
+```
+
+```bash
+python scripts/catalogue_albums.py --server-argv-json PRIVATE/server.json --progress PRIVATE/simulation.json
+python scripts/catalogue_albums.py --server-argv-json PRIVATE/server.json --progress PRIVATE/edits.json --apply
+```
+
+The first command only inspects albums. The second saves one validated proposal at a time and records progress after each album. Repeat with the same settings to continue. Start a fresh progress file after replacing an index or changing the contents of a scope file. Each run defaults to 100 albums or 20 proposals. Use `--max-albums`, `--max-proposals`, `--year`, `--missing-place` or `--unlinked-place` to restrict the batch. The last three require `--all-albums`.
+
+The client preserves existing curation, removes verified date prefixes from short titles and uses explicit Spanish event words. To recognize additional locations, pass `--places-json PRIVATE/places.json` with a private JSON array of reviewed names. Only complete matches are used; a matching name does not authorize coordinates or a merge. Check the vocabulary for local ambiguities before applying.
+
 ## Connect OpenCode to a synthetic album
 
 Use Python 3.11 or newer and an isolated environment, from the repository root:

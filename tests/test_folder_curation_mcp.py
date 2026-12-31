@@ -173,6 +173,11 @@ class FolderCurationTests(unittest.TestCase):
                 self.assertIsNone(folder_date(name, 2021))
         self.assertEqual(folder_date("Paseo 2024_02_29", 2024)["value"], "2024-02-29")
         self.assertEqual(folder_date("Paseo 2021-8-5", 2021)["value"], "2021-08-05")
+        self.assertEqual(folder_date("20240229 - Paseo", 2024), {"value": "2024-02-29", "evidence": "20240229"})
+        self.assertIsNone(folder_date("0229 - Paseo", 2024))
+        self.assertEqual(folder_date("0229 - Paseo", 2024, month_day_prefix=True)["value"], "2024-02-29")
+        for name in ("0229 - Paseo", "0000 - Paseo", "20240224 - Paseo", "20231112 - 20231113", "20231112 - 2023-02-10"):
+            self.assertIsNone(folder_date(name, 2023, month_day_prefix=True))
 
     def test_cli_preview_does_not_apply_and_noninteractive_apply_is_refused(self) -> None:
         filename = self._queue(self._good_changes())

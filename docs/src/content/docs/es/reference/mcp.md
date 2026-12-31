@@ -11,6 +11,21 @@ Las propuestas citan palabras exactas de la carpeta. Solo se acepta una fecha co
 
 Si el nombre menciona un lugar registrado, usa su `place_id` de `place_candidates`. El filtro `unlinked_place` incluye álbumes que solo tienen un lugar de texto. MCP no asigna coordenadas: un operador fija el punto con el [comando de lugares](../../operate/maintenance.md#curate-places-and-map-pins).
 
+## Reanudar la revisión de carpetas
+
+El servidor admite `AAAAMMDD - título` si el año coincide con el directorio. Activa `serve --month-day-prefix` solo si has comprobado que el archivo usa también `MMDD - título` dentro del año. Usa la misma opción en `review` al revisar esas propuestas. Se omiten fechas inválidas y nombres que contienen varias fechas.
+
+En un sistema POSIX con `.[mcp]`, crea un directorio privado con permisos `0700`. Guarda el comando de un servidor de confianza como una lista JSON de argumentos en `PRIVADO/servidor.json` con permisos `0600`. Consulta el [ejemplo de configuración](../../reference/mcp.md#resume-folder-review).
+
+```bash
+python scripts/catalogue_albums.py --server-argv-json PRIVADO/servidor.json --progress PRIVADO/simulacion.json
+python scripts/catalogue_albums.py --server-argv-json PRIVADO/servidor.json --progress PRIVADO/ediciones.json --apply
+```
+
+La simulación solo lee. La segunda orden requiere `--allow-apply` en el servidor y guarda una propuesta cada vez. Repite la misma orden para continuar. Usa otro archivo de progreso si sustituyes el índice o cambias el contenido de la selección. Los límites iniciales son 100 álbumes o 20 propuestas por ejecución. Se ajustan con `--max-albums` y `--max-proposals`. Los filtros `--year`, `--missing-place` y `--unlinked-place` requieren `--all-albums`.
+
+El cliente respeta las correcciones anteriores, quita el prefijo de fecha verificado de los títulos breves y reconoce actividades explícitas. `--places-json PRIVADO/lugares.json` añade una lista JSON privada de nombres revisados. Solo acepta coincidencias completas. Revisa los posibles dobles sentidos antes de aplicar. No asigna coordenadas ni fusiona lugares.
+
 ## Prueba con OpenCode
 
 Usa Python 3.11 o posterior y el extra `.[mcp]`. Desde un entorno de pruebas, indexa el archivo sintético y registra el comando local siguiendo la [guía de conexión en inglés](../../reference/mcp.md#connect-opencode-to-a-synthetic-album). El servidor usa la entrada y salida estándar de un proceso: no abre un puerto. Si la base está en el NAS, sigue los [pasos de conexión por SSH](../../reference/mcp.md#run-it-on-the-nas-over-ssh). OpenCode inicia el proceso por SSH, no hace falta arrancarlo en otra terminal.

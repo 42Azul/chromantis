@@ -108,6 +108,8 @@ def main() -> None:
     catalog.add_argument("--limit", type=int, choices=range(1, 101), default=20, metavar="COUNT")
     catalog.add_argument("--offset", type=int, default=0)
     server = commands.add_parser("serve")
+    server.add_argument("--month-day-prefix", action="store_true",
+                        help="Also interpret MMDD - title under its year directory, only for matching archives.")
     scope = server.add_mutually_exclusive_group(required=True)
     scope.add_argument("--album", action="append", help="Exact indexed path: year/folder. Repeatable.")
     scope.add_argument("--scope-file", type=Path, help="Private JSON array of exact indexed album paths.")
@@ -127,11 +129,13 @@ def main() -> None:
         help="Allow the trusted client to write visual results to SQLite. Requires --visual-root.",
     )
     review = commands.add_parser("review")
+    review.add_argument("--month-day-prefix", action="store_true",
+                        help="Review proposals originally made with the MMDD prefix convention.")
     review.add_argument("proposals", nargs="+", type=Path)
     review.add_argument("--apply", action="store_true", help="Prompt at a local terminal before applying.")
     args = parser.parse_args()
     try:
-        curation = FolderCuration(args.database)
+        curation = FolderCuration(args.database, month_day_prefix=getattr(args, "month_day_prefix", False))
         if args.command == "list-albums":
             if args.year is not None and not 1 <= args.year <= 9999:
                 raise ValueError("Year must be between 1 and 9999.")

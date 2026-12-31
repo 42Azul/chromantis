@@ -25,11 +25,30 @@ from chromantis.parsing.path_parser import normalize_text
 
 WORDS = re.compile(r"[^\W_]+", re.UNICODE)
 NAME_DATES = re.compile(r"(?<![^\W_])(\d{4}|\d{1,2})([-_. ])(\d{1,2})\2(\d{4}|\d{1,2})(?![^\W_])")
+COMPACT_DATE = re.compile(r"(?<![^\W_])[0-9]{8}(?![^\W_])")
 
 
-def folder_date(name: str, indexed_year: int) -> dict[str, str] | None:
+def folder_date(name: str, indexed_year: int, *, month_day_prefix: bool = False) -> dict[str, str] | None:
     """Accept only one unambiguous full date that agrees with the year branch."""
     matches = list(NAME_DATES.finditer(name))
+    # Match the indexer's YYYYMMDD prefix. Some older libraries explicitly
+    # store MMDD after the year directory; require an operator opt-in for that.
+    prefix = re.match(r"^([0-9]{8}|[0-9]{4}) - \S", name)
+    if prefix and (len(prefix[1]) == 8 or month_day_prefix):
+        evidence = prefix[1]
+        if matches or COMPACT_DATE.search(name, prefix.end(1)):
+            return None
+        if len(evidence) == 8 and int(evidence[:4]) != indexed_year:
+            return None
+        if len(evidence) == 4 and int(evidence) == indexed_year:
+            return None
+        try:
+            value = date(indexed_year, int(evidence[-4:-2]), int(evidence[-2:]))
+        except ValueError:
+            return None
+        return {"value": value.isoformat(), "evidence": evidence}
+    if COMPACT_DATE.search(name):
+        return None
     if len(matches) != 1:
         return None
     match = matches[0]
@@ -99,8 +118,9 @@ def _evidenced(value: object, limit: int, name: str) -> dict[str, str]:
 class FolderCuration:
     """Read and curate index metadata without opening the photo archive."""
 
-    def __init__(self, database: str | Path):
+    def __init__(self, database: str | Path, *, month_day_prefix: bool = False):
         self.database = Path(database).resolve(strict=True)
+        self.month_day_prefix = month_day_prefix
         if not self.database.is_file():
             raise ValueError("Choose an existing Chromantis SQLite file.")
 
@@ -194,7 +214,7 @@ class FolderCuration:
             "title_is_curated": folder["title_override"] is not None,
             "date": folder["event_date"],
             "date_is_curated": folder["date_override"] is not None,
-            "folder_date": folder_date(name, folder["indexed_year"]),
+            "folder_date": folder_date(name, folder["indexed_year"], month_day_prefix=self.month_day_prefix),
             "place": folder["place"],
             "place_id": folder["place_id"],
             "place_candidates": known_places,
