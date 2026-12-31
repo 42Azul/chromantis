@@ -1,12 +1,17 @@
 package org.chromantis.android
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,6 +25,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.unit.dp
 
 @Composable
 internal fun TagSearch(
@@ -31,13 +38,18 @@ internal fun TagSearch(
     onSaveBookmark: ((PhotoSearchBookmark, Boolean) -> Unit)?,
     onExit: () -> Unit,
 ) {
-    var photos by rememberSaveable { mutableStateOf(false) }
+    var source by rememberSaveable { mutableStateOf(TagSource.ALBUM) }
+    var visualAvailable by rememberSaveable { mutableStateOf(false) }
     var draft by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var selected by rememberSaveable { mutableStateOf<String?>(null) }
     var reopened by rememberSaveable { mutableStateOf<String?>(null) }
     val tag = selected
     val focus = LocalFocusManager.current
+    fun applyFilter() {
+        focus.clearFocus()
+        name = draft.trim()
+    }
     val back = { if (tag == null) onExit() else selected = null }
     BackHandler(onBack = back)
     Column(Modifier.fillMaxSize()) {
@@ -48,7 +60,7 @@ internal fun TagSearch(
                     TextButton(
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            photos = true
+                            source = TagSource.MANUAL
                             reopened = bookmark.encode()
                             selected = bookmark.tag
                         },
@@ -73,41 +85,55 @@ internal fun TagSearch(
                     }
                 }
             }
-            FilterChip(
-                selected = !photos,
-                onClick = { photos = false },
-                label = { Text(stringResource(R.string.album_tag_catalog)) },
-            )
-            FilterChip(
-                selected = photos,
-                onClick = { photos = true },
-                label = { Text(stringResource(R.string.photo_tag_catalog)) },
-            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for (choice in TagSource.entries) {
+                    if (choice == TagSource.VISUAL && !visualAvailable) continue
+                    val label =
+                        when (choice) {
+                            TagSource.ALBUM -> R.string.album_tag_catalog
+                            TagSource.MANUAL -> R.string.photo_tag_catalog
+                            TagSource.VISUAL -> R.string.visual_tag_catalog
+                        }
+                    FilterChip(
+                        selected = source == choice,
+                        onClick = { source = choice },
+                        label = { Text(stringResource(label)) },
+                    )
+                }
+            }
+            if (source != TagSource.ALBUM) {
+                Text(
+                    stringResource(
+                        if (source == TagSource.VISUAL) R.string.visual_tag_help
+                        else R.string.manual_tag_help
+                    ),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
             OutlinedTextField(
                 value = draft,
                 onValueChange = { if (it.length <= 80) draft = it },
                 label = { Text(stringResource(R.string.tag_name_filter)) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { applyFilter() }),
                 modifier = Modifier.fillMaxWidth(),
             )
-            TextButton(
-                onClick = {
-                    focus.clearFocus()
-                    name = draft.trim()
-                }
-            ) {
-                Text(stringResource(R.string.filter_tags))
-            }
+            TextButton(onClick = ::applyFilter) { Text(stringResource(R.string.filter_tags)) }
         }
         Box(Modifier.weight(1f)) {
-            key(photos, name, tag) {
+            key(source, name, tag) {
                 if (tag == null) {
                     EntryScreen(
                         load = { offset ->
-                            val page = api.tagCatalog(photos, name, offset)
+                            val page = api.tagCatalog(source, name, offset)
+                            visualAvailable = page.visualAvailable
                             EntryPage(
                                 page.items.map {
-                                    val label = if (photos) it.label else albumTagLabel(it.label)
+                                    val label =
+                                        if (source == TagSource.ALBUM) albumTagLabel(it.label)
+                                        else it.label
                                     Entry("$label · ${it.count}", it.label)
                                 },
                                 page.nextOffset,
@@ -118,8 +144,25 @@ internal fun TagSearch(
                             reopened = null
                             selected = it.path
                         },
+                        tagList = true,
                     )
-                } else if (photos) {
+                } else if (source == TagSource.VISUAL) {
+                    Column(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.visual_tag_results, tag),
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                        EntryScreen(
+                            load = { api.visualPhotos(tag, it) },
+                            onExpired = onExpired,
+                            onOpen = onOpenPhoto,
+                            photoApi = api,
+                        )
+                    }
+                } else if (source == TagSource.MANUAL) {
                     Column(Modifier.fillMaxSize()) {
                         val bookmark = PhotoSearchBookmark.decode(reopened)
                         ConfirmedPhotoSearch(

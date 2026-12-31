@@ -306,10 +306,9 @@ internal class ChromantisApi(
         )
     }
 
-    suspend fun tagCatalog(photos: Boolean, name: String, offset: Int): TagCatalogPage {
-        val route = if (photos) "/photo-tag-catalog" else "/album-tags"
+    suspend fun tagCatalog(source: TagSource, name: String, offset: Int): TagCatalogPage {
         return decodeTagCatalog(
-            json("$route?name=${encode(name.trim())}&limit=$pageSize&offset=$offset")
+            json("${source.route}?name=${encode(name.trim())}&limit=$pageSize&offset=$offset")
         )
     }
 
@@ -324,6 +323,9 @@ internal class ChromantisApi(
 
     suspend fun taggedPhotos(tag: String, offset: Int, year: Int? = null): EntryPage =
         imagePage("/confirmed-images?tag=${encode(tag)}${photoYearParameter(year)}", offset)
+
+    suspend fun visualPhotos(tag: String, offset: Int): EntryPage =
+        imagePage("/visual-images?tag=${encode(tag)}", offset)
 
     suspend fun photos(path: String, offset: Int): EntryPage {
         return imagePage("/album-images?path=${encode(path)}", offset)
@@ -607,7 +609,7 @@ private fun String.matchesField(name: String, expected: String): Boolean =
         false
     }
 
-private fun HttpsURLConnection.readBytes(limit: Int): ByteArray {
+internal fun HttpsURLConnection.readBytes(limit: Int): ByteArray {
     if (contentLengthLong > limit) throw ResponseTooLarge()
     return inputStream.use { it.readBoundedBytes(limit) }
 }
@@ -693,7 +695,17 @@ internal fun photoTagEdit(
 
 internal data class CatalogTag(val label: String, val count: Int)
 
-internal data class TagCatalogPage(val items: List<CatalogTag>, val nextOffset: Int?)
+internal enum class TagSource(val route: String) {
+    ALBUM("/album-tags"),
+    MANUAL("/photo-tag-catalog"),
+    VISUAL("/visual-tags"),
+}
+
+internal data class TagCatalogPage(
+    val items: List<CatalogTag>,
+    val nextOffset: Int?,
+    val visualAvailable: Boolean = false,
+)
 
 internal fun decodeTagCatalog(response: JSONObject): TagCatalogPage =
     TagCatalogPage(
@@ -701,4 +713,5 @@ internal fun decodeTagCatalog(response: JSONObject): TagCatalogPage =
             CatalogTag(it.getString("tag"), it.getInt("count"))
         },
         if (response.isNull("next_offset")) null else response.getInt("next_offset"),
+        response.optBoolean("visual_tags"),
     )

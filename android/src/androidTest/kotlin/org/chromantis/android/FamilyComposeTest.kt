@@ -1,13 +1,15 @@
 package org.chromantis.android
 
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.ContentValues
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
+import android.os.PersistableBundle
 import android.provider.MediaStore
 import android.util.Log
-import android.view.accessibility.AccessibilityEvent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -16,6 +18,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -62,11 +65,8 @@ class FamilyComposeTest {
         val uri = requireNotNull(resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
         try {
             requireNotNull(resolver.openOutputStream(uri)).use {
-                node.assertExists()
-                val screenshot =
-                    requireNotNull(
-                        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()
-                    )
+                // Capture the Compose surface after draw, excluding clipboard and system overlays.
+                val screenshot = node.captureToImage().asAndroidBitmap()
                 try {
                     check(screenshot.compress(Bitmap.CompressFormat.PNG, 100, it))
                 } finally {
@@ -249,6 +249,52 @@ class FamilyComposeTest {
             }
             compose.onNodeWithTag("chromantis-mark").assertIsDisplayed()
             capture("sign-in-light")
+            compose.onNodeWithText(label(R.string.paste_access)).assertIsDisplayed()
+            compose.onNodeWithText(label(R.string.owner_panel)).assertDoesNotExist()
+            compose.onNodeWithText(label(R.string.address_label)).assertDoesNotExist()
+            compose.onNodeWithText(label(R.string.code_label)).assertDoesNotExist()
+            fun paste(text: String) {
+                compose.runOnIdle {
+                    val clip = ClipData.newPlainText("Chromantis", text)
+                    clip.description.extras =
+                        PersistableBundle().apply {
+                            putBoolean("android.content.extra.IS_SENSITIVE", true)
+                        }
+                    context.getSystemService(ClipboardManager::class.java)!!.setPrimaryClip(clip)
+                }
+                click(label(R.string.paste_access))
+            }
+            paste(config.getString("guest_link"))
+            compose.onNodeWithText(label(R.string.guest_open)).assertIsDisplayed()
+            compose.onNodeWithText(label(R.string.sign_in)).assertDoesNotExist()
+            click(label(R.string.guest_open))
+            await("59 fotos")
+            compose.onNodeWithText(label(R.string.settings)).assertDoesNotExist()
+            compose.onNodeWithText(label(R.string.organize)).assertDoesNotExist()
+            compose.waitUntil(15000) {
+                compose
+                    .onAllNodesWithTag("guest-preview", useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .size >= 10
+            }
+            capture("guest-grid-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("guest-grid-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            val first = context.getString(R.string.guest_photo, 1)
+            compose.onNodeWithContentDescription(first).performClick()
+            await(label(R.string.guest_save))
+            click(label(R.string.guest_save))
+            await(label(R.string.guest_saved))
+            click(label(R.string.next))
+            await(context.getString(R.string.guest_position, 2, 59))
+            compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+            await("59 fotos")
+            compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+            compose.runOnIdle { assertEquals(null, api.value) }
+            click(label(R.string.more_access))
+            compose.onNodeWithText(label(R.string.owner_panel)).assertIsDisplayed()
+            click(label(R.string.enter_access))
             compose
                 .onNodeWithText(label(R.string.pairing_input))
                 .performScrollTo()
@@ -276,6 +322,10 @@ class FamilyComposeTest {
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await(label(R.string.invalid_code))
             compose.runOnIdle { assertEquals(null, api.value) }
+            compose.onNodeWithText(config.getString("ui_origin")).assertIsDisplayed()
+            click(label(R.string.back))
+            click(label(R.string.more_access))
+            click(label(R.string.manual_access))
             compose
                 .onNodeWithText(label(R.string.address_label))
                 .assertTextContains(config.getString("ui_origin"))
@@ -286,18 +336,10 @@ class FamilyComposeTest {
             compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
             await(label(R.string.server_unreachable))
             compose.runOnIdle { assertEquals(null, api.value) }
-            compose.onNodeWithText(label(R.string.pairing_input)).performScrollTo()
-            val pairing =
-                JSONObject()
-                    .put("version", 1)
-                    .put("server", config.getString("ui_origin"))
-                    .put("invitation", config.getString("ui_code"))
-                    .toString()
-            compose.onNodeWithText(label(R.string.pairing_input)).performTextReplacement(pairing)
-            compose.onNodeWithText(label(R.string.apply_pairing)).performClick()
             compose
                 .onNodeWithText(label(R.string.address_label))
-                .assertTextContains(config.getString("ui_origin"))
+                .performScrollTo()
+                .performTextReplacement(config.getString("ui_origin"))
             compose.onNodeWithText(label(R.string.server_unreachable)).assertDoesNotExist()
             compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
             await(label(R.string.address_check_unexpected))
@@ -309,7 +351,17 @@ class FamilyComposeTest {
             compose.runOnIdle { assertEquals(null, api.value) }
             compose.onNodeWithText(label(R.string.check_address)).performScrollTo().performClick()
             await(label(R.string.address_check_ready))
-            compose.onNodeWithText(label(R.string.address_check_ready)).performScrollTo()
+            compose.onNodeWithText(label(R.string.back)).performScrollTo().performClick()
+            val pairing =
+                JSONObject()
+                    .put("version", 1)
+                    .put("server", config.getString("ui_origin"))
+                    .put("invitation", config.getString("ui_code"))
+                    .toString()
+            paste(pairing)
+            compose.onNodeWithText(config.getString("ui_origin")).assertIsDisplayed()
+            compose.onNodeWithText(label(R.string.code_label)).assertDoesNotExist()
+            compose.onNodeWithText(config.getString("ui_code")).assertDoesNotExist()
             capture("pairing-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("pairing-dark")
@@ -613,6 +665,28 @@ class FamilyComposeTest {
             Log.i("ChromantisFixture", "Open tag catalog")
             click(label(R.string.search_tags))
             await(label(R.string.tag_name_filter))
+            await(label(R.string.visual_tag_catalog))
+            click(label(R.string.visual_tag_catalog))
+            await("Barco · 2")
+            click("Barco · 2")
+            await(context.getString(R.string.visual_tag_results, "barco"))
+            await(beachPhotos.first().title)
+            compose.onNodeWithText(label(R.string.people_filter)).assertDoesNotExist()
+            compose.waitUntil(15000) {
+                compose
+                    .onAllNodesWithTag(
+                        "thumbnail:${beachPhotos.first().path}",
+                        useUnmergedTree = true,
+                    )
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+            capture("visual-tags-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("visual-tags-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            click(label(R.string.back))
+            click(label(R.string.album_tag_catalog))
             compose.onNodeWithText(label(R.string.tag_name_filter)).performTextInput("PLÁ")
             Log.i("ChromantisFixture", "Apply album tag name filter")
             click(label(R.string.filter_tags))
@@ -715,19 +789,13 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("search-collage-dark", compose.onNode(isDialog()))
             val automation = instrumentation.uiAutomation
-            automation
-                .executeAndWaitForEvent(
-                    {
-                        click(label(R.string.share_collage))
-                        compose.waitForIdle()
-                    },
-                    { event ->
-                        event.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
-                            event.packageName != context.packageName
-                    },
-                    10000,
-                )
-                .recycle()
+            click(label(R.string.share_collage))
+            // Advance Compose while the background JPEG export finishes and opens Android's
+            // chooser.
+            compose.waitUntil(15000) {
+                automation.rootInActiveWindow?.packageName?.let { it != context.packageName } ==
+                    true
+            }
             val shared =
                 File(context.cacheDir, "original-share").walkTopDown().single {
                     it.isFile && it.name.startsWith("Chromantis-collage-")

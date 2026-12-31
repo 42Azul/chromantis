@@ -11,6 +11,9 @@ from pathlib import Path
 from threading import Event
 
 from android_fixture import drop_redemption_reply, open_fixture
+from chromantis.api.guest import GuestServer, guest_handler
+from chromantis.app.visual_preview import VisualPreview
+from chromantis.db.album_shares import AlbumShareStore
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
 from family_relay_fixture import family_relay, serve
@@ -34,7 +37,7 @@ def main():
             server, _, _, invite = fixtures.enter_context(open_fixture(args.cert, args.key, index_only=True))
             ui_server, ui_db, _, ui_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True,
-                missing_preview=True, empty_scan_once=True,
+                missing_preview=True, empty_scan_once=True, visual_tags=True,
             ))
             upstream, relay_db, relay_id, relay_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=0, beach_photos=1, behind_local_proxy=True
@@ -60,6 +63,21 @@ def main():
 
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.load_cert_chain(args.cert, args.key)
+            guest_origin = 'https://10.0.2.2:8446'
+            with repository.write_transaction() as connection:
+                _, guest_key = AlbumShareStore(connection, 103).create(
+                    '2024/2024-07-01_playa', 1, 'Visita de prueba', public=True,
+                )
+            preview = VisualPreview(Path(ui_db).parent / 'archive')
+
+            class GuestFixture(guest_handler(repository, preview, guest_origin)):
+                def do_GET(self):
+                    self.headers['X-Forwarded-Proto'] = 'https'
+                    super().do_GET()
+
+            guest = GuestServer(('127.0.0.1', 8446), GuestFixture)
+            guest.socket = tls.wrap_socket(guest.socket, server_side=True)
+            fixtures.enter_context(serve(guest))
             enabled = Event()
             enabled.set()
             paused_once = False
@@ -113,6 +131,7 @@ def main():
                 'code': invite,
                 'ui_origin': 'https://10.0.2.2:8444',
                 'ui_code': ui_invite,
+                'guest_link': f'{guest_origin}/share/#{guest_key}',
                 'interrupted_code': interrupted_invite,
                 'launcher_code': launcher_invite,
                 'relay_origin': 'https://10.0.2.2:8445',

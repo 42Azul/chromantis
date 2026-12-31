@@ -48,8 +48,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
@@ -97,8 +95,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.edit
@@ -529,7 +525,6 @@ internal fun Explorer(
                             LibraryYears(
                                 years,
                                 onOpen = { pages = pages + Page(Level.ALBUMS, it.title, it.path) },
-                                onOrganize = { pages = listOf(workspaces[1]) },
                                 header = libraryHeader,
                             )
                         }
@@ -613,7 +608,7 @@ internal fun Explorer(
                                         Text(stringResource(R.string.review_album))
                                     }
                                 }
-                                OwnerButton(Entry(page.title, path))
+                                OwnerAlbumButton(Entry(page.title, path))
                             },
                         )
                     }
@@ -809,216 +804,12 @@ private fun Heading(title: String, back: (() -> Unit)? = null) {
 }
 
 @Composable
-private fun BackButton(onClick: () -> Unit) {
+internal fun BackButton(onClick: () -> Unit) {
     FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
         Icon(
             painterResource(R.drawable.ic_back),
             contentDescription = stringResource(R.string.back),
         )
-    }
-}
-
-@Composable
-internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisApi) -> Unit) {
-    var origin by rememberSaveable { mutableStateOf(address) }
-    var code by remember { mutableStateOf("") }
-    var pairingInput by remember { mutableStateOf("") }
-    var busy by remember { mutableStateOf(false) }
-    var checking by remember { mutableStateOf(false) }
-    var addressCheck by remember { mutableStateOf<Int?>(null) }
-    var error by remember { mutableStateOf<Int?>(if (expired) R.string.expired_session else null) }
-    val working = busy || checking
-    val scope = rememberCoroutineScope()
-    val focus = LocalFocusManager.current
-    val checkAddress: () -> Unit = checkAddress@{
-        if (busy || checking) return@checkAddress
-        val endpoint =
-            try {
-                ChromantisApi(origin)
-            } catch (_: IllegalArgumentException) {
-                addressCheck = R.string.invalid_address
-                return@checkAddress
-            }
-        focus.clearFocus()
-        checking = true
-        addressCheck = null
-        scope.launch {
-            addressCheck =
-                attempt { endpoint.checkFamilyAddress() }
-                    .fold(
-                        onSuccess = { status ->
-                            when (status) {
-                                FamilyAddressStatus.READY -> R.string.address_check_ready
-                                FamilyAddressStatus.UNPROTECTED ->
-                                    R.string.address_check_unprotected
-                                FamilyAddressStatus.UNEXPECTED -> R.string.address_check_unexpected
-                            }
-                        },
-                        onFailure = ::addressCheckErrorLabel,
-                    )
-            checking = false
-        }
-    }
-    val connect: () -> Unit = connect@{
-        if (busy || checking || code.isBlank()) return@connect
-        val endpoint =
-            try {
-                ChromantisApi(origin)
-            } catch (_: IllegalArgumentException) {
-                error = R.string.invalid_address
-                return@connect
-            }
-        focus.clearFocus()
-        busy = true
-        error = null
-        scope.launch {
-            attempt { endpoint.signIn(code.trim()) }
-                .fold(
-                    onSuccess = onConnected,
-                    onFailure = {
-                        error = signInErrorLabel(it)
-                        busy = false
-                    },
-                )
-        }
-    }
-    Column(
-        Modifier.fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(top = 20.dp, bottom = 20.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            ChromantisMark(modifier = Modifier.testTag("chromantis-mark"))
-            Column(Modifier.padding(start = 16.dp)) {
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
-                Text(
-                    stringResource(R.string.connect_title),
-                    style = MaterialTheme.typography.headlineSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-            }
-        }
-        Text(
-            stringResource(R.string.connect_intro),
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Card(
-            colors =
-                CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainer
-                ),
-            shape = RoundedCornerShape(24.dp),
-        ) {
-            Column(
-                Modifier.fillMaxWidth().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Text(
-                    stringResource(R.string.address_step),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                OutlinedTextField(
-                    value = pairingInput,
-                    onValueChange = { pairingInput = it.take(4096) },
-                    label = { Text(stringResource(R.string.pairing_input)) },
-                    enabled = !working,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(
-                    enabled = !working && pairingInput.isNotBlank(),
-                    onClick = {
-                        try {
-                            val invitation = parsePairingInvitation(pairingInput)
-                            origin = invitation.server
-                            code = invitation.invitation
-                            pairingInput = ""
-                            addressCheck = null
-                            error = null
-                        } catch (_: Exception) {
-                            error = R.string.invalid_pairing
-                        }
-                    },
-                ) {
-                    Text(stringResource(R.string.apply_pairing))
-                }
-                OutlinedTextField(
-                    value = origin,
-                    onValueChange = {
-                        origin = it
-                        addressCheck = null
-                    },
-                    label = { Text(stringResource(R.string.address_label)) },
-                    placeholder = { Text(stringResource(R.string.address_hint)) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    singleLine = true,
-                    enabled = !working,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                TextButton(onClick = checkAddress, enabled = !working && origin.isNotBlank()) {
-                    Text(
-                        stringResource(
-                            if (checking) R.string.address_checking else R.string.check_address
-                        )
-                    )
-                }
-                addressCheck?.let {
-                    Text(
-                        stringResource(it),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color =
-                            if (it == R.string.address_check_ready)
-                                MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.error,
-                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                    )
-                }
-                Text(
-                    stringResource(R.string.code_step),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Text(
-                    stringResource(R.string.code_help),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                OutlinedTextField(
-                    value = code,
-                    onValueChange = { code = it },
-                    label = { Text(stringResource(R.string.code_label)) },
-                    placeholder = { Text(stringResource(R.string.code_hint)) },
-                    keyboardOptions =
-                        KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
-                    keyboardActions =
-                        KeyboardActions(onDone = { if (!working && code.isNotBlank()) connect() }),
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    enabled = !working,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-                Button(
-                    onClick = connect,
-                    enabled = code.isNotBlank() && !working,
-                    modifier = Modifier.fillMaxWidth().height(52.dp),
-                ) {
-                    Text(stringResource(if (busy) R.string.connecting else R.string.sign_in))
-                }
-                if (!working) OwnerButton()
-            }
-        }
     }
 }
 
@@ -1030,6 +821,7 @@ internal fun EntryScreen(
     onOpen: (Entry) -> Unit,
     photoApi: ChromantisApi? = null,
     folderApi: ChromantisApi? = null,
+    tagList: Boolean = false,
     showFolderPath: Boolean = false,
     allowPhotoEdits: Boolean = false,
     allowExportSelection: Boolean = false,
@@ -1246,14 +1038,27 @@ internal fun EntryScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(page.entries, key = { it.path }) { entry ->
-                                AlbumFolderCard(
-                                    entry,
-                                    folderApi,
-                                    onExpired,
-                                    showPath = showFolderPath,
-                                ) {
-                                    onOpen(entry)
-                                }
+                                if (tagList) {
+                                    Surface(
+                                        onClick = { onOpen(entry) },
+                                        shape = MaterialTheme.shapes.medium,
+                                        color = MaterialTheme.colorScheme.surfaceContainer,
+                                    ) {
+                                        Text(
+                                            entry.title.replaceFirstChar { it.titlecase() },
+                                            Modifier.fillMaxWidth().padding(16.dp),
+                                            style = MaterialTheme.typography.titleMedium,
+                                        )
+                                    }
+                                } else
+                                    AlbumFolderCard(
+                                        entry,
+                                        folderApi,
+                                        onExpired,
+                                        showPath = showFolderPath,
+                                    ) {
+                                        onOpen(entry)
+                                    }
                             }
                         }
                     }

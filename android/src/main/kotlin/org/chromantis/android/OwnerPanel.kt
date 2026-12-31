@@ -37,6 +37,16 @@ private enum class OwnerPage {
 }
 
 @Composable
+internal fun OwnerAlbumButton(album: Entry) {
+    // Hide the shortcut until this phone has successfully opened the owner panel.
+    // The preference only controls its visibility. Every action still needs a fresh login.
+    val context = LocalContext.current
+    if (context.getSharedPreferences("private_owner", Context.MODE_PRIVATE).contains("origin")) {
+        OwnerButton(album)
+    }
+}
+
+@Composable
 internal fun OwnerButton(album: Entry? = null) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {

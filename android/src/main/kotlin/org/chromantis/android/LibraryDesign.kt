@@ -8,7 +8,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -139,7 +138,6 @@ internal fun LibraryYearsHeader(
 internal fun LibraryYears(
     page: EntryPage,
     onOpen: (Entry) -> Unit,
-    onOrganize: () -> Unit,
     header: @Composable () -> Unit,
 ) {
     val minYearWidth = if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 132.dp
@@ -180,39 +178,6 @@ internal fun LibraryYears(
                         Text(
                             pluralStringResource(R.plurals.album_count, count, count),
                             color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
-                        )
-                    }
-                }
-            }
-        }
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            OutlinedCard(
-                onClick = onOrganize,
-                shape = RoundedCornerShape(18.dp),
-                border = CardDefaults.outlinedCardBorder(),
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp),
-                ) {
-                    Box(
-                        Modifier.size(40.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LibraryIcon(R.drawable.ic_organize)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            stringResource(R.string.library_review),
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        Text(
-                            stringResource(R.string.library_review_help),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                             style = MaterialTheme.typography.bodyMedium,
                         )
                     }

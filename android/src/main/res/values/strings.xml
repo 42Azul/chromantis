@@ -1,9 +1,32 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Chromantis</string>
-    <string name="connect_title">Tu archivo familiar, en casa</string>
-    <string name="connect_intro">Usa la dirección y el código que te ha dado el propietario. Las fotos se quedan en casa y la sesión queda protegida en este dispositivo.</string>
-    <string name="address_step">1 · Dirección privada HTTPS</string>
+    <string name="connect_title">Abre tus fotos</string>
+    <string name="connect_intro">Copia el enlace del álbum o la invitación que te enviaron.</string>
+    <string name="paste_access">Pegar y continuar</string>
+    <string name="more_access">Otras opciones</string>
+    <string name="enter_access">Pegar como texto</string>
+    <string name="manual_access">Tengo una dirección y un código</string>
+    <string name="family_invitation">Invitación familiar</string>
+    <string name="family_confirm">Podrás ver y organizar toda la biblioteca. Entra si reconoces esta dirección.</string>
+    <string name="empty_clipboard">Copia el mensaje completo y pégalo aquí.</string>
+    <string name="guest_title">Álbum compartido</string>
+    <string name="guest_confirm">Verás solo este álbum. Ábrelo si reconoces a quien te lo envió.</string>
+    <string name="guest_open">Ver álbum</string>
+    <string name="guest_closed">Este enlace ha caducado o ya no está disponible. Pide uno nuevo.</string>
+    <string name="guest_unavailable">No se ha podido abrir el álbum. Comprueba tu conexión.</string>
+    <string name="guest_photo_unavailable">No se ha podido abrir esta foto.</string>
+    <string name="guest_empty">El álbum todavía no tiene fotos.</string>
+    <string name="guest_position">Foto %1$d de %2$d</string>
+    <string name="guest_photo">Abrir foto %d</string>
+    <string name="guest_more">Ver más fotos</string>
+    <string name="guest_save">Guardar copia</string>
+    <string name="guest_saved">Copia guardada</string>
+    <string name="guest_save_failed">No se pudo guardar la copia.</string>
+    <plurals name="guest_count">
+        <item quantity="one">1 foto</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
     <string name="address_label">Dirección</string>
     <string name="address_hint">https://fotos.casa</string>
     <string name="check_address">Comprobar dirección</string>
@@ -11,14 +34,13 @@
     <string name="address_check_ready">Chromantis responde desde esta red. Puedes entrar con tu código.</string>
     <string name="address_check_unprotected">El servidor permite consultas sin sesión. Pide al propietario que proteja el acceso.</string>
     <string name="address_check_unexpected">La dirección no devuelve el acceso familiar de Chromantis. Revísala con el propietario.</string>
-    <string name="code_step">2 · Código familiar</string>
-    <string name="code_help">Sirve una sola vez. Después puedes entrar desde este dispositivo sin repetirlo.</string>
+    <string name="code_help">Escribe la dirección y el código de un solo uso que te enviaron.</string>
     <string name="code_label">Código familiar</string>
     <string name="code_hint">Código de un solo uso</string>
     <string name="sign_in">Entrar</string>
     <string name="sign_out">Cerrar sesión</string>
-    <string name="invalid_address">Escribe una dirección HTTPS válida del NAS.</string>
-    <string name="invalid_code">El código es incorrecto, ya se usó o ha caducado. Si el código era correcto, pide una invitación nueva.</string>
+    <string name="invalid_address">Revisa la dirección. Debe empezar por https://</string>
+    <string name="invalid_code">La invitación no es válida, ya se usó o ha caducado. Pide una nueva.</string>
     <string name="connecting">Conectando…</string>
     <string name="folders">Carpetas</string>
     <string name="resume_album">Continuar en %s</string>
@@ -58,7 +80,7 @@
     <string name="invalid_refinement">No se pudo aplicar ese filtro. Comprueba el nombre, el año o la frase.</string>
     <string name="closing_session">Cerrando sesión…</string>
     <string name="expired_session">La sesión ha caducado o se ha revocado. Pide otro código.</string>
-    <string name="untrusted_certificate">No se pudo verificar el certificado del NAS.</string>
+    <string name="untrusted_certificate">No se pudo verificar la seguridad de la conexión.</string>
     <string name="content_unavailable">Este contenido no está disponible.</string>
     <string name="operation_forbidden">El servidor no permite esta operación.</string>
     <string name="request_failed">No se pudo completar la petición. Comprueba la dirección y el Wi-Fi.</string>
@@ -185,8 +207,6 @@
     <string name="session_restore_failed">No se pudo recuperar la sesión protegida de este dispositivo. Pide otro código familiar para volver a entrar.</string>
     <string name="library_title">Tu biblioteca</string>
     <string name="library_by_year">Elige un año para explorar tus álbumes.</string>
-    <string name="library_review">Clasificar álbumes</string>
-    <string name="library_review_help">Añade personas y etiquetas, a tu ritmo.</string>
     <string name="review_people_hint">Buscar nombre o alias</string>
     <string name="review_people_help">Marca a quienes reconozcas. Puedes cambiarlo después.</string>
     <string name="save_original">Guardar original</string>
@@ -207,8 +227,12 @@
     <string name="search_photo_by_tag">Buscar fotos con la etiqueta %s</string>
     <string name="search_album_by_tag">Buscar álbumes con la etiqueta %s</string>
     <string name="search_tags">Etiquetas</string>
-    <string name="album_tag_catalog">Etiquetas de álbumes</string>
-    <string name="photo_tag_catalog">Etiquetas manuales de fotos</string>
+    <string name="album_tag_catalog">Álbumes</string>
+    <string name="photo_tag_catalog">Manuales</string>
+    <string name="visual_tag_catalog">Automáticas</string>
+    <string name="manual_tag_help">Etiquetas que la familia ha añadido a las fotos.</string>
+    <string name="visual_tag_help">Objetos y escenas detectados en las fotos. Puede haber errores.</string>
+    <string name="visual_tag_results">Etiqueta automática: %s</string>
     <string name="tag_name_filter">Nombre de la etiqueta</string>
     <string name="filter_tags">Filtrar etiquetas</string>
     <string name="exact_tag_results">Etiqueta: %s</string>
@@ -258,8 +282,8 @@
     <string name="index_view_status">Ver estado</string>
     <string name="server_unreachable">No se puede conectar con el servidor. Comprueba la conexión y, si usas una red privada, que esté disponible. Después pulsa Reintentar; no necesitas volver a vincular la app.</string>
     <string name="server_temporarily_unavailable">El servidor no está disponible por el momento. Vuelve a intentarlo en unos instantes.</string>
-    <string name="pairing_input">Invitación de configuración (opcional)</string>
-    <string name="apply_pairing">Rellenar y revisar servidor</string>
-    <string name="invalid_pairing">La invitación de configuración no es válida.</string>
-    <string name="sign_in_connection_failed">No se ha podido confirmar el acceso. El servidor puede haber usado el código. Comprueba la conexión y vuelve a intentarlo. Si el código se rechaza, pide una invitación nueva.</string>
+    <string name="pairing_input">Enlace o invitación</string>
+    <string name="apply_pairing">Continuar</string>
+    <string name="invalid_pairing">No reconocemos este acceso. Copia el enlace completo o la invitación familiar y vuelve a pegarlo.</string>
+    <string name="sign_in_connection_failed">Se cortó la conexión. Prueba a entrar otra vez. Si el código ya se usó, pide otra invitación.</string>
 </resources>

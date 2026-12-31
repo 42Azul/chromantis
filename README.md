@@ -4,9 +4,11 @@ Turn an existing photo archive into a searchable family library. Chromantis inde
 
 **[Documentation](https://42azul.github.io/chromantis/)** · [Español](https://42azul.github.io/chromantis/es/) · [Installation](docs/src/content/docs/start/install.md) · [Android APK](docs/src/content/docs/use/android.md) · [Family guide](docs/src/content/docs/use/family.md) · [Roadmap](PLANNING.md)
 
-**[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk)**
+**[Primeros pasos en español](EMPEZAR.md)** · **[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk)**
 
-The Android release workflow publishes `Chromantis.apk`, the signed, non-debuggable release APK, from a successful verification run on `main`. Open it on Android to install or update. Builds signed with the existing CI certificate can update in place. The Spanish owner panel is at **Ajustes → Administrar biblioteca**.
+Guests can tap a public album link directly in their browser. In Android, copy a public link or a family invitation and tap **Pegar y continuar**. The private owner panel is under **Otras opciones → Administrar biblioteca** at startup or **Ajustes → Administrar biblioteca** inside the library.
+
+The Android release workflow publishes `Chromantis.apk`, the signed, non-debuggable release APK, from a successful verification run on `main`. Open it on Android to install or update. Builds signed with the existing CI certificate can update in place.
 
 ## What you can do
 
@@ -47,7 +49,9 @@ For photo cataloguing, run `python scripts/folder_curation_mcp.py --help` with P
 
 On a POSIX client, run `python scripts/catalogue_albums.py --server-argv-json PRIVATE/server.json --progress PRIVATE/simulation.json` to preview a batch of folder edits. To write the proposed edits, use a separate progress file, `--apply` and a server with `--allow-apply`. See the [resumption and date rules](docs/src/content/docs/reference/mcp.md#resume-folder-review).
 
-For local photo tagging with Python 3.11+, install `.[mcp,vision]` and run `python scripts/catalogue_images.py --download` once. Run `python scripts/catalogue_images.py --server-argv-json PRIVATE/visual.json --coverage` to check the index, then replace `--coverage` with `--album album-1 --max-images 8` for a read-only pilot. See [local visual tagging](docs/src/content/docs/reference/mcp.md#local-visual-tagging) for the separate write permission and model details.
+For local photo tagging with Python 3.11+, install `.[mcp,vision]` and run `python scripts/catalogue_images.py --download` once. Run `python scripts/catalogue_images.py --server-argv-json PRIVATE/visual.json --coverage` to check the index, then replace `--coverage` with `--album album-1 --max-images 8` for a read-only pilot. See [local visual tagging](docs/src/content/docs/reference/mcp.md#local-visual-tagging) for the separate write permission and model details. With `ENRICHMENT_SEARCH=true`, family members can find these suggestions in Android under **Buscar → Etiquetas → Automáticas**.
+
+[Prompts reutilizables en español](PROMPTS.md): catalogación por MCP, experiencia de Android y administración del servidor.
 
 ## Development
 

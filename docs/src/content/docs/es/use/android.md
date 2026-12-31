@@ -3,7 +3,9 @@ title: Android · versión preliminar
 description: Compila el APK nativo en Kotlin y Compose y pruébalo a través de HTTPS privado.
 ---
 
-Chromantis para Android está en versión preliminar y requiere Android 8.0 o posterior. Se conecta a tu propio servidor de Chromantis por HTTPS privado y usa un [código de acceso familiar](../start/private-access.md#invita-a-un-familiar-sin-telegram).
+**¿Te enviaron un álbum?** Toca el enlace **Sin VPN** en tu mensaje. El álbum se abre en el navegador sin instalar nada. En la pantalla de bienvenida de la app también puedes copiar el enlace y pulsar **Pegar y continuar → Ver álbum**. Toca una foto para ampliarla, desliza para pasar a la siguiente o pulsa **Guardar copia** (Android 10 o posterior).
+
+**¿Te invitaron a toda la biblioteca?** Instala la app en Android 8.0 o posterior, conéctate a la red privada si es necesario y copia la [invitación familiar](../start/private-access.md#invita-a-un-familiar-sin-telegram). Pulsa **Pegar y continuar**, comprueba la dirección y pulsa **Entrar**.
 
 **[Descarga el APK de distribución firmado](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk).** Abre `Chromantis.apk` en Android para instalar o actualizar la app.
 
@@ -12,15 +14,16 @@ Chromantis para Android está en versión preliminar y requiere Android 8.0 o po
 - **Carpetas** muestra años, álbumes y una galería paginada. Si el servidor tiene miniaturas activadas, la app carga las visibles. Toca una foto para abrir el original. Toca **Carpetas**, el año o el álbum en la ruta para volver a ese nivel. **Continuar en…** abre la última galería visitada desde Carpetas en la última página que se cargó. El acceso directo se guarda en el dispositivo y se borra cuando termina la sesión familiar.
 - **Clasificar** muestra una tarjeta por álbum. Desliza a la derecha para aceptar la etiqueta que ves o a la izquierda para dejar el álbum pendiente. También puedes pulsar los botones. En **Personas, fotos y etiquetas** puedes buscar personas por nombre o alias, ver algunas fotos bajo demanda o corregir decisiones. Para editar un álbum ya revisado, abre **Etiquetar este álbum** en la galería.
 - **Buscar** empieza con palabras del álbum o el nombre de una persona. Escribe después `antes de 2020` o `con Ana` para acotar esos resultados. Si el nombre del álbum es ambiguo, elige uno de los candidatos. Se usan las reglas de búsqueda locales. Para combinar tema, persona y fecha en la primera consulta, prueba `fotos de la playa con Ana antes de 2020`. Esta forma busca personas vinculadas al álbum y admite sus alias. Pulsa **×** en un filtro de persona, año o álbum para quitarlo y conservar el resto.
-- En **Buscar → Etiquetas**, elige etiquetas de álbumes o etiquetas manuales de fotos. Escribe parte de un nombre y pulsa **Filtrar etiquetas**. Pulsa una etiqueta para abrir sus coincidencias exactas. El número junto a cada etiqueta indica cuántos resultados tiene. En los resultados exactos de álbumes, usa **Afinar búsqueda** con `solo 2024` o `con Ana`. Pulsa **×** para quitar cada filtro por separado. En los resultados exactos de fotos, escribe un nombre o alias para ver solo las fotos en las que se ha confirmado a esa persona. Quita el filtro para volver a ver todas las fotos con esa etiqueta. Usa **Año del álbum** para aplicar un año de cuatro cifras. Puedes quitarlo sin quitar el filtro de persona. Pulsa una etiqueta en un álbum abierto para buscar otros álbumes con esa etiqueta exacta. Usa Atrás para volver al álbum. Pulsa una etiqueta manual en el visor para buscar fotos con esa etiqueta exacta. Usa Atrás para volver a la foto. Al volver desde un resultado se conservan los filtros, la página y la posición en la lista.
+- En **Buscar → Etiquetas**, elige **Álbumes** o **Manuales** para buscar etiquetas guardadas por la familia. Escribe parte de un nombre, pulsa **Filtrar etiquetas** y toca una etiqueta para abrir sus resultados. El número indica cuántas coincidencias hay. En álbumes puedes afinar con `solo 2024` o `con Ana`. En etiquetas manuales de foto puedes filtrar por persona confirmada o **Año del álbum**. Pulsa **×** para quitar cada filtro por separado. También puedes tocar una etiqueta dentro de un álbum o una foto para buscar otras coincidencias.
+- Si el servidor ofrece **Automáticas**, elige una escena u objeto como `barco`. Estas etiquetas son sugerencias del clasificador local. Pueden contener errores y se mantienen separadas de lo que ha confirmado la familia.
 
 En **Ajustes** puedes elegir claro, oscuro o seguir el tema de Android. La elección se guarda en el dispositivo.
 
 Los seguimientos de una búsqueda de álbumes también admiten `con Ana y Luis` o nombres separados por comas. El servicio local actualizado exige vínculos de ambas personas al álbum, resuelve sus alias y conserva la búsqueda anterior si algún nombre no existe. Cada persona mantiene un filtro independiente para quitarlo.
 
-En un álbum o en la página actual de una búsqueda de fotos por etiqueta, selecciona de dos a cuatro fotos y pulsa **Crear collage** para verlas en el orden de selección. Usa **Subir** para adelantar una foto y **Quitar** para retirarla si quedan al menos dos. Pulsa **Guardar collage** para guardar un JPEG nuevo en la galería del móvil. Pulsa **Compartir** para abrir el menú de Android con el JPEG editado. Si una miniatura no está disponible, pulsa **Reintentar** o quita la foto marcada si quedan al menos dos. Requiere Android 10 o posterior y miniaturas activadas en el servicio.
+En un álbum o en la página actual de una búsqueda por etiqueta manual de foto, selecciona de dos a cuatro fotos y pulsa **Crear collage** para verlas en el orden de selección. Usa **Subir** para adelantar una foto y **Quitar** para retirarla si quedan al menos dos. Pulsa **Guardar collage** para guardar un JPEG nuevo en la galería del móvil. Pulsa **Compartir** para abrir el menú de Android con el JPEG editado. Si una miniatura no está disponible, pulsa **Reintentar** o quita la foto marcada si quedan al menos dos. Requiere Android 10 o posterior y miniaturas activadas en el servicio.
 
-En una búsqueda exacta por etiqueta o en **Fotos por persona**, pulsa **Guardar búsqueda** para guardar hasta tres accesos distintos en este dispositivo. **Reabrir búsqueda**, en el catálogo de etiquetas, recupera la etiqueta y los filtros de año y persona. Las últimas búsquedas guardadas aparecen primero. Pulsa **Quitar acceso** en el catálogo para borrarlo, o cierra sesión para limpiarlo.
+En una búsqueda por etiqueta manual de foto o en **Fotos por persona**, pulsa **Guardar búsqueda** para guardar hasta tres accesos distintos en este dispositivo. **Reabrir búsqueda**, en el catálogo de etiquetas, recupera la etiqueta y los filtros de año y persona. Las últimas búsquedas guardadas aparecen primero. Pulsa **Quitar acceso** en el catálogo para borrarlo, o cierra sesión para limpiarlo.
 
 En **Carpetas**, **Tal día como hoy** encuentra álbumes de este día y mes en distintos años. Cada resultado indica la fecha y su origen. Abre un álbum y pulsa **Tal día como hoy** en la ruta de la galería para volver. Esta vista requiere un servidor compatible con el filtro de día y mes.
 
@@ -38,9 +41,13 @@ En **Revisar foto a foto**, **Deshacer última decisión** vuelve a la foto ante
 
 Estas capturas muestran las pantallas Compose rediseñadas en una actividad de pruebas desechable, con fotos sintéticas. Otro ejemplo independiente comprueba que se puede buscar y etiquetar con el archivo desconectado. No contienen datos familiares. Las barras del sistema y la posición del teclado pueden variar en tu móvil.
 
-1. **Conecta con el archivo familiar.** Escribe la dirección privada de Chromantis y el código de un solo uso que te dé el propietario. La pantalla explica que se exige HTTPS, que las fotos permanecen en el servidor doméstico y que la sesión posterior queda protegida en este dispositivo. Chromantis cifra esa sesión guardada con Android Keystore y el propietario puede revocarla.
+1. **Abre tus fotos.** Copia el enlace o la invitación y pulsa **Pegar y continuar**. La app muestra la dirección antes de conectar. Una invitación familiar permite guardar la sesión con Android Keystore. El propietario puede revocarla.
 
-![Entrada de Android en modo claro, con dos pasos de conexión y la explicación de sesión protegida.](../../../../assets/screenshots/android-sign-in-light.png)
+![Entrada de Android en modo claro con la acción Pegar y continuar.](../../../../assets/screenshots/android-sign-in-light.png)
+
+Si recibiste un enlace **Sin VPN**, verás solo ese álbum. Pulsa **Ver más fotos** al final de la cuadrícula. Si falta una miniatura, puedes seguir viendo las demás.
+
+![Álbum de invitados en Android con vistas previas de barcos y una foto sin miniatura.](../../../../assets/screenshots/android-guest-grid-light.png)
 
 2. **Abre Carpetas.** La biblioteca muestra los años en tarjetas con su número de álbumes indexados. Elige un año y después un álbum. Las tres secciones principales están abajo, al alcance del pulgar. La biblioteca por años no abre fotos.
 
@@ -74,6 +81,10 @@ Las portadas se cargan solo para los álbumes visibles al abrir un año o un res
 
 Esta pantalla usa las reglas locales deterministas existentes. No indica que un modelo haya interpretado la petición. **Fotos por persona** sigue siendo una búsqueda exacta y separada por vínculos a fotos, disponible desde la pantalla inicial de Buscar.
 
+8. **Busca por lo que aparece en la foto.** En **Buscar → Etiquetas → Automáticas**, prueba `barco`. El número junto a la etiqueta indica cuántas fotos sugiere el clasificador. Tócala para verlas.
+
+![Dos fotos de prueba bajo la etiqueta automática «barco» en modo oscuro.](../../../../assets/screenshots/android-visual-tags-dark.png)
+
 El recorrido Compose pulsa los controles reales de entrada, navegación, carga de portadas, guardado sin desplazar la pantalla hasta el botón, búsqueda por alias y apariencia. Otra prueba abre la actividad exportada, entra usando sus preferencias cifradas reales, visita un álbum, recrea la actividad, la cierra y lanza una actividad nueva. Después usa **Continuar en…** para volver al álbum y cierra la sesión. Esto cubre la recreación y un lanzamiento nuevo en el emulador; no simula la muerte completa del proceso ni sustituye la prueba en un móvil físico.
 
 ## Protección de la sesión
@@ -92,7 +103,7 @@ Abre **Ajustes → Estado del índice**. Muestra si la última indexación está
 
 ### Panel del propietario
 
-Con el servidor actualizado, abre **Ajustes → Administrar biblioteca**. Conéctate a la red privada o a la VPN, introduce la **Dirección HTTPS privada** de administración y la **Clave del propietario**. La app recuerda la dirección y descarta la clave al cerrar el panel o cambiar de aplicación.
+Abre **Otras opciones → Administrar biblioteca** en la pantalla de entrada o **Ajustes → Administrar biblioteca** dentro de la biblioteca. Conéctate a la red privada o a la VPN, introduce la **Dirección HTTPS privada** de administración y la **Clave del propietario**. La app recuerda la dirección y descarta la clave al cerrar el panel o cambiar de aplicación.
 
 El panel muestra el estado del servidor y del índice. **Buscar carpetas nuevas** inicia una indexación tras confirmarla. Pulsa **Actualizar estado** para ver el progreso. En **Dispositivos e invitaciones**, puedes crear una invitación familiar de un solo uso, válida durante 15 minutos, o revocar una invitación pendiente o el acceso de un dispositivo. En **Enlaces de álbumes**, puedes crear o revocar un enlace a un solo álbum. Elige **Red privada** o, si has configurado una dirección para invitados en el servidor, **Sin VPN**.
 
@@ -263,9 +274,11 @@ Si **Índice** indica que el archivo devolvió un listado vacío, puedes seguir 
 
 Si ya hay un escaneo activo, pulsa **Ver estado** para consultarlo sin iniciar otro. Al cerrar el diálogo se descarta la credencial temporal.
 
-El propietario puede crear una invitación de 15 minutos en el [panel privado](../../operate/maintenance/#abre-el-panel-privado-de-propietario). Pega la invitación completa en **Invitación de configuración (opcional)** y pulsa **Rellenar y revisar servidor**. Rellenar los campos no contacta con el servidor. Para comprobar la dirección desde tu red actual, pulsa **Comprobar dirección**. También puedes escribirla y comprobarla antes de tener un código. La comprobación usa HTTPS. Verifica que la dirección protege el archivo y que una petición de inicio de sesión vacía llega a Chromantis. La invitación y los datos de sesión se quedan en el móvil. Si la comprobación falla en una dirección que responde, pide al propietario que revise si el proxy reenvía las peticiones POST de inicio de sesión con su cabecera Origin original. Pulsa **Entrar** cuando quieras canjear la invitación. Puedes seguir introduciendo la dirección y el código a mano.
+El propietario puede crear una invitación de 15 minutos en el [panel privado](../../operate/maintenance/#abre-el-panel-privado-de-propietario). Copia la invitación completa y pulsa **Pegar y continuar**. La app lee el portapapeles al pulsar el botón. Comprueba la dirección antes de pulsar **Entrar**. Si prefieres pegar el mensaje en un campo, abre **Otras opciones → Pegar como texto**.
 
-Si se rechaza una invitación que has introducido correctamente, permanece en la pantalla de acceso y pide otra al propietario. Pega y aplica la nueva, revisa de nuevo el servidor y entra. La dirección del servidor sigue visible tras el intento fallido.
+En **Otras opciones → Tengo una dirección y un código** puedes escribir la dirección y pulsar **Comprobar dirección** antes de tener un código. La comprobación verifica por HTTPS que el archivo está protegido y que una petición de inicio de sesión vacía llega a Chromantis. Si falla en una dirección que responde, pide al propietario que revise si el proxy reenvía las peticiones POST con su cabecera Origin original.
+
+Si se rechaza la invitación, pide otra al propietario. Pulsa **Volver**, copia la nueva y selecciona **Pegar y continuar**. Revisa la dirección antes de pulsar **Entrar**.
 
 Si el servidor no está disponible por el momento al entrar, espera unos instantes y pulsa **Entrar** con el mismo código. Si la base de datos está ocupada, la invitación sigue siendo válida hasta su caducidad original.
 

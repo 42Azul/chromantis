@@ -3,7 +3,9 @@ title: Android preview
 description: Build the native Kotlin and Compose APK and try it over private HTTPS.
 ---
 
-Chromantis for Android is a preview for Android 8.0 and later. It connects to your own Chromantis server over private HTTPS and needs a [family access code](../start/private-access.md#invite-a-family-member-without-telegram).
+**Received an album?** Tap its public link to open the album in your browser. You can also copy the link and choose **Pegar y continuar → Ver álbum** on the app's welcome screen. Tap a photo to enlarge it, swipe to browse or select **Guardar copia** (Android 10 or later).
+
+**Invited to the whole library?** Install the app on Android 8.0 or later, connect to the private network if required and copy the [family invitation](../start/private-access.md#invite-a-family-member-without-telegram). Tap **Pegar y continuar**, review the address and select **Entrar**.
 
 **[Download the signed Android release APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk).** Open `Chromantis.apk` on Android to install or update.
 
@@ -12,15 +14,16 @@ Chromantis for Android is a preview for Android 8.0 and later. It connects to yo
 - **Folders** (*Carpetas*) lists years and albums and opens a paged gallery. Visible tiles use thumbnails when enabled on the server. Tap a tile to open the original. Tap **Folders**, the year or the album in the trail to return to that level. **Continue in…** (*Continuar en…*) opens the last gallery visited through Folders at its last loaded page. The shortcut is stored on the device and clears when the family session ends.
 - **Organize** (*Clasificar*) shows one album card at a time. Swipe right to accept the visible tag or left to leave the album pending. Both actions have buttons. Open **People, photos and tags** (*Personas, fotos y etiquetas*) to review people by name or alias, see a few photos on demand, or edit tag decisions. Open **Tag this album** (*Etiquetar este álbum*) from a gallery to correct a reviewed album.
 - **Search** (*Buscar*) starts with album keywords or a person's name. Send a follow-up such as `antes de 2020` or `con Ana` to narrow the current results. If several albums match a requested name, choose one. The follow-up uses the existing local search rules. To combine topic, person and date in the first request, try `fotos de la playa con Ana antes de 2020`. This form matches people linked to albums, including their aliases. Tap **×** on an active person, year, or album to remove it and keep the other filters.
-- In **Search → Tags** (*Buscar → Etiquetas*), choose album tags or manual photo tags. Enter part of a name and tap **Filtrar etiquetas**, then tap a label to open its exact matches. The number beside each label is its result count. On exact album results, use **Afinar búsqueda** with `solo 2024` or `con Ana`. Tap **×** to remove each filter independently. On exact photo results, enter a person’s name or alias to show only photos where they are confirmed. Remove the person chip to see all photos with the tag again. Use **Año del álbum** to apply a four-digit album year. Remove that filter independently of the person filter. Tap a label in an open album to find other albums with that exact tag. Use Back to return to the album. Tap a manual label in the photo viewer to find photos with that exact tag. Use Back to return to the photo. When you return from a result, Android keeps your filters, page and scroll position.
+- In **Search → Tags** (*Buscar → Etiquetas*), select **Álbumes** for albums or **Manuales** for photo labels added by the family. Enter part of a name and tap **Filtrar etiquetas**, then tap a label to open its exact matches. Each label shows its result count. For albums, refine with `solo 2024` or `con Ana`. For manually tagged photos, you can filter by confirmed person or **Año del álbum**. Tap **×** to clear individual filters. Tapping a label inside an album or photo opens its matches.
+- When available, choose **Automáticas** to find a scene or object such as `barco` (boat). These suggestions come from the local classifier. They may contain errors and remain separate from family confirmations.
 
 Open **Settings** (*Ajustes*) to choose light, dark, or the Android system appearance. The choice is stored on the device.
 
 Album-search follow-ups also accept `con Ana y Luis` or names separated by commas. The updated local service requires both people to be linked to the album, resolves saved aliases, and keeps the previous search if any name is unknown. Each person remains a separate removable filter.
 
-In an album or on the current page of a photo tag search, select two to four photos and tap **Crear collage** to preview them in selection order. Use **Subir** to move a photo earlier and **Quitar** to remove a photo while keeping at least two. Tap **Guardar collage** to save a new JPEG to the phone gallery. Use **Compartir** to open the Android share sheet with only the edited JPEG. If a preview is unavailable, tap **Reintentar** or remove the marked photo if at least two remain. This requires Android 10 or later and server previews.
+In an album or on the current page of a manual photo tag search, select two to four photos and tap **Crear collage** to preview them in selection order. Use **Subir** to move a photo earlier and **Quitar** to remove a photo while keeping at least two. Tap **Guardar collage** to save a new JPEG to the phone gallery. Use **Compartir** to open the Android share sheet with only the edited JPEG. If a preview is unavailable, tap **Reintentar** or remove the marked photo if at least two remain. This requires Android 10 or later and server previews.
 
-For an exact photo-tag search or **Photos by person**, use **Guardar búsqueda** to keep up to three different shortcuts on this device. **Reabrir búsqueda** in the tag catalog restores the saved label, year and person filters. The most recently saved searches appear first. Use **Quitar acceso** in the tag catalog to remove it, or sign out to clear it.
+For a manual photo tag search or **Photos by person**, use **Guardar búsqueda** to keep up to three different shortcuts on this device. **Reabrir búsqueda** in the tag catalog restores the saved label, year and person filters. The most recently saved searches appear first. Use **Quitar acceso** in the tag catalog to remove it, or sign out to clear it.
 
 In **Carpetas**, **Tal día como hoy** finds albums from this calendar day across years. Each result shows its album date and where it came from. Open an album and tap **Tal día como hoy** in the gallery breadcrumb to return. This view requires a server that supports the month/day filter.
 
@@ -38,9 +41,13 @@ In **Revisar foto a foto**, **Deshacer última decisión** returns to the previo
 
 These screenshots show the redesigned production Compose screens in a disposable test host with synthetic photos. A separate disconnected fixture still checks that metadata search and tagging work without the photo source. They contain no family data. System bars and keyboard placement can differ on your phone.
 
-1. **Connect to the family archive.** Enter the private Chromantis address and the one-time code supplied by the owner. The screen explains that HTTPS is required, photos stay on the household server, and the returning session is protected on this device. Chromantis encrypts that saved session with Android Keystore and the owner can revoke it.
+1. **Open your photos.** Copy the link or invitation and tap **Pegar y continuar**. The app displays the address before connecting. Chromantis encrypts the saved family session with Android Keystore and the owner can revoke it.
 
-![Android sign-in in light mode, with two clear connection steps and the protected-session note.](../../../assets/screenshots/android-sign-in-light.png)
+![Android welcome screen in light mode with the Pegar y continuar action.](../../../assets/screenshots/android-sign-in-light.png)
+
+With a **Sin VPN** link, you see just the shared album. Tap **Ver más fotos** at the bottom of the grid to continue. A missing preview leaves the other photos available.
+
+![Guest album in Android with boat previews and one missing thumbnail.](../../../assets/screenshots/android-guest-grid-light.png)
 
 2. **Open Folders.** The library shows years as tiles with indexed album counts. Choose a year, then an album. The three main destinations sit at the bottom, within thumb reach. The year library opens no photos.
 
@@ -74,6 +81,10 @@ Covers load only for visible albums after opening a year or search result. They 
 
 This surface uses the existing deterministic local rules. It does not claim that a model interpreted the request. **Photos by person** remains a separate exact photo-level search from the empty Search screen.
 
+8. **Search by what is in the photo.** Try `barco` under **Buscar → Etiquetas → Automáticas**. Each label shows how many photos the model suggests. Tap it to see them.
+
+![Two synthetic photos under the automatic boat label in dark mode.](../../../assets/screenshots/android-visual-tags-dark.png)
+
 The Compose walkthrough presses the real controls for sign-in, navigation, cover loading, saving without scrolling to the button, alias search and appearance. A separate launcher test opens the exported activity, signs in with its production encrypted preferences, visits an album, recreates the activity, closes it and starts a fresh activity. It follows **Continue in…** back to that album and signs out. This covers activity recreation and a fresh launch on the emulator; it does not simulate full process death or replace testing on a physical phone.
 
 ## Session protection
@@ -92,7 +103,7 @@ Open **Settings → Index status** (*Ajustes → Estado del índice*). It shows 
 
 ### Owner panel
 
-On an updated server, open **Ajustes → Administrar biblioteca**. The panel is in Spanish. Connect to the private network or VPN, enter the owner's private HTTPS administration address in **Dirección HTTPS privada**, and enter the **Clave del propietario**. The app remembers the address. It discards the key when you close the panel or switch apps.
+Open **Otras opciones → Administrar biblioteca** on the welcome screen or **Ajustes → Administrar biblioteca** inside the library. Connect to the private network or VPN, enter the owner's private HTTPS administration address in **Dirección HTTPS privada**, and enter the **Clave del propietario**. The app remembers the address. It discards the key when you close the panel or switch apps.
 
 The panel shows the server and index status. **Buscar carpetas nuevas** starts an index scan after confirmation. Use **Actualizar estado** to check progress. Under **Dispositivos e invitaciones**, create a single-use family invitation valid for 15 minutes or revoke a pending invitation or a device's access. Under **Enlaces de álbumes**, create or revoke a link to just one album. Share links over the private network or choose **Sin VPN** if the server has a guest address configured.
 
@@ -263,9 +274,11 @@ If **Índice** says the archive returned an empty listing, your previous index i
 
 If a scan is already active, choose **View status** to inspect it without starting another. Closing the dialog discards the temporary credential.
 
-The owner can create a 15-minute pairing invitation in the [private dashboard](../../operate/maintenance/#open-the-private-owner-dashboard). Paste the full invitation into **Invitación de configuración (opcional)** and select **Rellenar y revisar servidor**. Filling the fields does not contact the server. To test the address from your current network, select **Comprobar dirección**. You can also type the address and check it before you have a code. The check uses HTTPS. It verifies that the address protects the archive and that an empty sign-in request reaches Chromantis. It sends no invitation or session credentials. If the check fails on an otherwise working address, ask the owner to check that the proxy forwards sign-in POSTs with their original Origin header. Select **Entrar** to redeem the invitation when ready. Manual address and code entry remain available.
+The owner can create a 15-minute pairing invitation in the [private dashboard](../../operate/maintenance/#open-the-private-owner-dashboard). Copy the full invitation and tap **Pegar y continuar**. The app reads the clipboard on that tap. Check the address before selecting **Entrar**. To paste into a field instead, select **Otras opciones → Pegar como texto**.
 
-If a correctly entered invitation is rejected, stay on the sign-in screen and ask the owner for a new invitation. Paste and apply the replacement, review the server again, then sign in. The existing server address remains visible after a failed attempt.
+Under **Otras opciones → Tengo una dirección y un código**, type the address and select **Comprobar dirección**. This works even before you have a code. The HTTPS check verifies that the address protects the archive and that an empty sign-in request reaches Chromantis. It sends no invitation or session credentials. If the check fails on an otherwise working address, ask the owner to check that the proxy forwards sign-in POSTs with their original Origin header.
+
+If the invitation is rejected, ask the owner for a new one. Tap **Volver**, copy the new invitation and choose **Pegar y continuar**. Check the address before tapping **Entrar**.
 
 If the server is temporarily unavailable while signing in, wait a moment and tap **Entrar** again with the same code. A busy database leaves the invitation usable until its original expiry.
 

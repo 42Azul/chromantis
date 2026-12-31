@@ -55,6 +55,17 @@ family interface is Spanish. Use the same service, people and permission model.
 
 ## Android family browsing
 
+- At first launch, **Pegar y continuar** reads a single text item only when
+  tapped. The next screen shows the destination before any network request.
+  **Ver álbum** opens a guest gallery with no family or owner controls.
+  **Entrar** redeems a family invitation. Keep manual entry, address checks
+  and owner access under **Otras opciones**. Authenticated family members
+  return to their library. The gallery shortcut for creating links appears
+  only after the owner has signed in on this device.
+- In **Buscar → Etiquetas**, keep **Álbumes**, **Manuales** and **Automáticas**
+  distinct. Automatic suggestions appear only when the server enables them.
+  Keep the source visible when opening a grid of suggested matches.
+
 The 81 synthetic baseline captures show the main opportunities: in light mode
 the status icons are hard to see, the album gallery spends several rows on
 text actions, and the original photo sits below its actions with unused space.

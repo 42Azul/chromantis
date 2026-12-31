@@ -15,11 +15,37 @@ from PIL import Image, ImageDraw
 from chromantis.api.server import ApiServer, make_api_handler
 from chromantis.api.thumbnails import build_thumbnail_cache
 from chromantis.app import ApplicationService
+from chromantis.app import siglip
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
 from family_relay_fixture import family_relay, serve
+
+
+def draw_coast(image, number):
+    """A synthetic seascape for the guest walkthrough; leave the central color for collage checks."""
+    draw = ImageDraw.Draw(image)
+    sky, sun, coast = [
+        ("#a7d6e0", "#fff4ba", "#305d5a"),
+        ("#f2b390", "#fff0bc", "#80484c"),
+        ("#c5dae9", "#f7e8ba", "#546881"),
+        ("#f6d79d", "#fff0ca", "#695552"),
+    ][number % 4]
+    draw.rectangle((0, 0, 640, 205), fill=sky)
+    x = 170 + number * 53 % 300
+    y = 55 + number * 17 % 105
+    draw.ellipse((x - 37, y - 37, x + 37, y + 37), fill=sun)
+    draw.polygon([(0, 130), (108, 94 + number * 7 % 80), (255, 205), (0, 205)], fill=coast)
+    draw.polygon([(378, 205), (525, 144), (640, 155), (640, 205)], fill=coast)
+    for i in range(10):
+        x = (113 * i + number * 31) % 625
+        y = 272 + i * 19
+        draw.line((x, y, x + 54, y), fill=sky, width=3)
+    x = 160 + number * 91 % 300
+    draw.polygon([(x, 335), (x + 112, 335), (x + 93, 355), (x + 17, 355)], fill=coast)
+    draw.polygon([(x + 48, 325), (x + 48, 251), (x + 5, 325)], fill=sun)
+    draw.polygon([(x + 56, 325), (x + 56, 261), (x + 107, 325)], fill="white")
 
 
 def drop_redemption_reply(server, invitation: str) -> None:
@@ -42,7 +68,7 @@ def drop_redemption_reply(server, invitation: str) -> None:
 def open_fixture(
     cert, key, bind="127.0.0.1", port=8443, *,
     index_only=False, beach_photos=33, split_year=False, tagged_albums=False, missing_preview=False,
-    behind_local_proxy=False, empty_scan_once=False,
+    behind_local_proxy=False, empty_scan_once=False, visual_tags=False,
 ):
     with TemporaryDirectory(prefix="chromantis-android-") as directory:
         root = Path(directory)
@@ -58,7 +84,10 @@ def open_fixture(
             album.mkdir(parents=True)
             for number in range(1, count + 1):
                 with Image.new("RGB", (640, 480), (number * 23 % 256, 112, 160)) as image:
-                    ImageDraw.Draw(image).text((35, 35), f"Synthetic photo {number}", fill="white")
+                    if visual_tags and folder.endswith("_playa"):
+                        draw_coast(image, number)
+                    else:
+                        ImageDraw.Draw(image).text((35, 35), f"Foto de prueba {number}", fill="white")
                     image.save(album / f"Photo_{number:02d}.jpg")
 
         db = str(root / "index.db")
@@ -75,7 +104,12 @@ def open_fixture(
         repository.authorize_chat(101, role="admin")
         repository.authorize_chat(102, role="viewer")
         repository.authorize_chat(103, role="owner")
-        app = ApplicationService(repository)
+        if visual_tags:
+            for candidate in repository.list_enrichment_candidates(
+                source.source_root, siglip.MODEL, siglip.VERSION, 2, album="2024/2024-07-01_playa",
+            ):
+                repository.save_image_enrichment(candidate, siglip.MODEL, siglip.VERSION, "", "", ("barco", "mar"))
+        app = ApplicationService(repository, include_enrichment=visual_tags)
         identity, invite = app.family_access.invite("Android fixture")
         first_scan_request = True
 

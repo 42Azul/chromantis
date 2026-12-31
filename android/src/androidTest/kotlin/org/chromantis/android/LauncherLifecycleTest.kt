@@ -81,6 +81,8 @@ class LauncherLifecycleTest {
             settings.edit().putString("origin", config.getString("ui_origin")).commit()
             HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
             scenario = ActivityScenario.launch(Intent(context, ExplorerActivity::class.java))
+            click(label(R.string.more_access))
+            click(label(R.string.manual_access))
             val codeField = compose.onNodeWithText(label(R.string.code_label))
             codeField.performScrollTo()
             codeField.performTextInput(config.getString("launcher_code"))
