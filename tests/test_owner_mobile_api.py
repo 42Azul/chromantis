@@ -104,6 +104,16 @@ class OwnerMobileApiTests(unittest.TestCase):
             for token in (MOBILE, "owner", None):
                 self.assertEqual(self.request(method, path, token=token, session=session)[0], 403)
 
+    def test_existing_family_link_stays_private_on_funnel(self):
+        self.start(family_only=True, origin=None)
+        with self.app.owner_album_shares(1, write=True) as shares:
+            _, secret = shares.create(ALBUM, 1)
+        route = "shared/" + secret
+        self.assertEqual(self.request("GET", route, token=None)[0], 200)
+        self.assertEqual(self.request(
+            "GET", route, token=None, extra_headers={"Tailscale-Funnel-Request": "?1"},
+        )[0], 404)
+
     def test_public_opt_in_and_secret_visibility(self):
         self.start()
         for override in ({"recipient": None}, {"recipient": "  "}, {"recipient": "x" * 81},

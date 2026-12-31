@@ -1110,9 +1110,17 @@ def make_api_handler(
 
         def do_GET(self) -> None:  # noqa: N802
             request_path = self.path.partition("?")[0]
-            if family_only and request_path.startswith(("/share/", SHARED_ALBUM_PATH + "/")):
-                self._write_json(404, {"error": "Not found"})
-                return
+            # Keep legacy links on private family installations only. Public
+            # deployments must use the guest renderer for shared albums.
+            if family_only and (public_origin or "Tailscale-Funnel-Request" in self.headers):
+                try:
+                    path = urlparse(self.path).path
+                except ValueError:
+                    self._write_json(400, {"error": "Invalid request URL"})
+                    return
+                if path.startswith(("/share/", SHARED_ALBUM_PATH + "/")):
+                    self._write_json(404, {"error": "Not found"})
+                    return
             asset = UI_FILES.get(request_path)
             if asset is None and request_path.startswith("/share/"):
                 asset = UI_FILES["/"]
