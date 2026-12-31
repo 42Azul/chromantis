@@ -19,7 +19,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
-from chromantis.app.folder_curation import folder_date
+from chromantis.app.folder_curation import COMPACT_PREFIX, folder_date
 from chromantis.app.mcp_curation import ALBUM_PATTERN, MAX_ALBUMS, PROPOSAL_ID
 from chromantis.parsing.path_parser import normalize_text
 
@@ -86,7 +86,7 @@ def recognized_description(name, from_folder):
 def dated_title_changes(album, phrase, places):
     """Keep the original Spanish wording when the only edit is removing a verified date prefix."""
     changes = {}
-    if (len(phrase) > 100 or not re.fullmatch(r"[\w .,'’¿?¡!()&-]+", phrase)
+    if (len(phrase) > 100 or not re.fullmatch(r"[\w .,'’¿?¡!()&+-]+", phrase)
             or not any(ch.isalpha() for ch in phrase)
             or re.search(r"\b(?:ignore|ignora|instrucciones|prompt|contraseña|token|ejecuta)\b", phrase, re.I)):
         return changes
@@ -150,8 +150,9 @@ def proposed_changes(album, *, places=None):
         from_folder = None
     if from_folder and from_folder == album["folder_date"] and album["date"] is None and not album["date_is_curated"]:
         changes["use_folder_date"] = True
-    if from_folder and from_folder["evidence"].isdigit() and name.startswith(from_folder["evidence"] + " - "):
-        phrase = name.partition(" - ")[2].strip()
+    prefix = COMPACT_PREFIX.match(name)
+    if from_folder and prefix and from_folder["evidence"] == prefix[1]:
+        phrase = name[prefix.end():].strip()
         changes.update(dated_title_changes(album, phrase, places))
         return changes, omitted
     match = recognized_description(name, from_folder)

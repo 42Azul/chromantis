@@ -86,6 +86,8 @@ Admins and owners can curate people with these routes. Each successful write ret
 | `GET /api/v1/photo-tags` | Repeat the URL-encoded `path` parameter for 1–50 indexed photos | Existing album curators |
 | `PATCH /api/v1/photo-tags` | Photo identities and a shared set of changes | Existing album curators |
 | `GET /api/v1/confirmed-images` | `person` (name or alias) or `person_id`, and/or `tag` (exact manual photo tag), plus optional `year` (effective album year), `limit` and `offset` | Search readers and active family sessions |
+| `GET /api/v1/visual-tags` | Optional `name`, `limit` and `offset`. Returns automatic Spanish labels with photo counts. | Authenticated readers and family sessions with visual search enabled |
+| `GET /api/v1/visual-images` | One exact `tag`, optional `limit` and `offset`. | Same as visual tags |
 
 The tagging routes return `{"items": [...]}` in selection order. Each item has `path`, `identity`, `people` entries with `person_id` and `origin`, and `manual_tags` entries with `tag` and `origin`. Use existing person IDs from `GET /api/v1/album-review/people`. Use each `path` from the gallery and copy its `identity` from the tagging response when saving.
 
@@ -111,13 +113,15 @@ Run the synthetic regression suite with `python -m unittest tests.test_photo_tag
 
 Combine `person=Ana&tag=romeria` to require both confirmed evidence and the manual tag on the same photo. A person linked only to the album does not satisfy this query.
 
+Set `ENRICHMENT_SEARCH=true` to make local model suggestions available to family clients. Tag catalogues then include `visual_tags: true`. Both visual endpoints return `items` and `next_offset` (20 by default, up to 50). For example, `/api/v1/visual-tags?name=rio` finds `río`, and `/api/v1/visual-images?tag=rio` returns its photos. Only labels from the current classifier on matching file revisions are included. Deferred photos, captions, OCR and confirmed people stay out of these results. The guest viewer has no search routes.
+
 ## Private owner dashboard and guest links
 
 Keep machine-specific settings in `.env.local` with mode `0600`. The process environment wins over this file, then `.env`. Bind the private API to `127.0.0.1`. For Tailscale Serve, set `API_TRUST_LOCAL_PROXY=true`, `OWNER_PRIVATE_ORIGIN` to the private HTTPS origin, `OWNER_VPN_LOGIN` to the owner's Tailscale login and optionally `OWNER_VPN_IPS` to the phone's comma-separated Tailscale addresses. These checks rely on Serve replacing external identity and forwarding headers. They apply to API credentials on the private listener. The family-only listener rejects them.
 
 Run `python scripts/run_guest.py --check` after the private API has migrated SQLite. Start `python scripts/run_guest.py` behind a **different** HTTPS origin that preserves Host and sends `X-Forwarded-Proto: https`. With Tailscale you can keep Serve on 443 and use `tailscale funnel --bg --https=8443 http://127.0.0.1:8790` for the guest viewer only, after enabling Funnel for that node. Set `PUBLIC_SHARE_ORIGIN` to its provider-issued HTTPS address including the port. No domain purchase is needed. Stop just this route with `tailscale funnel --https=8443 off`. `GET /api/v1/guest/status` checks routing without a key. The viewer reads only the granted album, serving re-encoded JPEGs up to 1920 pixels without camera metadata. It has no family, original-file or management routes.
 
-Use an owner chat token or set `OWNER_MOBILE_TOKEN` in the server's untracked `.env`, then restart the private API. Generate a separate random value with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. The mobile token requires `API_TOKEN` or `API_CHAT_TOKENS` to protect the archive. It needs no Telegram account and only authorizes the following operations. The family-only listener rejects token authentication.
+Use an owner chat token or set `OWNER_MOBILE_TOKEN` in the server's untracked `.env.local`, then restart the private API. Generate a separate random value with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. The mobile token requires `API_TOKEN` or `API_CHAT_TOKENS` to protect the archive. It needs no Telegram account and only authorizes the following operations. The family-only listener rejects token authentication.
 
 - `GET /api/v1/owner/dashboard` returns `item` with `health`, `indexed_at`, `sync_status`, `thumbnails`, `photo_count`, `album_count`, `public_origin`, `access` and `shares`. The index date, scan status and public origin can be null. Active family access includes `id`, `label`, `kind` (`invite` or `session`), `expires_at` and `last_seen_at`.
 - `GET /api/v1/owner/albums?name=playa&offset=0` finds matching titles and indexed paths, 20 per page. Continue with `next_offset`. The mobile owner may also request an incremental scan with `POST /api/v1/sync/runs`.

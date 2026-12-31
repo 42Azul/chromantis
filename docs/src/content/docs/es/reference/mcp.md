@@ -13,7 +13,7 @@ Si el nombre menciona un lugar registrado, usa su `place_id` de `place_candidate
 
 ## Reanudar la revisión de carpetas
 
-El servidor admite `AAAAMMDD - título` si el año coincide con el directorio. Activa `serve --month-day-prefix` solo si has comprobado que el archivo usa también `MMDD - título` dentro del año. Usa la misma opción en `review` al revisar esas propuestas. Se omiten fechas inválidas y nombres que contienen varias fechas.
+El servidor admite `AAAAMMDD - título` y `AAAAMMDD título` si el año coincide con el directorio. Tolera espacios de más o de menos alrededor del guion. Activa `serve --month-day-prefix` solo si has comprobado que el archivo usa también `MMDD - título` dentro del año. En este formato corto el guion es obligatorio. Usa la misma opción en `review` al revisar esas propuestas. Se omiten fechas inválidas y nombres que contienen varias fechas.
 
 En un sistema POSIX con `.[mcp]`, crea un directorio privado con permisos `0700`. Guarda el comando de un servidor de confianza como una lista JSON de argumentos en `PRIVADO/servidor.json` con permisos `0600`. Consulta el [ejemplo de configuración](../../reference/mcp.md#resume-folder-review).
 

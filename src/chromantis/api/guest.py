@@ -144,8 +144,11 @@ def guest_handler(repository: Repository, preview: VisualPreview, origin: str):
                         row = connection.execute(sql + " AND i.photo_identity = ?", (*args, photo[2])).fetchone()
                 if page:
                     return self.send_json(data)
-                if not row or not row["file_size"] or not row["ftp_modified_at"]:
+                if not row:
                     return self.reply(404)
+                if not row["file_size"] or not row["ftp_modified_at"]:
+                    # The grant remains valid even when one indexed photo is unreadable.
+                    return self.reply(422)
                 if not renders.acquire(timeout=6):
                     return self.reply(503)
                 try:

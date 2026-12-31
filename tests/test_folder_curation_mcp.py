@@ -173,6 +173,7 @@ class FolderCurationTests(unittest.TestCase):
                 self.assertIsNone(folder_date(name, 2021))
         self.assertEqual(folder_date("Paseo 2024_02_29", 2024)["value"], "2024-02-29")
         self.assertEqual(folder_date("Paseo 2021-8-5", 2021)["value"], "2021-08-05")
+        self.assertEqual(folder_date("2021 08 15 Paseo", 2021)["value"], "2021-08-15")
         self.assertEqual(folder_date("20240229 - Paseo", 2024), {"value": "2024-02-29", "evidence": "20240229"})
         self.assertIsNone(folder_date("0229 - Paseo", 2024))
         self.assertEqual(folder_date("0229 - Paseo", 2024, month_day_prefix=True)["value"], "2024-02-29")

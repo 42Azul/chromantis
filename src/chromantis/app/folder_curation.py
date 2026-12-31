@@ -26,17 +26,23 @@ from chromantis.parsing.path_parser import normalize_text
 WORDS = re.compile(r"[^\W_]+", re.UNICODE)
 NAME_DATES = re.compile(r"(?<![^\W_])(\d{4}|\d{1,2})([-_. ])(\d{1,2})\2(\d{4}|\d{1,2})(?![^\W_])")
 COMPACT_DATE = re.compile(r"(?<![^\W_])[0-9]{8}(?![^\W_])")
+COMPACT_PREFIX = re.compile(r"^([0-9]{8}|[0-9]{4})( *- +| +- *| +)(?=[^ -])")
 
 
 def folder_date(name: str, indexed_year: int, *, month_day_prefix: bool = False) -> dict[str, str] | None:
     """Accept only one unambiguous full date that agrees with the year branch."""
     matches = list(NAME_DATES.finditer(name))
-    # Match the indexer's YYYYMMDD prefix. Some older libraries explicitly
-    # store MMDD after the year directory; require an operator opt-in for that.
-    prefix = re.match(r"^([0-9]{8}|[0-9]{4}) - \S", name)
-    if prefix and (len(prefix[1]) == 8 or month_day_prefix):
+    # Full dates may precede a title separated by spaces alone. A four-digit
+    # prefix still requires both the operator's MMDD convention and a dash.
+    prefix = COMPACT_PREFIX.match(name)
+    if prefix and (len(prefix[1]) == 8 or "-" in prefix[2]):
         evidence = prefix[1]
-        if matches or COMPACT_DATE.search(name, prefix.end(1)):
+        title = name[prefix.end():]
+        if len(evidence) == 4 and not month_day_prefix:
+            return None
+        if "-" not in prefix[2] and not title[0].isalpha():
+            return None
+        if matches or COMPACT_DATE.search(title) or (month_day_prefix and re.match(r"[0-9]{4}(?!\d)", title)):
             return None
         if len(evidence) == 8 and int(evidence[:4]) != indexed_year:
             return None

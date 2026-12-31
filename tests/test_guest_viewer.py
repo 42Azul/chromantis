@@ -71,6 +71,7 @@ class GuestViewerTests(unittest.TestCase):
         self.assertEqual(self.request("/share/")[0], 200)
         self.assertEqual(self.request("/api/v1/guest/status")[0], 200)
         for route in ("/", "/api/v1/health", "/api/v1/owner/dashboard", "/api/v1/years", "/api/v1/family/session",
+                      "/api/v1/visual-tags", "/api/v1/visual-images?tag=playa",
                       "/ui/app.js", "/share/album?path=x", "/share/photo/" + self.other):
             self.assertEqual(self.request(route, self.secret)[0], 404)
         for extra in ({"Host": "intranet.example"}, {"Origin": "https://example.org"},
@@ -97,6 +98,13 @@ class GuestViewerTests(unittest.TestCase):
         with patch.object(self.preview, "render", side_effect=AssertionError):
             for path in ("/share/album", "/share/preview/" + photo, "/share/photo/" + photo):
                 self.assertEqual(self.request(path, self.secret)[0], 404)
+
+    def test_unreadable_photo_does_not_signal_link_revocation(self):
+        photo, = json.loads(self.request("/share/album", self.secret)[1])["photos"]
+        with self.db.write_transaction() as connection:
+            connection.execute("UPDATE images SET file_size = 0 WHERE photo_identity = ?", (photo,))
+        self.assertEqual(self.request("/share/preview/" + photo, self.secret)[0], 422)
+        self.assertEqual(self.request("/share/album", self.secret)[0], 200)
 
     def test_expiry_blocks_previously_listed_photos(self):
         photo, = json.loads(self.request("/share/album", self.secret)[1])["photos"]

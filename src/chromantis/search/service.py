@@ -30,6 +30,18 @@ _FOLDER_TAGS_SQL = """(
     )
 )"""
 
+# Only look at object labels from the selected classifier and the current file revision.
+# Free text, OCR, album evidence and confirmed photo annotations have separate search paths.
+_VISUAL_TAGS_SQL = """
+    FROM image_enrichment e
+    JOIN images i ON i.id = e.image_id
+    JOIN album_metadata f ON f.id = i.folder_id
+    JOIN json_each(CASE WHEN json_valid(e.object_tags_json) THEN e.object_tags_json ELSE '[]' END) v
+    WHERE e.model = ? AND e.version = ? AND e.error IS NULL
+      AND e.source_root = f.ftp_root_path AND e.source_modified_at IS i.ftp_modified_at
+      AND e.source_size IS i.file_size AND v.type = 'text'
+"""
+
 
 @dataclass(frozen=True)
 class SearchResult:
@@ -138,6 +150,29 @@ class SearchService:
                 (normalize_text(name), limit, offset),
             ).fetchall()
         return [dict(row) for row in rows]
+
+    def visual_tag_counts(self, model: str, version: str) -> dict[str, int]:
+        if not self.include_enrichment:
+            return {}
+        with self.repository.session() as connection:
+            return dict(connection.execute(
+                f"SELECT v.value, COUNT(DISTINCT i.id) {_VISUAL_TAGS_SQL} GROUP BY v.value",
+                (model, version),
+            ))
+
+    def search_visual_images(
+        self, model: str, version: str, tag: str, *, limit: int, offset: int,
+    ) -> list[SearchResult]:
+        if not self.include_enrichment:
+            return []
+        with self.repository.session() as connection:
+            rows = connection.execute(
+                f"""SELECT i.file_path, i.filename, i.photo_identity, f.folder_path, f.title, f.year, f.event_date
+                    {_VISUAL_TAGS_SQL} AND v.value = ?
+                    GROUP BY i.id ORDER BY f.year DESC, i.file_path LIMIT ? OFFSET ?""",
+                (model, version, tag, limit, offset),
+            )
+            return [self._row_to_image_result(row, f'visual_tag="{tag}"') for row in rows]
 
     def search_folders(
         self, raw_query: str, limit: int = 10, *, place: str = "", date_from: str | None = None,

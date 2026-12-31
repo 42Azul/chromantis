@@ -6,6 +6,7 @@ from functools import partial
 from sqlite3 import Connection
 
 from chromantis.parsing.path_parser import normalize_text
+from chromantis.app import siglip
 from chromantis.app.album_review import (
     apply_tag_decisions,
     parse_tag,
@@ -80,6 +81,25 @@ class ApplicationService:
 
     def photo_tags(self, *, limit: int, offset: int, name: str = "") -> list[dict[str, object]]:
         return self.search.photo_tags(limit=limit, offset=offset, name=name)
+
+    @property
+    def visual_search_enabled(self) -> bool:
+        return self.search.include_enrichment
+
+    def visual_tags(self, *, limit: int, offset: int, name: str = "") -> list[dict[str, object]]:
+        counts = self.search.visual_tag_counts(siglip.MODEL, siglip.VERSION)
+        # Normalize the small, fixed vocabulary once per request, not every photo in SQLite.
+        term = normalize_text(name)
+        tags = sorted((tag for tag in siglip.VOCABULARY if tag in counts and term in normalize_text(tag)),
+                      key=normalize_text)
+        return [{"tag": tag, "count": counts[tag]} for tag in tags[offset:offset + limit]]
+
+    def search_visual_images(self, tag: str, *, limit: int, offset: int) -> list[SearchResult]:
+        term = normalize_text(tag)
+        label = next((name for name in siglip.VOCABULARY if normalize_text(name) == term), None)
+        if not label:
+            return []
+        return self.search.search_visual_images(siglip.MODEL, siglip.VERSION, label, limit=limit, offset=offset)
 
     def search_folders(
         self, raw_query: str, limit: int = 10, *, place: str = "", date_from: str | None = None,

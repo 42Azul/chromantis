@@ -78,6 +78,8 @@ Los administradores y propietarios pueden editar personas. Cada escritura correc
 | `GET /api/v1/photo-tags` | Repite `path` codificado para URL para entre 1 y 50 fotos indexadas | Con permiso de etiquetado |
 | `PATCH /api/v1/photo-tags` | Identidades de las fotos y cambios que se aplican a todas | Con permiso de etiquetado |
 | `GET /api/v1/confirmed-images` | `person` (nombre o alias) o `person_id`, y/o `tag` (etiqueta manual exacta de foto), con `year` (año efectivo del álbum), `limit` y `offset` opcionales | Lectores y sesiones familiares activas |
+| `GET /api/v1/visual-tags` | `name`, `limit` y `offset` opcionales. Devuelve etiquetas automáticas en español con el número de fotos. | Lectores autenticados y sesiones familiares con búsqueda visual activada |
+| `GET /api/v1/visual-images` | Una etiqueta exacta en `tag`, con `limit` y `offset` opcionales. | Igual que las etiquetas automáticas |
 
 Las rutas de etiquetado devuelven `{"items": [...]}` en el orden de la selección. Cada elemento tiene `path`, `identity`, entradas `people` con `person_id` y `origin`, y entradas `manual_tags` con `tag` y `origin`. Usa los IDs de `GET /api/v1/album-review/people`, la ruta de cada foto de la galería y su `identity` en la respuesta de etiquetado.
 
@@ -103,13 +105,15 @@ Una foto conserva su identidad y sus decisiones si no cambian su ruta, raíz, ta
 
 Ejecuta las pruebas sintéticas con `python -m unittest tests.test_photo_tags -v`.
 
+Activa `ENRICHMENT_SEARCH=true` para que la familia pueda buscar sugerencias del clasificador local. Los catálogos de etiquetas indicarán `visual_tags: true`. Las dos rutas visuales devuelven `items` y `next_offset` (20 por defecto, hasta 50). Por ejemplo, `/api/v1/visual-tags?name=rio` encuentra `río` y `/api/v1/visual-images?tag=rio` devuelve sus fotos. Solo se incluyen etiquetas del clasificador actual que coincidan con la versión indexada de la foto. Se excluyen fotos aplazadas, descripciones, OCR y personas confirmadas. El visor de invitados carece de rutas de búsqueda.
+
 ## Panel privado y enlaces para invitados
 
 Guarda los ajustes de cada servidor en `.env.local` con permisos `0600`. Las variables del proceso tienen prioridad sobre `.env.local` y después se lee `.env`. La API privada debe escuchar en `127.0.0.1`. Con Tailscale Serve, configura `API_TRUST_LOCAL_PROXY=true`, la dirección HTTPS privada en `OWNER_PRIVATE_ORIGIN`, la cuenta del propietario en `OWNER_VPN_LOGIN` y, si quieres limitar el acceso al móvil, sus direcciones de Tailscale separadas por comas en `OWNER_VPN_IPS`. Serve debe sustituir las cabeceras de identidad y de reenvío. Estas restricciones se aplican a las credenciales de API del servicio privado.
 
 Después de migrar SQLite con la API privada, ejecuta `python scripts/run_guest.py --check` y luego `python scripts/run_guest.py`. Usa otro origen HTTPS que conserve Host y envíe `X-Forwarded-Proto: https`. Puedes dejar Serve en 443 y habilitar `tailscale funnel --bg --https=8443 http://127.0.0.1:8790` solo para el visor de invitados, previa activación de Funnel en el nodo. En `PUBLIC_SHARE_ORIGIN` indica la dirección HTTPS asignada por el proveedor con su puerto. No necesitas comprar un dominio. Para cerrar solo esta ruta, usa `tailscale funnel --https=8443 off`. Comprueba la conexión sin credenciales con `GET /api/v1/guest/status`. El visor muestra copias JPEG de hasta 1920 píxeles sin metadatos de cámara. No permite consultar originales, la biblioteca familiar ni el panel.
 
-Usa un token de chat de propietario o configura `OWNER_MOBILE_TOKEN` en el `.env` privado del servidor y reinicia la API privada. Genera un valor independiente con `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. El token móvil requiere que `API_TOKEN` o `API_CHAT_TOKENS` protejan el archivo. Funciona sin Telegram y solo autoriza las siguientes operaciones. El servicio exclusivo para familias rechaza la autenticación por token.
+Usa un token de chat de propietario o configura `OWNER_MOBILE_TOKEN` en el `.env.local` privado del servidor y reinicia la API privada. Genera un valor independiente con `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. El token móvil requiere que `API_TOKEN` o `API_CHAT_TOKENS` protejan el archivo. Funciona sin Telegram y solo autoriza las siguientes operaciones. El servicio exclusivo para familias rechaza la autenticación por token.
 
 - `GET /api/v1/owner/dashboard` devuelve `item` con `health`, `indexed_at`, `sync_status`, `thumbnails`, `photo_count`, `album_count`, `public_origin`, `access` y `shares`. La fecha del índice, el estado del escaneo y el origen público pueden ser nulos. Cada acceso familiar activo incluye `id`, `label`, `kind` (`invite` o `session`), `expires_at` y `last_seen_at`.
 - `GET /api/v1/owner/albums?name=playa&offset=0` busca títulos y rutas del índice, con 20 resultados por página. Continúa con `next_offset`. Desde el panel también puedes pedir un escaneo incremental con `POST /api/v1/sync/runs`.

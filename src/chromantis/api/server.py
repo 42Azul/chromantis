@@ -46,6 +46,8 @@ FAMILY_RENEWAL_HEADER = "X-Chromantis-Session-Renewal"
 ALBUM_REVIEW_PATH = "/api/v1/album-review"
 ALBUM_IMAGES_PATH = "/api/v1/album-images"
 CONFIRMED_IMAGES_PATH = "/api/v1/confirmed-images"
+VISUAL_TAGS_PATH = "/api/v1/visual-tags"
+VISUAL_IMAGES_PATH = "/api/v1/visual-images"
 PHOTO_TAGS_PATH = "/api/v1/photo-tags"
 SYNC_RUNS_PATH = "/api/v1/sync/runs"
 ALBUM_SHARES_PATH = "/api/v1/album-shares"
@@ -145,7 +147,9 @@ def _dispatch(
 
     try:
         params = parse_qs(
-            parsed.query, keep_blank_values=path in {PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH, "/api/v1/places"}
+            parsed.query, keep_blank_values=path in {
+                PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH, VISUAL_TAGS_PATH, VISUAL_IMAGES_PATH, "/api/v1/places",
+            },
         )
         session = None
         if family_secret is not None:
@@ -156,6 +160,15 @@ def _dispatch(
             if session is None:
                 return 401, {"error": "La sesión familiar ha caducado."}
         if method == "GET":
+            if path in {VISUAL_TAGS_PATH, VISUAL_IMAGES_PATH}:
+                if session is None and chat_id is None and not (api_token and accepts(api_token)):
+                    return 401, {"error": "Authentication is required for visual search."}
+                if not app_service.visual_search_enabled:
+                    return 404, {"error": "Visual search is disabled."}
+                allowed = {"limit", "offset", "name" if path == VISUAL_TAGS_PATH else "tag"}
+                if set(params) - allowed or any(len(values) != 1 for values in params.values()):
+                    raise ValueError("Invalid visual search filters.")
+                return _query_route(path, params, app_service)
             if path == "/api/v1/places":
                 if session is None and chat_id is None and not (api_token and accepts(api_token)):
                     return 401, {"error": "Authentication is required for the place directory."}
@@ -909,17 +922,30 @@ def _query_route(
         year_from = _optional_int(params.get("from", [None])[0])
         year_to = _optional_int(params.get("to", [None])[0])
         return 200, {"items": [asdict(summary) for summary in app_service.list_years(year_from, year_to)]}
-    if path in {"/api/v1/album-tags", "/api/v1/photo-tag-catalog"}:
+    if path in {"/api/v1/album-tags", "/api/v1/photo-tag-catalog", VISUAL_TAGS_PATH, VISUAL_IMAGES_PATH}:
         limit = _bounded_limit(params.get("limit", ["20"])[0], default=20)
         offset = _optional_int(params.get("offset", [None])[0]) or 0
         if not 0 <= offset < 2**63 - limit - 1:
             raise ValueError("Invalid offset.")
-        catalog = app_service.album_tags if path == "/api/v1/album-tags" else app_service.photo_tags
-        name = params.get("name", [""])[0]
-        if len(name) > 80:
-            raise ValueError("Tag name filter is limited to 80 characters.")
-        items = catalog(limit=limit + 1, offset=offset, name=name)
-        return 200, {"items": items[:limit], "next_offset": offset + limit if len(items) > limit else None}
+        if path == VISUAL_IMAGES_PATH:
+            tag = params.get("tag", [""])[0]
+            if not tag.strip() or len(tag) > 80:
+                raise ValueError("Provide one visual tag of up to 80 characters.")
+            items = [asdict(item) for item in app_service.search_visual_images(tag, limit=limit + 1, offset=offset)]
+        else:
+            catalog = {
+                "/api/v1/album-tags": app_service.album_tags,
+                "/api/v1/photo-tag-catalog": app_service.photo_tags,
+                VISUAL_TAGS_PATH: app_service.visual_tags,
+            }[path]
+            name = params.get("name", [""])[0]
+            if len(name) > 80:
+                raise ValueError("Tag name filter is limited to 80 characters.")
+            items = catalog(limit=limit + 1, offset=offset, name=name)
+        result = {"items": items[:limit], "next_offset": offset + limit if len(items) > limit else None}
+        if app_service.visual_search_enabled:
+            result["visual_tags"] = True
+        return 200, result
     if path == "/api/v1/folders":
         if len(params.get("place_id", [])) > 1:
             raise ValueError("Provide at most one place ID.")

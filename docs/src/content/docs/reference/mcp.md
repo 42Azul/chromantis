@@ -22,7 +22,7 @@ For whole-library browsing, pass `next_after` back as `after` with the same filt
 
 ## Resume folder review
 
-The server recognizes `YYYYMMDD - title` when the date matches the year directory. Only enable `serve --month-day-prefix` for an archive known to use `MMDD - title` beneath the year. Use the same flag with `review` for those proposals. Invalid dates and multiple dates are skipped.
+The server recognizes `YYYYMMDD - title` and `YYYYMMDD title` when the date matches the year directory. Spacing around the dash may vary. Only enable `serve --month-day-prefix` for an archive known to use `MMDD - title` beneath the year. This short form requires the dash. Use the same flag with `review` for those proposals. Invalid dates and multiple dates are skipped.
 
 On POSIX with `.[mcp]`, create a private directory (mode `0700`). Save the trusted stdio command as a JSON array in `PRIVATE/server.json` (mode `0600`), one argument per string. For example:
 

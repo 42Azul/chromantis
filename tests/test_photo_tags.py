@@ -13,6 +13,7 @@ from urllib.parse import urlencode
 
 from chromantis.api.server import ApiServer, make_api_handler
 from chromantis.app import ApplicationService
+from chromantis.app import siglip
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
@@ -89,6 +90,42 @@ class PhotoTagTests(unittest.TestCase):
             stat = path.stat()
             contents[path.name] = (path.read_bytes(), stat.st_mtime_ns, stat.st_mode)
         return contents
+
+    def test_visual_catalog_is_opt_in_authenticated_current_and_separate_from_manual_tags(self):
+        route = "/visual-tags?name=rio&limit=1"
+        self.assertEqual(self.request("GET", route, token=None)[0], 401)
+        self.assertEqual(self.request("GET", route)[0], 404)
+        self.app.search.include_enrichment = True
+        _, code = self.app.family_access.invite("Biblioteca")
+        secret = self.app.family_access.redeem(code)
+        candidates = self.repository.list_enrichment_candidates(str(self.archive), siglip.MODEL, siglip.VERSION, 3)
+        for i, candidate in enumerate(candidates):
+            self.repository.save_image_enrichment(
+                candidate, siglip.MODEL, siglip.VERSION, "", "", ("río", "barco") if i < 2 else (),
+                error="ambiguous" if i == 2 else None,
+            )
+        self.repository.save_image_enrichment(candidates[2], "other", "1", "río", "", ("río",))
+        self.archive.rename(self.archive.with_name("disconnected"))
+        status, page = self.request("GET", route, cookie=secret)
+        self.assertEqual(status, 200)
+        self.assertEqual(page["items"], [{"tag": "río", "count": 2}])
+        self.assertIsNone(page["next_offset"])
+        self.assertTrue(self.request("GET", "/album-tags", cookie=secret)[1]["visual_tags"])
+        self.assertEqual(self.request("GET", "/photo-tag-catalog", cookie=secret)[1]["items"], [])
+        self.assertEqual(self.find("confirmed-images", tag="río"), [])
+        results = "/visual-images?tag=RIO&limit=1"
+        status, page = self.request("GET", results, cookie=secret)
+        self.assertEqual((status, page["next_offset"]), (200, 1))
+        self.assertEqual(page["items"][0]["path"], PHOTO_PATH)
+        self.assertEqual(self.find("visual-images", tag="río", offset=1), [SECOND_PATH])
+        self.assertEqual(self.find("visual-images", tag="rí"), [])
+        for bad in ("/visual-images", results + "&tag=playa", results + "&person=Ana", route + "&offset=-1"):
+            self.assertEqual(self.request("GET", bad, cookie=secret)[0], 400)
+        with self.repository.write_transaction() as connection:
+            connection.execute("UPDATE image_enrichment SET source_size=0 WHERE image_id=?", (candidates[0].image_id,))
+        self.assertEqual(self.find("visual-images", tag="rio"), [SECOND_PATH])
+        self.assertEqual(self.request("GET", route, cookie=secret)[1]["items"][0]["count"], 1)
+        self.scanner.source.read_bytes.assert_not_called()
 
     def test_family_batch_from_different_albums_is_atomic_and_works_offline(self):
         other = "2023/2023-10-05_excursion/synthetic_1.jpg"
