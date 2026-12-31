@@ -52,7 +52,7 @@ jobs:
             'platform-tools' 'platforms;android-36' 'build-tools;36.0.0' 'emulator' \
             'system-images;android-36;google_apis;x86_64'
           echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd \
-            --force --name chromantis --path "$ANDROID_AVD_HOME/chromantis.avd" \
+            --force --device pixel_6 --name chromantis --path "$ANDROID_AVD_HOME/chromantis.avd" \
             --package 'system-images;android-36;google_apis;x86_64'
           test -f "$ANDROID_AVD_HOME/chromantis.ini"
           "$ANDROID_HOME/platform-tools/adb" version

@@ -340,8 +340,14 @@ class FamilyComposeTest {
                 )
                 .performClick()
             await(albumDisplayTitle(pending.title))
-            compose.onNodeWithText(label(R.string.leave_pending)).assertIsDisplayed()
-            compose.onNodeWithText(label(R.string.edit_review_details)).assertIsDisplayed()
+            compose
+                .onNodeWithText(label(R.string.leave_pending))
+                .performScrollTo()
+                .assertIsDisplayed()
+            compose
+                .onNodeWithText(label(R.string.edit_review_details))
+                .performScrollTo()
+                .assertIsDisplayed()
             capture("classify-light")
             click(label(R.string.folders))
             await("2023")

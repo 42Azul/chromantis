@@ -121,7 +121,11 @@ class LauncherLifecycleTest {
             compose.waitUntil(15000) { settings.getString("resume_album", null) != null }
 
             requireNotNull(scenario).recreate()
-            compose.onNodeWithText(label(R.string.review_album)).assertIsDisplayed()
+            await(label(R.string.review_album))
+            compose
+                .onNodeWithText(label(R.string.review_album))
+                .performScrollTo()
+                .assertIsDisplayed()
 
             val origin = config.getString("ui_origin")
             val client =
@@ -164,7 +168,11 @@ class LauncherLifecycleTest {
             val resume = context.getString(R.string.resume_album, "Excursion")
             await(resume)
             click(resume)
-            compose.onNodeWithText(label(R.string.review_album)).assertIsDisplayed()
+            await(label(R.string.review_album))
+            compose
+                .onNodeWithText(label(R.string.review_album))
+                .performScrollTo()
+                .assertIsDisplayed()
 
             click(label(R.string.folders))
             await("2023")
