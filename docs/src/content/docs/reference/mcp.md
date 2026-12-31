@@ -156,6 +156,29 @@ Use an MCP client and model that can receive MCP image content. With Python 3.11
 
 When `ENRICHMENT_SEARCH=true` is enabled on the existing service, ordinary photo text search can match saved visual tags and captions. This flag is independent of the MCP preview and write permissions.
 
+## Local visual tagging
+
+`scripts/catalogue_images.py` processes one album at a time on the client. The NAS needs only `.[mcp,thumbnails]`. Use Python 3.11+ on both sides. Store the trusted stdio argument array as `PRIVATE/visual.json` with mode `0600` as in [folder review](#resume-folder-review). Add `--visual-root /absolute/archive` and `--local-tagger` to the server command. The classifier needs no folder write permission. Keep the two connections separate.
+
+```bash
+python -m pip install '.[mcp,vision]'
+python scripts/catalogue_images.py --download
+python scripts/catalogue_images.py --server-argv-json PRIVATE/visual.json --coverage
+python scripts/catalogue_images.py --server-argv-json PRIVATE/visual.json --album album-1 --max-images 8
+```
+
+Only `--download` contacts the model repository. It downloads about 1.5 GB of pinned ONNX models and tokenizers into `data/vision` and verifies SHA-256. The client also checks the files before inference. It keeps previews in memory. It uses [SigLIP](https://huggingface.co/Xenova/siglip-base-patch16-224) with a second [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) comparison for weaker matches and [RT-DETR](https://huggingface.co/onnx-community/rtdetr_r18vd) for prominent objects. The output vocabulary is Spanish. No face recognition, OCR or identity assignment runs. Models can make mistakes. These annotations are searchable suggestions, separate from manual photo tags.
+
+For writes, add `--allow-visual-apply` to the **local tagger server** and run:
+
+```bash
+python scripts/catalogue_images.py --server-argv-json PRIVATE/visual.json --apply --max-images 100
+```
+
+Both `visual_curation_coverage` and `list_visual_images` accept an `album` handle from the same server. Use `--year` or `--album` to narrow the client run. SQLite records the model revisions, tags or defer reason for each inspected image. Stop and rerun the command to continue from missing work. Unreadable sources remain missing. Empty files are ineligible. A manual deferral takes precedence; a human can review an automated deferral using the standard visual tools. The server rejects free-form model captions, unknown automatic labels and attempts to edit manual work. `--coverage` shows the combined counts.
+
+The default is CPU inference. `--threads` controls CPU parallelism. `--cuda` requires a compatible `onnxruntime-gpu` installation in place of `onnxruntime`, CUDA and cuDNN. It exits if the GPU provider is unavailable. The client never enables an external inference service.
+
 ## Earlier read-only sharing trial
 
 Chromantis now has a transport-neutral MCP tool core for evaluating album-scoped retrieval without exposing the NAS or adding a permanent model process.

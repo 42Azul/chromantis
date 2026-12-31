@@ -83,7 +83,8 @@ class VisualPreview:
                 if image.width * image.height > MAX_PIXELS or getattr(image, "is_animated", False):
                     raise PreviewUnavailable("The image exceeds the preview limits or is animated.")
                 edge = 1920 if large else THUMBNAIL_EDGE
-                image.thumbnail((edge, edge))
+                # Let libjpeg reduce the source before decoding a small preview.
+                image.thumbnail((edge, edge), reducing_gap=2.0 if large else 1.1)
                 upright = self.image_ops.exif_transpose(image).convert("RGB")
                 upright.info.clear()
                 out = BytesIO()

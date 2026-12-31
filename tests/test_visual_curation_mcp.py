@@ -11,6 +11,7 @@ from contextlib import closing
 from io import BytesIO
 from pathlib import Path
 
+from chromantis.app import siglip
 from chromantis.app.visual_curation import APPLY, LIST, MODEL, PREVIEW, STATS, VERSION, VisualCurationTools
 from chromantis.app.visual_preview import PREVIEW_BYTES, SOURCE_BYTES, THUMBNAIL_EDGE, VisualPreview
 from chromantis.db.repository import Repository
@@ -106,6 +107,46 @@ class VisualCurationTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "No bounded JPEG") as raised:
             tools.call(PREVIEW, {"image": second})
         self.assertNotIn(str(outside), str(raised.exception))
+
+    def test_album_filter_and_local_tagger_provenance(self) -> None:
+        scope = [OTHER, SCOPE]
+        local = VisualCurationTools(
+            self.database, VisualPreview(self.archive), scope, allow_apply=True, local_tagger=True,
+        )
+        self.assertEqual(local.call(STATS, {"album": "album-1"})[0]["counts"]["total"], 1)
+        self.assertEqual(local.call(STATS, {"album": "album-2"})[0]["counts"]["total"], 2)
+        with self.assertRaises(ValueError):
+            local.call(LIST, {"album": "album-3"})
+        page = local.call(LIST, {"album": "album-2", "limit": 1})[0]
+        with self.assertRaises(ValueError):
+            local.call(LIST, {"album": "album-1", "after": page["next_after"]})
+        first = page["images"][0]["image"]
+        local.call(PREVIEW, {"image": first})
+        with self.assertRaises(ValueError):
+            local.call(APPLY, {"entries": [{"image": first, "tags": ["desconocido"]}]})
+        local.call(APPLY, {"entries": [{"image": first, "tags": ["perro"]}]})
+        with closing(self.repository.connect()) as connection:
+            row = connection.execute("SELECT model,version FROM image_enrichment").fetchone()
+            self.assertEqual(tuple(row), (siglip.MODEL, siglip.VERSION))
+        manual = self.tools(scope)
+        self.assertEqual(manual.call(STATS, {})[0]["counts"]["described"], 1)
+        remaining, = self.handles(manual, album="album-2")
+        manual.call(PREVIEW, {"image": remaining})
+        manual.call(APPLY, {"entries": [{"image": remaining, "defer_reason": "sensitive"}]})
+        protected, = self.handles(local, album="album-2", state="deferred")
+        local.call(PREVIEW, {"image": protected})
+        with self.assertRaisesRegex(ValueError, "manual"):
+            local.call(APPLY, {"entries": [{"image": protected, "tags": ["coche"]}]})
+
+    def test_weak_visual_evidence_does_not_force_a_tag(self):
+        labels = list(siglip.PROMPTS)
+        logits = [-12.0] * (len(labels) + 2)
+        scores = [0.20] * len(logits)
+        logits[labels.index("playa")] = -3.0
+        self.assertEqual(siglip.select_labels(logits, scores), [])
+        scores[labels.index("playa")] = 0.30
+        self.assertEqual(siglip.select_labels(logits, scores), ["playa"])
+        self.assertEqual(siglip.select_labels(logits, scores, ["playa", "barco"]), ["playa", "barco"])
 
     def test_corrupt_animated_and_oversized_sources_stay_out_of_results(self) -> None:
         from PIL import Image

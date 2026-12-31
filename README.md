@@ -47,6 +47,8 @@ For photo cataloguing, run `python scripts/folder_curation_mcp.py --help` with P
 
 On a POSIX client, run `python scripts/catalogue_albums.py --server-argv-json PRIVATE/server.json --progress PRIVATE/simulation.json` to preview a batch of folder edits. To write the proposed edits, use a separate progress file, `--apply` and a server with `--allow-apply`. See the [resumption and date rules](docs/src/content/docs/reference/mcp.md#resume-folder-review).
 
+For local photo tagging with Python 3.11+, install `.[mcp,vision]` and run `python scripts/catalogue_images.py --download` once. Run `python scripts/catalogue_images.py --server-argv-json PRIVATE/visual.json --coverage` to check the index, then replace `--coverage` with `--album album-1 --max-images 8` for a read-only pilot. See [local visual tagging](docs/src/content/docs/reference/mcp.md#local-visual-tagging) for the separate write permission and model details.
+
 ## Development
 
 Run the service suite in an isolated Python 3.11+ environment so the MCP stdio subprocess uses the same installed SDK as the test runner. The service verification workflow runs these Python and Node checks.

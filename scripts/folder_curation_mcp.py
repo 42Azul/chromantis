@@ -15,13 +15,14 @@ sys.path.insert(0, str(ROOT / "src"))
 
 from chromantis.app.folder_curation import FolderCuration
 from chromantis.app.mcp_curation import DEFAULT_PROPOSALS, MAX_ALBUMS, FolderCurationTools, read_proposal, read_scope
-from chromantis.app.visual_curation import VisualCurationTools
+from chromantis.app.visual_curation import PREVIEW, VisualCurationTools
 from chromantis.app.visual_preview import VisualPreview
 
 
 async def serve(
     curation: FolderCuration, albums: list[str] | None, output: Path, *,
     allow_apply: bool, max_proposals: int, visual_root: Path | None = None, allow_visual_apply: bool = False,
+    local_tagger: bool = False,
 ) -> None:
     try:
         from mcp.server import Server
@@ -35,12 +36,15 @@ async def serve(
         preview = VisualPreview(visual_root)
         if any(path.resolve().is_relative_to(preview.source.root_path) for path in (curation.database, output)):
             raise ValueError("Keep the SQLite index and proposal directory outside the read-only archive.")
-        visual = VisualCurationTools(curation.database, preview, albums, allow_apply=allow_visual_apply)
+        visual = VisualCurationTools(
+            curation.database, preview, albums, allow_apply=allow_visual_apply, local_tagger=local_tagger,
+        )
     tools = FolderCurationTools(
         curation, albums, output, allow_apply=allow_apply, max_proposals=max_proposals,
     )
     visual_schemas = visual.schemas() if visual else ()
     visual_names = {name for name, *_ in visual_schemas}
+    renders = asyncio.Semaphore(2)
 
     async def list_tools(_context, _params):
         return ListToolsResult(tools=[
@@ -51,10 +55,13 @@ async def serve(
         ])
 
     async def call_tool(_context, params):
-        # No await in the bounded core call: proposals cannot race another call in this process.
+        # Decode at most two previews concurrently. Proposals and writes stay serialized.
         try:
             image = None
-            if visual is not None and params.name in visual_names:
+            if visual is not None and params.name == PREVIEW:
+                async with renders:
+                    result, image = await asyncio.to_thread(visual.call, params.name, params.arguments or {})
+            elif visual is not None and params.name in visual_names:
                 result, image = visual.call(params.name, params.arguments or {})
             else:
                 result = tools.call(params.name, params.arguments or {})
@@ -128,6 +135,10 @@ def main() -> None:
         "--allow-visual-apply", action="store_true",
         help="Allow the trusted client to write visual results to SQLite. Requires --visual-root.",
     )
+    server.add_argument(
+        "--local-tagger", action="store_true",
+        help="Use the local classifier's provenance and fixed tag vocabulary. Requires --visual-root.",
+    )
     review = commands.add_parser("review")
     review.add_argument("--month-day-prefix", action="store_true",
                         help="Review proposals originally made with the MMDD prefix convention.")
@@ -149,11 +160,14 @@ def main() -> None:
         if args.command == "serve":
             if args.allow_visual_apply and args.visual_root is None:
                 raise ValueError("--allow-visual-apply requires --visual-root.")
+            if args.local_tagger and args.visual_root is None:
+                raise ValueError("--local-tagger requires --visual-root.")
             albums = read_scope(args.scope_file) if args.scope_file is not None else args.album
             asyncio.run(serve(
                 curation, albums, args.proposals,
                 allow_apply=args.allow_apply, max_proposals=args.max_proposals,
                 visual_root=args.visual_root, allow_visual_apply=args.allow_visual_apply,
+                local_tagger=args.local_tagger,
             ))
             return
         if len(args.proposals) > MAX_ALBUMS:

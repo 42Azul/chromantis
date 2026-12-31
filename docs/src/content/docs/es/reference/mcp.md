@@ -74,6 +74,29 @@ Usa Python 3.11 o posterior con `.[mcp,thumbnails]` y un cliente y modelo capace
 
 Con `ENRICHMENT_SEARCH=true` en el servicio, la búsqueda por texto de fotos puede encontrar las etiquetas y descripciones visuales guardadas. Se configura aparte de los permisos de lectura y escritura de MCP.
 
+## Etiquetado visual local
+
+`scripts/catalogue_images.py` procesa un álbum cada vez en tu ordenador. En el NAS basta con `.[mcp,thumbnails]`. Usa Python 3.11 o posterior en ambos equipos. Guarda la lista de argumentos del servidor en `PRIVADO/visual.json` con permisos `0600`, como en la [revisión de carpetas](#reanudar-la-revisión-de-carpetas). Añade `--visual-root /ruta/absoluta/archivo` y `--local-tagger` al comando del servidor. No necesita permisos para editar álbumes.
+
+```bash
+python -m pip install '.[mcp,vision]'
+python scripts/catalogue_images.py --download
+python scripts/catalogue_images.py --server-argv-json PRIVADO/visual.json --coverage
+python scripts/catalogue_images.py --server-argv-json PRIVADO/visual.json --album album-1 --max-images 8
+```
+
+Solo `--download` contacta con el repositorio de modelos. Descarga unos 1,5 GB de modelos y vocabularios en `data/vision` y comprueba su SHA-256. El cliente vuelve a verificarlos antes de usarlos. Las vistas previas se procesan en memoria. [SigLIP](https://huggingface.co/Xenova/siglip-base-patch16-224) compara escenas, [CLIP](https://huggingface.co/Xenova/clip-vit-base-patch32) contrasta resultados de menor confianza y [RT-DETR](https://huggingface.co/onnx-community/rtdetr_r18vd) detecta objetos destacados. No se reconocen caras, se leen textos ni se identifican personas. Las etiquetas automáticas pueden contener errores y se guardan por separado de las manuales.
+
+Para guardar, añade `--allow-visual-apply` al servidor del clasificador local y ejecuta:
+
+```bash
+python scripts/catalogue_images.py --server-argv-json PRIVADO/visual.json --apply --max-images 100
+```
+
+`visual_curation_coverage` y `list_visual_images` admiten el identificador `album` de la misma conexión. Usa `--year` o `--album` para limitar el lote. SQLite conserva las versiones de los modelos y las etiquetas o el aplazamiento de cada foto. Al repetir la orden se reanudan las pendientes. Las ilegibles siguen pendientes y los archivos vacíos quedan fuera de los límites. Se respeta la revisión manual. Puedes revisar las aplazadas por el modelo con las herramientas visuales normales. `--coverage` suma los resultados de ambos procesos.
+
+La opción predeterminada usa la CPU. `--threads` limita los hilos. `--cuda` exige `onnxruntime-gpu` en lugar de `onnxruntime`, CUDA y cuDNN compatibles.
+
 ## Prueba anterior de solo lectura
 
 El núcleo de álbum compartido sigue siendo independiente. Con un permiso de álbum revocable, `chromantis_list_album` y `chromantis_search_album` pueden listar y buscar metadatos y nombres de archivo. Ese núcleo no tiene transporte ni permite editar. El servidor de clasificación no acepta enlaces de álbum compartido.

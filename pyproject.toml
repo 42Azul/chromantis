@@ -14,6 +14,7 @@ dependencies = []
 telegram = ["python-telegram-bot>=21,<22"]
 thumbnails = ["Pillow>=11"]
 mcp = ["mcp>=2.3,<3; python_version >= '3.11'"]
+vision = ["Pillow>=11", "numpy>=1.26", "onnxruntime>=1.20", "tokenizers>=0.21,<1"]
 
 [tool.setuptools]
 package-dir = {"" = "src"}
