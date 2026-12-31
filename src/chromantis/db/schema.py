@@ -148,7 +148,10 @@ CREATE TABLE IF NOT EXISTS album_shares (
     folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
     secret_hash TEXT NOT NULL UNIQUE,
     expires_at TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    recipient TEXT,
+    public INTEGER NOT NULL DEFAULT 0 CHECK (public IN (0, 1)),
+    last_seen_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS image_tags (
@@ -280,6 +283,16 @@ WHEN OLD.photo_identity IS NOT NEW.photo_identity
 BEGIN
     DELETE FROM photo_people WHERE image_id = NEW.id;
     DELETE FROM photo_manual_tags WHERE image_id = NEW.id;
+END
+"""
+
+RESET_VISUAL_CURATION_SQL = """
+CREATE TRIGGER IF NOT EXISTS reset_visual_curation
+AFTER UPDATE OF photo_identity ON images
+WHEN OLD.photo_identity IS NOT NEW.photo_identity
+BEGIN
+    DELETE FROM image_enrichment WHERE image_id = NEW.id
+        AND model IN ('chromantis-mcp-visual', 'Xenova/siglip-base-patch16-224');
 END
 """
 

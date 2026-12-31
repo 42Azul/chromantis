@@ -1,11 +1,11 @@
 ---
 title: Folder curation with MCP
-description: Use OpenCode to propose album metadata from folder names and approve changes locally.
+description: Propose album metadata from folder names, or opt in to visual photo curation with a local MCP client.
 ---
 
 ## What the curation server does
 
-The server reads the live SQLite index, not an export, and never opens the photo folders. Run it with `--all-albums` to browse the whole index, or select up to 20 exact paths for a scoped run. It only stages proposals by default. Add `--allow-apply` to let a trusted MCP client also write validated metadata edits; the client decides whether to ask for approval or run automatically.
+The server reads the live SQLite index. By default, it stages album proposals without opening any photo files. Run it with `--all-albums` to browse the whole index, or select up to 20 exact paths for a scoped run. Add `--allow-apply` to let a trusted MCP client also write validated album edits; the client decides whether to ask for approval or run automatically.
 
 | Tool | What it can do |
 | --- | --- |
@@ -110,7 +110,32 @@ data/venv-py312/bin/python scripts/folder_curation_mcp.py \
   --database data/chromantis.db review --apply data/mcp-proposals/PROPOSAL_ID.json
 ```
 
-The curation server has no photo, thumbnail or filename tools and does not read archive files. Folder names, effective metadata, matched person names and proposals **can still reach a hosted model**. Use synthetic data first. A future visual pass should be separately enabled, use a small sample only when folder evidence is insufficient, prefer local processing, and propose scene or object tags rather than infer identities or exact dates from pixels.
+Folder names, effective metadata, matched person names and proposals can reach your model provider. Use synthetic data first and choose which archive details to share.
+
+## Optional visual curation
+
+Use an MCP client and model that can receive MCP image content. With Python 3.11+ and `.[mcp,thumbnails]` installed, point a separate stdio connection at an **absolute local archive root matching the index**. Start with a synthetic archive containing decodable images (the file-name fixtures above are placeholders). Keep the database and proposals outside the archive.
+
+```bash
+.venv/bin/python scripts/folder_curation_mcp.py --database /path/to/index.db serve \
+  --album '2021/Synthetic' --proposals /path/to/private-proposals \
+  --visual-root /path/to/indexed-archive
+```
+
+`--visual-root` enables previews within the selected album scope. Use `--all-albums` instead of `--album` only when you want to permit the same access across the library. One inspection returns one JPEG (at most 480 pixels on either edge, at most 192 KiB), without embedded source metadata, filenames, URLs or originals. It can still show faces, private details and text visible in the photo itself. The server does not call a model or upload previews. The MCP client can forward them to its selected provider; use a trusted local vision setup for private photos.
+
+| Tool | What it can do |
+| --- | --- |
+| `visual_curation_coverage` | Count `missing`, `described`, `deferred` and `ineligible` photos; group deferred counts by reason. Optionally limit to an indexed `year`. |
+| `list_visual_images` | Page through opaque handles, starting with `missing` work. `state: "deferred"` and an optional `defer_reason` narrow follow-up; `state: "described"` lists completed work. Supports `year` and pages of up to 24. |
+| `inspect_visual_image` | Inspect an image from a recent page in this connection. An unavailable, corrupt, animated or excessively large photo does not produce a preview. |
+| `apply_visual_curation` | With `--allow-visual-apply`, save a batch of up to eight previously inspected photos atomically. Use a short Spanish caption and/or up to six short tags for visible objects, scenes or activities. Instead of text, defer with `ambiguous`, `insufficient_detail` or `sensitive`. |
+
+1. Check coverage, then list a small page of missing work. Inspect only the photos needed. Do not copy visible text, identify people, infer sensitive traits, or guess names, dates or locations. For example, `{"image":"<handle>","tags":["velero","mar abierto"],"caption":"Un velero sobre el agua."}`.
+2. The visual write tool is absent by default and independent of `--allow-apply`. Add `--allow-visual-apply` only when the trusted client should save visual work. The client controls approval; for the `chromantis-curation` OpenCode server, an `ask` rule can target `chromantis_curation_apply_visual_curation`. Saved visual descriptions and defer reasons have their own enrichment provenance and do not edit human tags, people, places, album metadata or other enrichment. To revisit a deferred photo, list and inspect it again; a completed description cannot be overwritten for the same indexed photo revision.
+3. Pass `next_after` as `after` with the same filters to resume a page in the same scope and index revision. Image handles are connection-local. After a successful reindex, restart the listing without a cursor. To find all remaining work, including any earlier photos you skipped, list again without `after`. Saved results and deferrals for unchanged photos stay in SQLite across restarts. Unreadable sources with valid indexed metadata remain missing; `ineligible` counts indexed originals with missing metadata or sizes outside the read limit.
+
+When `ENRICHMENT_SEARCH=true` is enabled on the existing service, ordinary photo text search can match saved visual tags and captions. This flag is independent of the MCP preview and write permissions.
 
 ## Earlier read-only sharing trial
 
@@ -127,10 +152,10 @@ The core deliberately has no network listener and adds no dependency. It exposes
 
 The sharing trial still has no transport. The new folder curation server has a separate operator-selected scope and doesn't accept browser album-share links.
 
-## Test both workflows
+## Test with synthetic data
 
 ```bash
-.venv/bin/python -m unittest tests.test_folder_curation_mcp tests.test_mcp_readonly -v
+.venv/bin/python -m unittest tests.test_folder_curation_mcp tests.test_visual_curation_mcp tests.test_mcp_readonly -v
 ```
 
-With `.[mcp]` installed, the tests start a real stdio server and verify discovery, scoping, evidence validation, proposal staging, atomic approval and audit. Both fixtures work with the archive disconnected.
+With `.[mcp,thumbnails]` installed, the tests start a real stdio server and verify discovery, scoping, evidence validation, proposal staging, atomic approval and JPEG previews from synthetic files. The metadata-only tests work with the archive disconnected.

@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from chromantis.db.schema import ALBUM_METADATA_VIEW_SQL, RESET_PHOTO_ANNOTATIONS_SQL, SCHEMA_SQL
+from chromantis.db.schema import ALBUM_METADATA_VIEW_SQL, RESET_PHOTO_ANNOTATIONS_SQL, RESET_VISUAL_CURATION_SQL, SCHEMA_SQL
 from chromantis.parsing.path_parser import ParsedImageRecord, normalize_text
 
 
@@ -1564,6 +1564,13 @@ class Repository:
         return any(row["name"] == column_name for row in rows)
 
     def _migrate_schema(self, connection: sqlite3.Connection) -> None:
+        if not self._has_column(connection, "album_shares", "public"):
+            connection.execute(
+                "ALTER TABLE album_shares ADD COLUMN public INTEGER NOT NULL DEFAULT 0 CHECK (public IN (0, 1))"
+            )
+        for column in ("recipient", "last_seen_at"):
+            if not self._has_column(connection, "album_shares", column):
+                connection.execute(f"ALTER TABLE album_shares ADD COLUMN {column} TEXT")
         if not self._has_column(connection, "family_access", "last_seen_at"):
             connection.execute("ALTER TABLE family_access ADD COLUMN last_seen_at TEXT")
         if not self._has_column(connection, "images", "photo_identity"):
@@ -1576,6 +1583,7 @@ class Repository:
                           photo_known_modified_at = ftp_modified_at, photo_known_size = file_size"""
             )
         connection.execute(RESET_PHOTO_ANNOTATIONS_SQL)
+        connection.execute(RESET_VISUAL_CURATION_SQL)
         if not self._has_column(connection, "album_context", "place"):
             connection.execute("ALTER TABLE album_context ADD COLUMN place TEXT")
         if not self._has_column(connection, "album_context", "place_id"):

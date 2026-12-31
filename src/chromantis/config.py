@@ -3,12 +3,46 @@ from __future__ import annotations
 import json
 import os
 import logging
+import re
 import shlex
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from ipaddress import ip_address
 from pathlib import Path
+from urllib.parse import urlsplit
 
 logger = logging.getLogger(__name__)
 REPO_ROOT = Path(__file__).resolve().parents[2]
+
+
+def public_share_origin(value: str | None) -> str | None:
+    if not value:
+        return None
+    try:
+        if not re.fullmatch(r"https://[A-Za-z0-9.\[\]:-]+/?", value):
+            raise ValueError
+        url = urlsplit(value)
+        host = url.hostname
+        if not host or url.port == 0 or url.netloc.endswith(":"):
+            raise ValueError
+        if ":" in host or re.fullmatch(r"[0-9.]+", host):
+            address = ip_address(host)
+            authority = f"[{address}]" if address.version == 6 else str(address)
+        else:
+            if len(host) > 253 or not all(
+                re.fullmatch(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?", label)
+                for label in host.split(".")
+            ):
+                raise ValueError
+            authority = host
+        if url.port is not None:
+            authority += f":{url.port}"
+        if authority != url.netloc.lower():
+            raise ValueError
+        if url.port == 443:
+            authority = authority.removesuffix(":443")
+        return f"https://{authority}"
+    except ValueError:
+        raise ValueError("PUBLIC_SHARE_ORIGIN must be an HTTPS origin without a path.") from None
 
 
 def _load_dotenv(path: Path) -> None:
@@ -100,9 +134,18 @@ class AppConfig:
     enrichment_search: bool = False
     thumbnail_cache_mib: int = 0
     api_trust_local_proxy: bool = False
+    owner_mobile_token: str | None = field(default=None, repr=False)
+    public_share_origin: str | None = None
+    owner_private_origin: str | None = None
+    owner_vpn_login: str | None = field(default=None, repr=False)
+    owner_vpn_ips: tuple[str, ...] = field(default=(), repr=False)
 
     @classmethod
     def from_env(cls, dotenv_path: str | None = None) -> "AppConfig":
+        # Service environment wins, followed by machine-local overrides, then
+        # installer defaults. An explicitly supplied file stays isolated.
+        if dotenv_path is None:
+            _load_dotenv(Path(".env.local"))
         env_path = Path(dotenv_path) if dotenv_path else Path(".env")
         _load_dotenv(env_path)
 
@@ -130,6 +173,34 @@ class AppConfig:
 
         api_token = os.getenv("API_TOKEN") or None
         api_chat_tokens = _parse_api_chat_tokens(os.getenv("API_CHAT_TOKENS"), api_token)
+        owner_mobile_token = os.getenv("OWNER_MOBILE_TOKEN") or None
+        public_origin = public_share_origin(os.getenv("PUBLIC_SHARE_ORIGIN"))
+        try:
+            private_origin = public_share_origin(os.getenv("OWNER_PRIVATE_ORIGIN"))
+        except ValueError:
+            raise ValueError("OWNER_PRIVATE_ORIGIN must be an HTTPS origin without a path.") from None
+        if private_origin and private_origin == public_origin:
+            raise ValueError("Private and public routes must have distinct origins.")
+        vpn_login = os.getenv("OWNER_VPN_LOGIN") or None
+        try:
+            vpn_ips = tuple(str(ip_address(v.strip())) for v in os.getenv("OWNER_VPN_IPS", "").split(",") if v.strip())
+        except ValueError:
+            raise ValueError("OWNER_VPN_IPS must contain only comma-separated VPN addresses.") from None
+        if vpn_ips and not vpn_login:
+            raise ValueError("OWNER_VPN_IPS requires OWNER_VPN_LOGIN.")
+        if vpn_login and (
+            not private_origin or not re.fullmatch(r"[!-~]{1,254}", vpn_login)
+            or os.getenv("API_BIND_HOST", "127.0.0.1") != "127.0.0.1"
+            or os.getenv("API_TRUST_LOCAL_PROXY", "false").strip().lower() != "true"
+        ):
+            raise ValueError("OWNER_VPN_LOGIN requires OWNER_PRIVATE_ORIGIN and a trusted loopback proxy.")
+        if owner_mobile_token and (
+            not (api_token or api_chat_tokens)
+            or not re.fullmatch(r"[!-~]{32,256}", owner_mobile_token)
+            or owner_mobile_token in (api_token, os.getenv("OWNER_DASHBOARD_PASSWORD"))
+            or any(owner_mobile_token == token for _, token in api_chat_tokens)
+        ):
+            raise ValueError("OWNER_MOBILE_TOKEN requires API authentication and a distinct 32–256 character token.")
 
         query_interpreter_command = tuple(shlex.split(os.getenv("QUERY_INTERPRETER_COMMAND", "")))
         query_interpreter_timeout = float(os.getenv("QUERY_INTERPRETER_TIMEOUT", "10"))
@@ -161,6 +232,11 @@ class AppConfig:
             api_trust_local_proxy=os.getenv("API_TRUST_LOCAL_PROXY", "false").strip().lower() == "true",
             api_token=api_token,
             api_chat_tokens=api_chat_tokens,
+            owner_mobile_token=owner_mobile_token,
+            public_share_origin=public_origin,
+            owner_private_origin=private_origin,
+            owner_vpn_login=vpn_login,
+            owner_vpn_ips=vpn_ips,
             api_curator_chat_ids=_parse_chat_allowlist(os.getenv("API_CURATOR_CHAT_IDS")),
             query_interpreter_command=query_interpreter_command,
             query_interpreter_timeout=query_interpreter_timeout,

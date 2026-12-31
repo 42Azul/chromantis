@@ -4,7 +4,7 @@ import json
 import re
 import sqlite3
 from collections.abc import Callable
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 from dataclasses import asdict, dataclass
 from ftplib import Error as FtpError
 from hashlib import sha256
@@ -30,6 +30,8 @@ from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
 from chromantis.app.places import list_places, parse_bbox
 from chromantis.app.recall import RefinementError
+from chromantis.config import public_share_origin
+from chromantis.db.album_shares import AlbumShareStore
 from chromantis.db.family_access import FamilyRenewalDeferred, FamilySession, FamilySessionWriteDeferred, SESSION_SECONDS
 from chromantis.parsing.path_parser import normalize_text
 from chromantis.source.adapters import ArchiveReadLimit
@@ -47,6 +49,9 @@ CONFIRMED_IMAGES_PATH = "/api/v1/confirmed-images"
 PHOTO_TAGS_PATH = "/api/v1/photo-tags"
 SYNC_RUNS_PATH = "/api/v1/sync/runs"
 ALBUM_SHARES_PATH = "/api/v1/album-shares"
+OWNER_PATH = "/api/v1/owner"
+# API_CHAT_TOKENS excludes zero. Keep mobile grants separate from all chat owners.
+MOBILE_OWNER_ID = 0
 SHARED_ALBUM_PATH = "/api/v1/shared"
 
 PHOTO_EXPORT_PATH = "/api/v1/photo-export"
@@ -99,6 +104,8 @@ def _dispatch(
     export_reader: Callable[[str, int], bytes] | None = None,
     *,
     renew_family_session: bool = False,
+    owner_mobile_token: str | None = None,
+    public_origin: str | None = None,
 ) -> tuple[int, dict[str, object] | PhotoPayload]:
     try:
         parsed = urlparse(url)
@@ -124,12 +131,16 @@ def _dispatch(
         )
 
     chat_id = next((chat_id for chat_id, token in api_chat_tokens if accepts(token)), None)
+    owner_route = path.startswith(OWNER_PATH + "/")
+    share_route = path == ALBUM_SHARES_PATH or path.startswith(ALBUM_SHARES_PATH + "/")
+    mobile_owner = bool(owner_mobile_token and accepts(owner_mobile_token)
+                        and (owner_route or share_route or path == SYNC_RUNS_PATH))
     if auth_header or x_api_token:
         family_secret = None
     if chat_id is not None and not app_service.is_authorized_chat(chat_id):
         return 401, {"error": "Unauthorized"}
     if (family_secret is None and chat_id is None and (api_token or api_chat_tokens)
-            and not (api_token and accepts(api_token))):
+            and not mobile_owner and not (api_token and accepts(api_token))):
         return 401, {"error": "Unauthorized"}
 
     try:
@@ -184,7 +195,7 @@ def _dispatch(
                 return 401, {"error": "A chat token or family session is required"}
             return _photo_tags_route(method, app_service, actor, body or {}, params)
         if method == "POST" and path == SYNC_RUNS_PATH:
-            if chat_id is None or app_service.resolve_principal(chat_id).role != "owner":
+            if not mobile_owner and (chat_id is None or app_service.resolve_principal(chat_id).role != "owner"):
                 return 403, {"error": "An owner credential is required to start an index scan."}
             if body or parsed.query:
                 raise ValueError("This endpoint accepts no scan options.")
@@ -208,6 +219,16 @@ def _dispatch(
             }:
                 return _query_route(path, params, app_service)
             return 403, {"error": "El acceso familiar solo permite consultar y etiquetar álbumes."}
+        if owner_route or share_route:
+            owner = MOBILE_OWNER_ID if mobile_owner else chat_id
+            if owner is None:
+                return 401, {"error": "An owner credential is required"}
+            try:
+                if owner_route:
+                    return _owner_route(method, path, app_service, owner, body or {}, params, thumbnails, public_origin)
+                return _album_share_route(method, path, app_service, owner, body or {}, params, public_origin)
+            except sqlite3.Error:
+                return 503, {"error": "Owner operations are temporarily unavailable."}
         if path.startswith(("/api/v1/auth/", "/api/v1/admin/")):
             if chat_id is None:
                 return 401, {"error": "A chat token is required"}
@@ -222,10 +243,6 @@ def _dispatch(
             if chat_id is None:
                 return 401, {"error": "A chat token is required"}
             return _collection_route(method, path, app_service, chat_id, body or {})
-        if path == ALBUM_SHARES_PATH or path.startswith(ALBUM_SHARES_PATH + "/"):
-            if chat_id is None:
-                return 401, {"error": "A chat token is required"}
-            return _album_share_route(method, path, app_service, chat_id, body or {}, params)
         if path == "/api/v1/browse" and method in {"GET", "POST"}:
             if chat_id is None:
                 return 401, {"error": "A chat token is required"}
@@ -380,19 +397,85 @@ def _collection_entry(entry: object) -> tuple[str, str]:
     return _text(entry, "kind"), path
 
 
+@contextmanager
+def _owner_shares(app: ApplicationService, chat_id: int, *, write: bool = False):
+    if chat_id != MOBILE_OWNER_ID:
+        with app.owner_album_shares(chat_id, write=write) as shares:
+            yield shares
+        return
+    transaction = app.repository.write_transaction() if write else app.repository.session()
+    with transaction as connection:
+        if not write:
+            connection.execute("BEGIN")
+        yield AlbumShareStore(connection, MOBILE_OWNER_ID)
+
+
+def _owner_route(
+    method: str, path: str, app: ApplicationService, chat_id: int,
+    body: dict[str, object], params: dict[str, list[str]], thumbnails: ThumbnailCache | None, public_origin: str | None,
+) -> tuple[int, dict[str, object]]:
+    if chat_id != MOBILE_OWNER_ID and app.resolve_principal(chat_id).role != "owner":
+        return 403, {"error": "An owner credential is required."}
+    if method == "GET" and path == f"{OWNER_PATH}/albums":
+        name = params.get("name", [""])[0].strip()
+        offset = int(params.get("offset", ["0"])[0])
+        if not name or not 0 <= offset < 2**63 - 21:
+            raise ValueError("Choose an album name and valid offset.")
+        albums = app.search_folders("", name=name, chronological=True, limit=21, offset=offset)
+        return 200, {
+            "items": [{"title": album.title, "path": album.path} for album in albums[:20]],
+            "next_offset": offset + 20 if len(albums) > 20 else None,
+        }
+    if method == "GET" and path == f"{OWNER_PATH}/dashboard":
+        with _owner_shares(app, chat_id) as shares:
+            connection = shares.connection
+            status = app.repository.archive_index_status(connection=connection)
+            return 200, {"item": {
+                "health": "ok", **status,
+                "thumbnails": thumbnails is not None, "public_origin": public_origin,
+                "photo_count": connection.execute("SELECT COUNT(*) FROM images").fetchone()[0],
+                "album_count": connection.execute("SELECT COUNT(*) FROM folders").fetchone()[0],
+                "access": app.family_access.list(connection=connection), "shares": shares.list(),
+            }}
+    if method == "POST" and path == f"{OWNER_PATH}/invitations":
+        label = _text(body, "label")
+        if set(body) != {"label"} or not label.isprintable():
+            raise ValueError("Provide a printable label only.")
+        identity, code = app.family_access.invite(label, expires_in_seconds=15 * 60)
+        with app.repository.session() as connection:
+            row = connection.execute(
+                "SELECT expires_at FROM family_access WHERE id = ? AND kind = 'invite'", (identity,),
+            ).fetchone()
+        if row is None:
+            return 409, {"error": "Invitation withdrawn."}
+        return 201, {"item": {"id": identity, "code": code, "expires_at": row["expires_at"]}}
+    if method == "DELETE" and path.rpartition("/")[0] == f"{OWNER_PATH}/access":
+        if app.family_access.revoke(_positive_id(path.rpartition("/")[2])):
+            return 200, {"deleted": True}
+    return 404, {"error": "Not found"}
+
+
 def _album_share_route(
     method: str, path: str, app: ApplicationService, chat_id: int,
-    body: dict[str, object], params: dict[str, list[str]],
+    body: dict[str, object], params: dict[str, list[str]], public_origin: str | None,
 ) -> tuple[int, dict[str, object]]:
     suffix = path.removeprefix(ALBUM_SHARES_PATH)
     try:
-        with app.owner_album_shares(chat_id, write=method in {"POST", "DELETE"}) as shares:
+        with _owner_shares(app, chat_id, write=method in {"POST", "DELETE"}) as shares:
             if not suffix and method == "GET":
                 album_path = params.get("path", [None])[0]
                 return 200, {"items": shares.list(album_path)}
             if not suffix and method == "POST":
-                item, secret = shares.create(_text(body, "path"), body.get("ttl_days", 7))
-                return 201, {"item": {**item, "url": f"/share/{secret}"}}
+                public = body.get("public", False)
+                if public is True and (not public_origin or "ttl_days" not in body):
+                    raise ValueError("Public links require PUBLIC_SHARE_ORIGIN and ttl_days.")
+                item, secret = shares.create(
+                    _text(body, "path"), body.get("ttl_days", 7), body.get("recipient"), public=public,
+                )
+                return 201, {"item": {
+                    **item, "url": f"/share/{secret}",
+                    "public_url": f"{public_origin}/share/#{secret}" if public else None,
+                }}
             share_id = _positive_id(suffix.removeprefix("/"))
             if method == "DELETE":
                 shares.revoke(share_id)
@@ -430,10 +513,11 @@ def _shared_album_route(
         image_path = params.get("path", [""])[0]
         if not shares.contains_image(share, image_path):
             return 404, {"error": "Image not found in this shared album."}
-        if parts[1:] == ["image"]:
-            return _read_image(image_path, app, image_fetcher)
-        if parts[1:] == ["thumbnail"]:
-            return _read_thumbnail(image_path, app, thumbnails)
+    # Release the activity write before fetching an original or rendering a thumbnail.
+    if parts[1:] == ["image"]:
+        return _read_image(image_path, app, image_fetcher)
+    if parts[1:] == ["thumbnail"]:
+        return _read_thumbnail(image_path, app, thumbnails)
     return 404, {"error": "Not found"}
 
 
@@ -948,7 +1032,27 @@ def make_api_handler(
     trust_local_proxy: bool = False,
     export_reader: Callable[[str, int], bytes] | None = None,
     family_only: bool = False,
+    owner_mobile_token: str | None = None,
+    public_origin: str | None = None,
+    owner_private_origin: str | None = None,
+    owner_vpn_login: str | None = None,
+    owner_vpn_ips: tuple[str, ...] = (),
 ):
+    public_origin = public_share_origin(public_origin)
+    owner_private_origin = public_share_origin(owner_private_origin)
+    if owner_vpn_login and not (owner_private_origin and trust_local_proxy):
+        raise ValueError("VPN identity checks require a private origin and trusted local proxy.")
+    if owner_vpn_ips and not owner_vpn_login:
+        raise ValueError("VPN address checks require a verified VPN identity.")
+    if any(chat_id == MOBILE_OWNER_ID for chat_id, _ in api_chat_tokens):
+        raise ValueError("A chat token cannot use the reserved mobile owner ID.")
+    if family_only:
+        owner_mobile_token = None
+    if owner_mobile_token and (
+        not (api_token or api_chat_tokens) or owner_mobile_token == api_token
+        or any(token == owner_mobile_token for _, token in api_chat_tokens)
+    ):
+        raise ValueError("Mobile owner access requires separate API authentication.")
     if family_only and not (api_token or api_chat_tokens):
         raise ValueError("Family-only access requires API authentication.")
     export_lock = Lock()
@@ -977,6 +1081,23 @@ def make_api_handler(
                     "code": "private_transport_required",
                 })
                 return False
+            # The guest listener is a different process. Fail closed if its hostname
+            # or port is accidentally forwarded to the private API.
+            origin = f"https://{hosts[0].lower().removesuffix(':443')}"
+            credentials = self.headers.get_all("Authorization", []) + self.headers.get_all("X-API-Token", [])
+            addresses = self.headers.get_all("X-Forwarded-For", [])
+            if (public_origin == origin or (not family_only and "Tailscale-Funnel-Request" in self.headers)
+                    or len(credentials) > 1 or (credentials and (
+                (owner_private_origin and (not secure or origin != owner_private_origin))
+                or (owner_vpn_login and (
+                    not loopback_peer or forwarded != ["https"]
+                    or self.headers.get_all("Tailscale-User-Login") != [owner_vpn_login]
+                    or (owner_vpn_ips and (len(addresses) != 1 or addresses[0] not in owner_vpn_ips))
+                ))
+            ))):
+                self.close_connection = True
+                self._write_json(403, {"error": "Acceso reservado a la conexión privada del propietario."})
+                return False
             if family_only and ("Authorization" in self.headers or "X-API-Token" in self.headers):
                 self.close_connection = True
                 self._write_json(403, {
@@ -989,6 +1110,9 @@ def make_api_handler(
 
         def do_GET(self) -> None:  # noqa: N802
             request_path = self.path.partition("?")[0]
+            if family_only and request_path.startswith(("/share/", SHARED_ALBUM_PATH + "/")):
+                self._write_json(404, {"error": "Not found"})
+                return
             asset = UI_FILES.get(request_path)
             if asset is None and request_path.startswith("/share/"):
                 asset = UI_FILES["/"]
@@ -1061,6 +1185,8 @@ def make_api_handler(
                 thumbnails,
                 start_index_scan,
                 export_reader,
+                owner_mobile_token=owner_mobile_token,
+                public_origin=public_origin,
                 renew_family_session=(
                     self.command == "GET" and self.external_scheme == "https"
                     and self.headers.get_all(FAMILY_RENEWAL_HEADER) == ["1"]

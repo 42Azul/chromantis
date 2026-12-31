@@ -26,7 +26,7 @@ Available read-only endpoints:
 
 For paged people lookup, send `GET /api/v1/people?name=Anita&limit=20&offset=0`. The optional `name` matches part of a name or alias, ignoring case and accents. The response adds `next_offset`. Each item includes the person ID, display name, and alias and album counts. Family sessions can read this list. Person detail and editing still require their existing API credentials.
 
-Use `Authorization: Bearer <token>` or `X-API-Token: <token>`. If either token setting is configured, the API requires a token except on `/api/v1/health`. `API_TOKEN` keeps its existing read-only access to search. Chat tokens use the current Telegram role and stop working while their chat is unauthorized.
+Use `Authorization: Bearer <token>` or `X-API-Token: <token>` on the private API. `/api/v1/health` is public. Family sessions and album links have their own access rules. `API_TOKEN` keeps its existing read-only access to search. Chat tokens use the current Telegram role and stop working while their chat is unauthorized.
 
 Family sessions can use `/api/v1/years`, `/api/v1/folders` and `/api/v1/album-images` to browse the index. The album-images route takes the exact, URL-encoded path returned by folder search and returns `{"items": [...], "next_offset": ...}` in file-path order. The page size is capped at 50, and `next_offset` is null on the last page. These requests read SQLite metadata only. A client can request thumbnails separately when needed.
 
@@ -110,6 +110,23 @@ An indexed photo keeps its identity and decisions across scans while its path, c
 Run the synthetic regression suite with `python -m unittest tests.test_photo_tags -v`.
 
 Combine `person=Ana&tag=romeria` to require both confirmed evidence and the manual tag on the same photo. A person linked only to the album does not satisfy this query.
+
+## Private owner dashboard and guest links
+
+Keep machine-specific settings in `.env.local` with mode `0600`. The process environment wins over this file, then `.env`. Bind the private API to `127.0.0.1`. For Tailscale Serve, set `API_TRUST_LOCAL_PROXY=true`, `OWNER_PRIVATE_ORIGIN` to the private HTTPS origin, `OWNER_VPN_LOGIN` to the owner's Tailscale login and optionally `OWNER_VPN_IPS` to the phone's comma-separated Tailscale addresses. These checks rely on Serve replacing external identity and forwarding headers. They apply to API credentials on the private listener. The family-only listener rejects them.
+
+Run `python scripts/run_guest.py --check` after the private API has migrated SQLite. Start `python scripts/run_guest.py` behind a **different** HTTPS origin that preserves Host and sends `X-Forwarded-Proto: https`. With Tailscale you can keep Serve on 443 and use `tailscale funnel --bg --https=8443 http://127.0.0.1:8790` for the guest viewer only, after enabling Funnel for that node. Set `PUBLIC_SHARE_ORIGIN` to its provider-issued HTTPS address including the port. No domain purchase is needed. Stop just this route with `tailscale funnel --https=8443 off`. `GET /api/v1/guest/status` checks routing without a key. The viewer reads only the granted album, serving re-encoded JPEGs up to 1920 pixels without camera metadata. It has no family, original-file or management routes.
+
+Use an owner chat token or set `OWNER_MOBILE_TOKEN` in the server's untracked `.env`, then restart the private API. Generate a separate random value with `python -c 'import secrets; print(secrets.token_urlsafe(32))'`. The mobile token requires `API_TOKEN` or `API_CHAT_TOKENS` to protect the archive. It needs no Telegram account and only authorizes the following operations. The family-only listener rejects token authentication.
+
+- `GET /api/v1/owner/dashboard` returns `item` with `health`, `indexed_at`, `sync_status`, `thumbnails`, `photo_count`, `album_count`, `public_origin`, `access` and `shares`. The index date, scan status and public origin can be null. Active family access includes `id`, `label`, `kind` (`invite` or `session`), `expires_at` and `last_seen_at`.
+- `GET /api/v1/owner/albums?name=playa&offset=0` finds matching titles and indexed paths, 20 per page. Continue with `next_offset`. The mobile owner may also request an incremental scan with `POST /api/v1/sync/runs`.
+- `POST /api/v1/owner/invitations` with `{"label":"Ana's phone"}` returns `201` with `item.id`, `item.code` and `item.expires_at`. The code works once for 15 minutes. `DELETE /api/v1/owner/access/{id}` withdraws an invitation or revokes the paired device.
+- `POST /api/v1/album-shares` with `{"path":"2021/trip","recipient":"Ana","ttl_days":7,"public":true}` creates a guest link. Use an exact indexed path, a printable label of 1–80 characters and 1–90 whole days. Public links require all four fields and `PUBLIC_SHARE_ORIGIN`, an HTTPS origin such as `https://guest.example.org` without credentials, path, query or fragment. Configure the separate guest listener before distributing links.
+- The `201` response includes `item.url` (`/share/{secret}`) for compatibility. Send guests `item.public_url` (`https://guest.example.org/share/#{secret}`). The fragment stays out of the HTTP request path. Treat the link as a credential: anyone with it can view the album until expiry or revocation. The recipient label is private and does not verify identity.
+- Existing shares and requests omitting `public` remain private, with `public_url: null`. For private shares `recipient` is optional and `ttl_days` defaults to 7. `GET /api/v1/album-shares` and dashboard `shares` list the issuing owner's active links with `id`, `path`, `title`, `recipient`, `public`, `created_at`, `expires_at` and `last_seen_at`. The dedicated mobile owner manages its own links separately from each chat owner. `DELETE /api/v1/album-shares/{id}` revokes one link.
+
+Lists never repeat codes or secret URLs. Last use is approximate, in 15-minute intervals, and can be null or delayed while SQLite is busy. Guest activity never extends a link.
 
 ## Album review, sharing, and maintenance
 

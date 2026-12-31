@@ -1,11 +1,11 @@
 ---
 title: Clasificar carpetas con MCP
-description: Propón metadatos de álbumes desde OpenCode y apruébalos en una terminal.
+description: Propón metadatos de álbumes o activa la clasificación visual de fotos con un cliente MCP local.
 ---
 
 ## Clasificación antes de guardar
 
-El servidor lee directamente el índice SQLite. Con `--all-albums`, OpenCode puede recorrer todos los álbumes por páginas, con filtros opcionales de año y lugar pendiente. También se puede limitar a 20 rutas `año/carpeta` seleccionadas. No ve fotos, miniaturas ni nombres de archivo de las fotos. Por defecto solo prepara propuestas: título legible, lugar mencionado, fecha, etiquetas y enlaces a personas existentes.
+El servidor lee directamente el índice SQLite. Con `--all-albums`, OpenCode puede recorrer todos los álbumes por páginas, con filtros opcionales de año y lugar pendiente. También se puede limitar a 20 rutas `año/carpeta` seleccionadas. Por defecto prepara propuestas sin abrir las fotos: título legible, lugar mencionado, fecha, etiquetas y enlaces a personas existentes.
 
 Las propuestas citan palabras exactas de la carpeta. Solo se acepta una fecha completa e inequívoca del año indexado. Por ejemplo, `15.08.2021_Cumple de Anita en Madrid` permite recuperar `2021-08-15`; `03.04.2021` queda sin interpretar si no se conoce la convención. Un nombre o alias sirve para enlazar el álbum con una persona que ya existe, no para afirmar que sale en una foto. No se reemplazan correcciones ni decisiones manuales.
 
@@ -32,14 +32,39 @@ Como alternativa, la propuesta queda en un archivo privado. Desde una terminal d
 
 Puedes incluir varios archivos y aprobarlos como un solo lote. Si cambió un álbum o su evidencia, no se guarda nada de ese lote. Los cambios quedan auditados y no modifican los originales. No des al modelo acceso de terminal al comando de aprobación ni acceso directo a la base.
 
-Un modelo alojado puede recibir los nombres de las carpetas, los metadatos de los álbumes seleccionados y los nombres de las personas que coinciden. Empieza con datos sintéticos y elige de forma explícita qué datos reales aceptas enviar. La dirección HTTPS de Chromantis no es un servidor MCP ni un conector de ChatGPT. Una futura prueba visual debería ser voluntaria y usar pocas imágenes, idealmente con procesamiento local, solo para apoyar etiquetas de escenas u objetos.
+Un modelo alojado puede recibir los nombres de las carpetas, los metadatos de los álbumes seleccionados y los nombres de las personas que coinciden. Empieza con datos sintéticos y elige de forma explícita qué datos reales aceptas enviar. La dirección HTTPS de Chromantis no es un servidor MCP ni un conector de ChatGPT.
+
+## Clasificación visual opcional
+
+Usa Python 3.11 o posterior con `.[mcp,thumbnails]` y un cliente y modelo capaces de recibir imágenes MCP. Para empezar, usa un archivo sintético con imágenes válidas; los archivos de ejemplo para probar nombres de carpetas no son fotos. Indica la **ruta local absoluta que coincide con la raíz indexada**. Guarda la base y las propuestas fuera del archivo de fotos.
+
+```bash
+.venv/bin/python scripts/folder_curation_mcp.py --database /ruta/index.db serve \
+  --album '2021/Sintetico' --proposals /ruta/propuestas-privadas \
+  --visual-root /ruta/archivo-indexado
+```
+
+`--visual-root` permite previsualizar fotos de los álbumes seleccionados. Usa `--all-albums` en vez de `--album` solo si quieres dar acceso visual a toda la biblioteca. Cada consulta devuelve un JPEG de hasta 480 píxeles por lado y 192 KiB, sin los metadatos incrustados, el nombre de archivo, un enlace ni el original. Aun así pueden verse caras, datos privados y texto presente en la imagen. El servidor no llama a modelos ni sube las fotos, pero el cliente MCP puede enviarlas al proveedor que uses. Para fotos privadas, elige un modelo visual local de confianza.
+
+| Herramienta | Función |
+| --- | --- |
+| `visual_curation_coverage` | Cuenta fotos pendientes (`missing`), descritas (`described`), aplazadas (`deferred`) y fuera de los límites (`ineligible`). Agrupa las aplazadas por motivo. Admite un `year` indexado. |
+| `list_visual_images` | Lista hasta 24 identificadores opacos por página, empezando por lo pendiente. Admite `year`, `state: "described"` para lo ya descrito y `state: "deferred"` con un `defer_reason` opcional para revisar lo aplazado. |
+| `inspect_visual_image` | Muestra la vista previa de un identificador de una página reciente de esta conexión. Devuelve un error si el archivo falta, está dañado, es animado o supera los límites. |
+| `apply_visual_curation` | Con `--allow-visual-apply`, guarda de una vez hasta ocho fotos ya inspeccionadas. Usa una descripción breve en español y/o hasta seis etiquetas de objetos, escenas o actividades visibles. Para aplazar sin guardar texto, usa `ambiguous`, `insufficient_detail` o `sensitive`. |
+
+1. Consulta la cobertura y trabaja con páginas pequeñas de fotos pendientes. Omite lo dudoso. No copies texto visible, identifiques personas, infieras rasgos sensibles ni adivines nombres, fechas o lugares. Un ejemplo: `{"image":"<identificador>","tags":["velero","mar abierto"],"caption":"Un velero sobre el agua."}`.
+2. `--allow-visual-apply` es un permiso aparte de `--allow-apply` y la aprobación depende del cliente. En OpenCode, la acción para pedir confirmación con el servidor `chromantis-curation` es `chromantis_curation_apply_visual_curation`. Las descripciones y los aplazamientos guardados conservan su propio origen y no editan las etiquetas manuales, personas, lugares, datos del álbum ni otros resultados de enriquecimiento. Para completar una foto aplazada, vuelve a listarla e inspeccionarla; una descripción guardada no se puede sobrescribir en la misma revisión de la foto.
+3. Usa `next_after` como `after` con los mismos filtros para continuar con la misma selección y revisión del índice. Los identificadores de fotos solo sirven en la conexión que los generó. Después de una indexación exitosa, empieza sin cursor. Si saltaste alguna foto, omite `after` para buscar todo lo que siga pendiente. SQLite conserva las descripciones y aplazamientos al reconectar si las fotos no cambiaron. Si falla la lectura de un archivo con metadatos válidos, sigue pendiente; `ineligible` cuenta archivos con tamaño fuera del límite o metadatos insuficientes.
+
+Con `ENRICHMENT_SEARCH=true` en el servicio, la búsqueda por texto de fotos puede encontrar las etiquetas y descripciones visuales guardadas. Se configura aparte de los permisos de lectura y escritura de MCP.
 
 ## Prueba anterior de solo lectura
 
 El núcleo de álbum compartido sigue siendo independiente. Con un permiso de álbum revocable, `chromantis_list_album` y `chromantis_search_album` pueden listar y buscar metadatos y nombres de archivo. Ese núcleo no tiene transporte ni permite editar. El servidor de clasificación no acepta enlaces de álbum compartido.
 
-Con el extra instalado, puedes probar ambos flujos sobre datos sintéticos:
+Con los extras `.[mcp,thumbnails]` instalados, puedes probar los flujos sobre datos sintéticos:
 
 ```bash
-.venv/bin/python -m unittest tests.test_folder_curation_mcp tests.test_mcp_readonly -v
+.venv/bin/python -m unittest tests.test_folder_curation_mcp tests.test_visual_curation_mcp tests.test_mcp_readonly -v
 ```

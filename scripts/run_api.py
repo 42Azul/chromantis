@@ -83,6 +83,11 @@ def main() -> None:
         start_index_scan=scanner.start_incremental,
         trust_local_proxy=config.api_trust_local_proxy or separate_listener,
         family_only=family_only,
+        owner_mobile_token=None if family_only else config.owner_mobile_token,
+        public_origin=config.public_share_origin,
+        owner_private_origin=None if family_only else config.owner_private_origin,
+        owner_vpn_login=None if family_only else config.owner_vpn_login,
+        owner_vpn_ips=() if family_only else config.owner_vpn_ips,
         deployment_info={
             "source_type": config.source_type,
             "enrichment_search": config.enrichment_search,

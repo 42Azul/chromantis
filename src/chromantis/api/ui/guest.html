@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Álbum compartido · Chromantis</title>
+  <link rel="stylesheet" href="/share/viewer.css">
+  <script defer src="/share/viewer.js"></script>
+</head>
+<body>
+  <header>
+    <svg aria-hidden="true" viewBox="-4 -4 56 56" width="36" height="36">
+      <rect x="-4" y="-4" width="56" height="56" rx="17" fill="#16392f"/>
+      <path d="M19 15Q18 9 13 6M29 15Q30 9 35 6M19 23L13 29 6 21 10 19M29 23L35 29 42 21 38 19"
+        fill="none" stroke="#e0efd9" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M11 15Q15 11 24 14Q33 11 37 15L31 21Q29 23 26 23Q31 32 24 42Q17 32 22 23Q19 23 17 21Z" fill="#e0efd9"/>
+      <path d="M15 15L19 15.5 19 18Z" fill="#d98358"/><path d="M33 15L29 15.5 29 18Z" fill="#337d78"/>
+    </svg>
+    Chromantis
+  </header>
+  <main>
+    <h1 id="title">Álbum compartido</h1>
+    <p id="status" role="status">Abriendo el álbum…</p>
+    <div id="grid" aria-label="Fotos del álbum"></div>
+    <button id="more" hidden>Ver más fotos</button>
+    <button id="retry" hidden>Reintentar</button>
+  </main>
+  <dialog aria-label="Foto ampliada">
+    <div class="top">
+      <span id="position" aria-live="polite"></span>
+      <button id="close" autofocus>Cerrar</button>
+    </div>
+    <div class="photo">
+      <img id="large" alt="" hidden>
+      <p id="loading" role="status"></p>
+    </div>
+    <nav aria-label="Ver fotos">
+      <button id="previous" aria-label="Foto anterior">Anterior</button>
+      <a id="save" download="foto.jpg" hidden>Guardar</a>
+      <button id="next" aria-label="Foto siguiente">Siguiente</button>
+    </nav>
+  </dialog>
+</body>
+</html>
