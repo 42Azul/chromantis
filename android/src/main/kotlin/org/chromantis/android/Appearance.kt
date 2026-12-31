@@ -5,8 +5,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -92,9 +94,10 @@ internal fun SettingsDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.settings)) },
         text = {
-            Column(Modifier.selectableGroup()) {
+            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
                 TextButton(onClick = onPeople) { Text(stringResource(R.string.people_directory)) }
                 TextButton(onClick = onIndex) { Text(stringResource(R.string.index_title)) }
+                OwnerButton()
                 Text(stringResource(R.string.appearance))
                 Appearance.entries.forEach { mode ->
                     Row(

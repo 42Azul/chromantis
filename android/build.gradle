@@ -37,8 +37,8 @@ android {
         applicationId 'org.chromantis.android'
         minSdk 26
         targetSdk 36
-        versionCode 2
-        versionName '0.2.0'
+        versionCode providers.gradleProperty('chromantisVersionCode').getOrElse('3').toInteger()
+        versionName '0.3.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
@@ -71,7 +71,8 @@ android {
 
 androidComponents {
     beforeVariants(selector().withBuildType('release')) { variant ->
-        variant.enable = releaseSigningReady
+        // CI builds before it has access to any signing material.
+        variant.enable = releaseSigningReady || providers.gradleProperty('unsignedRelease').orNull == 'true'
     }
 }
 

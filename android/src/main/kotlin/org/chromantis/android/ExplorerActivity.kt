@@ -1,32 +1,38 @@
 package org.chromantis.android
 
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -45,12 +51,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -71,12 +80,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
@@ -85,6 +92,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -109,24 +117,22 @@ import kotlinx.coroutines.withContext
 class ExplorerActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
         val settings = getSharedPreferences("family_session", MODE_PRIVATE)
+        val savedAppearance = Appearance.fromPreference(settings.getString("appearance", null))
+        enableEdgeToEdge()
+        val systemDark =
+            resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
+                Configuration.UI_MODE_NIGHT_YES
+        updateSystemBars(savedAppearance.isDark(systemDark))
         val address = settings.getString("origin", "").orEmpty()
         val hadSavedSession = settings.contains("session") || settings.contains("session_encrypted")
         val sessionStore = familySessionStore(settings)
         val secret = sessionStore.restore(address)
         val savedSession = secret?.let { runCatching { ChromantisApi(address, it) }.getOrNull() }
         setContent {
-            var appearance by remember {
-                mutableStateOf(Appearance.fromPreference(settings.getString("appearance", null)))
-            }
+            var appearance by remember { mutableStateOf(savedAppearance) }
             val dark = appearance.isDark(isSystemInDarkTheme())
-            SideEffect {
-                WindowCompat.getInsetsController(window, window.decorView).apply {
-                    isAppearanceLightStatusBars = !dark
-                    isAppearanceLightNavigationBars = !dark
-                }
-            }
+            SideEffect { updateSystemBars(dark) }
             MaterialTheme(colorScheme = if (dark) darkPalette else lightPalette) {
                 Surface(modifier = Modifier.fillMaxSize()) {
                     var api by remember { mutableStateOf(savedSession) }
@@ -214,6 +220,13 @@ class ExplorerActivity : ComponentActivity() {
                     }
                 }
             }
+        }
+    }
+
+    private fun updateSystemBars(dark: Boolean) {
+        WindowCompat.getInsetsController(window, window.decorView).apply {
+            isAppearanceLightStatusBars = !dark
+            isAppearanceLightNavigationBars = !dark
         }
     }
 }
@@ -306,7 +319,7 @@ internal fun Explorer(
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             windowInsets = WindowInsets(0, 0, 0, 0),
-            modifier = Modifier.clip(RoundedCornerShape(26.dp)),
+            modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(22.dp)),
         ) {
             workspaces.forEachIndexed { index, tab ->
                 NavigationBarItem(
@@ -316,14 +329,25 @@ internal fun Explorer(
                         pages = listOf(tab)
                     },
                     icon = { LibraryIcon(icons[index]) },
-                    label = { Text(tab.title) },
+                    label = { Text(tab.title, style = MaterialTheme.typography.labelLarge) },
+                    colors =
+                        NavigationBarItemDefaults.colors(
+                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
+                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+                        ),
                 )
             }
         }
     }
     Column(Modifier.fillMaxSize()) {
         if (depth == 0) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                ChromantisMark(size = 32.dp)
                 Text(
                     stringResource(R.string.app_name),
                     style = MaterialTheme.typography.titleMedium,
@@ -344,10 +368,12 @@ internal fun Explorer(
                 Heading(page.title, ::goBack)
             } else {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    BackButton(::goBack)
                     ancestors.forEachIndexed { index, ancestor ->
                         TextButton(
                             onClick = { goToAncestor(index) },
                             modifier = Modifier.weight(1f, fill = false),
+                            contentPadding = PaddingValues(horizontal = 8.dp),
                         ) {
                             Text(ancestor.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
@@ -479,39 +505,32 @@ internal fun Explorer(
                             pages = pages + Page(Level.ORIGINAL, it.title, it.path)
                         }
                     Level.YEARS -> {
-                        TextButton(
-                            onClick = {
-                                val monthDay = today().toString().takeLast(5)
-                                pages = pages + Page(Level.ANNIVERSARY, anniversaryTitle, monthDay)
-                            }
-                        ) {
-                            Text(anniversaryTitle)
-                        }
-                        if (resumeAlbum != null) {
-                            TextButton(
-                                onClick = {
-                                    galleryStartOffset = resumeAlbum.offset
+                        val libraryHeader: @Composable () -> Unit = {
+                            LibraryYearsHeader(
+                                onAnniversary = {
+                                    val monthDay = today().toString().takeLast(5)
                                     pages =
-                                        listOf(
-                                            workspaces.first(),
-                                            resumeAlbum.year,
-                                            resumeAlbum.album,
-                                        )
-                                }
-                            ) {
-                                Text(
-                                    stringResource(
-                                        R.string.resume_album,
-                                        albumDisplayTitle(resumeAlbum.album.title),
-                                    )
-                                )
-                            }
+                                        pages + Page(Level.ANNIVERSARY, anniversaryTitle, monthDay)
+                                },
+                                resumeTitle = resumeAlbum?.album?.title,
+                                onResume = {
+                                    resumeAlbum?.let {
+                                        galleryStartOffset = it.offset
+                                        pages = listOf(workspaces.first(), it.year, it.album)
+                                    }
+                                },
+                            )
                         }
-                        LoadContent(expire, load = { api.years() }) { years ->
+                        LoadContent(
+                            expire,
+                            load = { api.years() },
+                            fallbackHeader = libraryHeader,
+                        ) { years ->
                             LibraryYears(
                                 years,
                                 onOpen = { pages = pages + Page(Level.ALBUMS, it.title, it.path) },
                                 onOrganize = { pages = listOf(workspaces[1]) },
+                                header = libraryHeader,
                             )
                         }
                     }
@@ -523,51 +542,15 @@ internal fun Explorer(
                         var folderName by rememberSaveable { mutableStateOf("") }
                         var folderOrder by rememberSaveable { mutableStateOf("") }
                         if (page.level == Level.ALBUMS || picking) {
-                            var draft by rememberSaveable { mutableStateOf("") }
-                            val apply = {
-                                folderName = draft.trim()
-                                focus.clearFocus()
-                            }
-                            OutlinedTextField(
-                                value = draft,
-                                onValueChange = { if (it.length <= 120) draft = it },
-                                label = { Text(stringResource(R.string.folder_name_filter)) },
-                                modifier = Modifier.fillMaxWidth(),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                                keyboardActions = KeyboardActions(onSearch = { apply() }),
+                            AlbumListControls(
+                                name = folderName,
+                                order = folderOrder,
+                                onName = {
+                                    folderName = it
+                                    focus.clearFocus()
+                                },
+                                onOrder = { folderOrder = it },
                             )
-                            Row {
-                                TextButton(onClick = apply) {
-                                    Text(stringResource(R.string.apply_folder_name))
-                                }
-                                if (draft.isNotEmpty() || folderName.isNotEmpty()) {
-                                    TextButton(
-                                        onClick = {
-                                            draft = ""
-                                            apply()
-                                        }
-                                    ) {
-                                        Text(stringResource(R.string.clear_folder_name))
-                                    }
-                                }
-                            }
-                        }
-                        if (page.level == Level.ALBUMS || picking) {
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                for ((order, title) in
-                                    listOf(
-                                        "" to R.string.folder_order_index,
-                                        "name" to R.string.folder_order_name,
-                                        "timeline" to R.string.folder_order_date,
-                                    )) {
-                                    FilterChip(
-                                        selected = folderOrder == order,
-                                        onClick = { folderOrder = order },
-                                        label = { Text(stringResource(title)) },
-                                    )
-                                }
-                            }
                         }
                         key(folderName, folderOrder) {
                             EntryScreen(
@@ -596,32 +579,15 @@ internal fun Explorer(
                         }
                     }
                     Level.PHOTOS -> {
-                        Text(page.path.orEmpty(), style = MaterialTheme.typography.bodySmall)
                         val browsingFromSearch =
                             workspace.level == Level.ASK ||
                                 pages.any {
                                     it.level == Level.ALBUM_TAG || it.level == Level.PERSON_ALBUMS
                                 }
                         val path = requireNotNull(page.path)
-                        TagShortcuts(
-                            api,
-                            path,
-                            R.string.search_album_by_tag,
-                            expire,
-                            load = { api.albumTags(path) },
-                            onOpen = { pages = pages + Page(Level.ALBUM_TAG, search, it) },
-                        )
-                        if (!browsingFromSearch) {
-                            TextButton(
-                                onClick = {
-                                    pages = pages + Page(Level.REVIEW, reviewTitle, page.path)
-                                }
-                            ) {
-                                Text(stringResource(R.string.review_album))
-                            }
-                        }
+                        val albumTags = rememberTags(api, path, expire) { api.albumTags(path) }
                         EntryScreen(
-                            load = { api.photos(requireNotNull(page.path), it) },
+                            load = { api.photos(path, it) },
                             onExpired = expire,
                             onOpen = { pages = pages + Page(Level.ORIGINAL, it.title, it.path) },
                             photoApi = api,
@@ -631,21 +597,36 @@ internal fun Explorer(
                             onPageLoaded = { offset ->
                                 albumResume(pages, offset)?.let(onAlbumVisited)
                             },
+                            galleryDetails = {
+                                GalleryPath(path)
+                                TagShortcuts(albumTags, R.string.search_album_by_tag) {
+                                    pages = pages + Page(Level.ALBUM_TAG, search, it)
+                                }
+                            },
+                            galleryActions = {
+                                if (!browsingFromSearch) {
+                                    TextButton(
+                                        onClick = {
+                                            pages = pages + Page(Level.REVIEW, reviewTitle, path)
+                                        }
+                                    ) {
+                                        Text(stringResource(R.string.review_album))
+                                    }
+                                }
+                                OwnerButton(Entry(page.title, path))
+                            },
                         )
                     }
                     Level.ORIGINAL -> {
                         val path = requireNotNull(page.path)
-                        TagShortcuts(
-                            api,
-                            path,
-                            R.string.search_photo_by_tag,
-                            expire,
-                            load = {
+                        val photoTags =
+                            rememberTags(api, path, expire) {
                                 api.photoTags(listOf(path)).singleOrNull()?.tags.orEmpty().sorted()
-                            },
-                            onOpen = { pages = pages + Page(Level.PHOTO_TAG, search, it) },
-                        )
-                        OriginalPhoto(api, path, page.title, expire)
+                            }
+                        TagShortcuts(photoTags, R.string.search_photo_by_tag) {
+                            pages = pages + Page(Level.PHOTO_TAG, search, it)
+                        }
+                        OriginalPhoto(api, path, page.title, expire, fillViewport = true)
                     }
                     Level.REVIEW -> {
                         if (depth == 0) {
@@ -678,13 +659,13 @@ internal fun Explorer(
                     }
                     Level.CLASSIFY_PHOTOS -> {
                         val path = requireNotNull(page.path)
-                        Text(path, style = MaterialTheme.typography.bodySmall)
                         EntryScreen(
                             load = { api.photos(path, it) },
                             onExpired = expire,
                             onOpen = { pages = pages + Page(Level.ORIGINAL, it.title, it.path) },
                             photoApi = api,
                             allowPhotoEdits = true,
+                            galleryDetails = { GalleryPath(path) },
                         )
                     }
                 }
@@ -696,25 +677,112 @@ internal fun Explorer(
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun TagShortcuts(
+private fun AlbumListControls(
+    name: String,
+    order: String,
+    onName: (String) -> Unit,
+    onOrder: (String) -> Unit,
+) {
+    var draft by rememberSaveable { mutableStateOf(name) }
+    val apply = { onName(draft.trim()) }
+    val field: @Composable (Modifier) -> Unit = { modifier ->
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { if (it.length <= 120) draft = it },
+            label = { Text(stringResource(R.string.folder_name_filter)) },
+            modifier = modifier,
+            shape = RoundedCornerShape(16.dp),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+            keyboardActions = KeyboardActions(onSearch = { apply() }),
+        )
+    }
+    val applyButton: @Composable () -> Unit = {
+        TextButton(onClick = apply) { Text(stringResource(R.string.apply_folder_name)) }
+    }
+    val clearButton: @Composable () -> Unit = {
+        if (draft.isNotEmpty() || name.isNotEmpty()) {
+            TextButton(
+                onClick = {
+                    draft = ""
+                    apply()
+                }
+            ) {
+                Text(stringResource(R.string.clear_folder_name))
+            }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        val inlineFilter = maxWidth >= 320.dp && LocalDensity.current.fontScale <= 1.15f
+        Column {
+            if (inlineFilter) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    field(Modifier.weight(1f))
+                    applyButton()
+                }
+            } else {
+                field(Modifier.fillMaxWidth())
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    applyButton()
+                    clearButton()
+                }
+            }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                for ((value, title) in
+                    listOf(
+                        "" to R.string.folder_order_index,
+                        "name" to R.string.folder_order_name,
+                        "timeline" to R.string.folder_order_date,
+                    )) {
+                    FilterChip(
+                        selected = order == value,
+                        onClick = { onOrder(value) },
+                        label = { Text(stringResource(title)) },
+                    )
+                }
+                if (inlineFilter) clearButton()
+            }
+        }
+    }
+}
+
+@Composable
+private fun GalleryPath(path: String) {
+    Text(
+        path,
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+}
+
+@Composable
+private fun rememberTags(
     api: ChromantisApi,
     path: String,
-    descriptionRes: Int,
     onExpired: () -> Unit,
     load: suspend () -> List<String>,
-    onOpen: (String) -> Unit,
-) {
+): List<String> {
     var tags by remember(api, path) { mutableStateOf(emptyList<String>()) }
     LaunchedEffect(api, path) {
         attempt { load() }.onSuccess { tags = it }.onFailure { if (it.hasStatus(401)) onExpired() }
     }
+    return tags
+}
+
+@Composable
+private fun TagShortcuts(tags: List<String>, descriptionRes: Int, onOpen: (String) -> Unit) {
     if (tags.isEmpty()) return
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         tags.forEach { tag ->
-            val description = stringResource(descriptionRes, tag)
+            val label =
+                if (descriptionRes == R.string.search_album_by_tag) albumTagLabel(tag) else tag
+            val description = stringResource(descriptionRes, label)
             AssistChip(
                 onClick = { onOpen(tag) },
-                label = { Text(tag) },
+                label = { Text(label, Modifier.widthIn(max = 200.dp)) },
                 modifier = Modifier.semantics { contentDescription = description },
             )
         }
@@ -723,20 +791,29 @@ private fun TagShortcuts(
 
 @Composable
 private fun Heading(title: String, back: (() -> Unit)? = null) {
-    Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(
+        Modifier.fillMaxWidth().padding(bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (back != null) {
-            FilledTonalIconButton(onClick = back, modifier = Modifier.size(40.dp)) {
-                Icon(
-                    painterResource(R.drawable.ic_back),
-                    contentDescription = stringResource(R.string.back),
-                )
-            }
-            Spacer(Modifier.size(12.dp))
+            BackButton(back)
         }
         Text(
             albumDisplayTitle(title),
+            modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
+        )
+    }
+}
+
+@Composable
+private fun BackButton(onClick: () -> Unit) {
+    FilledTonalIconButton(onClick = onClick, modifier = Modifier.size(48.dp)) {
+        Icon(
+            painterResource(R.drawable.ic_back),
+            contentDescription = stringResource(R.string.back),
         )
     }
 }
@@ -812,7 +889,7 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ChromantisMark()
+            ChromantisMark(modifier = Modifier.testTag("chromantis-mark"))
             Column(Modifier.padding(start = 16.dp)) {
                 Text(
                     stringResource(R.string.app_name),
@@ -939,33 +1016,13 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
                 ) {
                     Text(stringResource(if (busy) R.string.connecting else R.string.sign_in))
                 }
+                if (!working) OwnerButton()
             }
         }
     }
 }
 
-@Composable
-private fun ChromantisMark() {
-    Surface(
-        modifier = Modifier.size(56.dp),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF1D3430),
-        contentColor = Color(0xFFD5E9CB),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            Canvas(Modifier.size(30.dp).testTag("chromantis-mark")) {
-                drawArc(
-                    color = Color(0xFFD5E9CB),
-                    startAngle = 45f,
-                    sweepAngle = 270f,
-                    useCenter = false,
-                    style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round),
-                )
-            }
-        }
-    }
-}
-
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EntryScreen(
     load: suspend (Int) -> EntryPage,
@@ -979,6 +1036,8 @@ internal fun EntryScreen(
     allowCollage: Boolean = allowExportSelection,
     initialOffset: Int = 0,
     onPageLoaded: ((Int) -> Unit)? = null,
+    galleryDetails: (@Composable () -> Unit)? = null,
+    galleryActions: @Composable () -> Unit = {},
     header: @Composable (EntryPage) -> Unit = {},
 ) {
     var offset by rememberSaveable { mutableIntStateOf(initialOffset) }
@@ -987,7 +1046,12 @@ internal fun EntryScreen(
         // Register scroll state before the asynchronous page load, including on Back.
         val listState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
         val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
-        LoadContent(onExpired, load = { load(offset) }) { page ->
+        LoadContent(
+            onExpired,
+            load = { load(offset) },
+            fallbackHeader = { galleryDetails?.invoke() },
+        ) { page ->
+            val isGallery = galleryDetails != null
             val canCollage =
                 allowCollage && page.hasThumbnails && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             val canSelect = allowPhotoEdits || allowExportSelection || canCollage
@@ -1004,138 +1068,205 @@ internal fun EntryScreen(
             var saved by rememberSaveable { mutableStateOf(false) }
             val selection = selected
             BackHandler(selection != null && !edit) { selected = null }
-            Column(Modifier.fillMaxSize()) {
-                header(page)
-                if (page.entries.isEmpty()) Text(stringResource(R.string.no_results))
-                if (saved) {
-                    Text(stringResource(R.string.photo_tags_saved))
-                }
-                if (canSelect && page.entries.isNotEmpty()) {
-                    if (selection == null) {
-                        TextButton(
-                            onClick = {
-                                saved = false
-                                selected = arrayListOf()
-                            }
-                        ) {
-                            Text(stringResource(R.string.select_photos))
+            BoxWithConstraints(Modifier.fillMaxSize()) {
+                val controlArea =
+                    if (isGallery) {
+                        Modifier.fillMaxWidth()
+                            .heightIn(max = maxHeight * .65f)
+                            .verticalScroll(rememberScrollState())
+                            .padding(bottom = 6.dp)
+                    } else Modifier
+                Column(Modifier.fillMaxSize()) {
+                    header(page)
+                    Column(controlArea) {
+                        if (selection == null) galleryDetails?.invoke()
+                        if (page.entries.isEmpty()) Text(stringResource(R.string.no_results))
+                        if (saved) {
+                            Text(stringResource(R.string.photo_tags_saved))
                         }
-                        if (allowPhotoEdits && page.hasThumbnails) {
-                            TextButton(onClick = { review = true }) {
-                                Text(stringResource(R.string.review_photos))
+                        if (selection == null) {
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (canSelect && page.entries.isNotEmpty()) {
+                                    val select = {
+                                        saved = false
+                                        selected = arrayListOf<String>()
+                                    }
+                                    if (isGallery) {
+                                        FilledTonalButton(onClick = select) {
+                                            Text(stringResource(R.string.select_photos))
+                                        }
+                                    } else {
+                                        TextButton(onClick = select) {
+                                            Text(stringResource(R.string.select_photos))
+                                        }
+                                    }
+                                    if (allowPhotoEdits && page.hasThumbnails) {
+                                        TextButton(onClick = { review = true }) {
+                                            Text(stringResource(R.string.review_photos))
+                                        }
+                                    }
+                                }
+                                galleryActions()
+                            }
+                        } else {
+                            Text(
+                                pluralStringResource(
+                                    R.plurals.selected_photo_count,
+                                    selection.size,
+                                    selection.size,
+                                ),
+                                style = MaterialTheme.typography.titleMedium,
+                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                            )
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                if (allowPhotoEdits) {
+                                    Button(
+                                        onClick = { edit = true },
+                                        enabled = selection.isNotEmpty(),
+                                    ) {
+                                        Text(stringResource(R.string.tag_photos))
+                                    }
+                                }
+                                TextButton(onClick = { selected = null }) {
+                                    Text(stringResource(R.string.cancel))
+                                }
+                            }
+                            if (allowExportSelection && photoApi != null) {
+                                ExportSelection(photoApi, selection, onExpired)
+                            }
+                            if (
+                                canCollage &&
+                                    selection.size in 2..MAX_COLLAGE_PHOTOS &&
+                                    photoApi != null
+                            ) {
+                                TextButton(onClick = { collage = true }) {
+                                    Text(stringResource(R.string.make_collage))
+                                }
+                                if (collage) {
+                                    PhotoCollage(photoApi, selection, onExpired) { collage = false }
+                                }
+                            }
+                        }
+                    }
+                    if (photoApi != null) {
+                        val minPhotoWidth =
+                            if (!isGallery) 110.dp
+                            else if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 140.dp
+                        LazyVerticalGrid(
+                            columns = GridCells.Adaptive(minPhotoWidth),
+                            state = gridState,
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(bottom = 12.dp),
+                            verticalArrangement =
+                                Arrangement.spacedBy(if (isGallery) 12.dp else 8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            items(page.entries, key = { it.path }) { entry ->
+                                val checked = selection?.contains(entry.path) == true
+                                val tile =
+                                    if (selection != null) {
+                                        Modifier.toggleable(checked, role = Role.Checkbox) { select
+                                            ->
+                                            val current = selected.orEmpty()
+                                            selected =
+                                                if (select && entry.path !in current)
+                                                    current + entry.path
+                                                else if (!select) current - entry.path else current
+                                        }
+                                    } else if (canSelect) {
+                                        Modifier.combinedClickable(
+                                            onClick = { onOpen(entry) },
+                                            onLongClickLabel =
+                                                stringResource(R.string.select_photos),
+                                            onLongClick = {
+                                                saved = false
+                                                selected = arrayListOf(entry.path)
+                                            },
+                                        )
+                                    } else {
+                                        Modifier.clickable { onOpen(entry) }
+                                    }
+                                Column(
+                                    tile
+                                        .heightIn(min = 48.dp)
+                                        .padding(if (isGallery) 0.dp else 4.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    if (isGallery && page.hasThumbnails) {
+                                        Box {
+                                            Thumbnail(
+                                                photoApi,
+                                                entry,
+                                                onExpired,
+                                                modifier =
+                                                    Modifier.fillMaxWidth()
+                                                        .aspectRatio(4f / 3)
+                                                        .clip(RoundedCornerShape(12.dp)),
+                                            )
+                                            if (selection != null) {
+                                                Surface(
+                                                    modifier =
+                                                        Modifier.align(Alignment.TopStart)
+                                                            .padding(6.dp),
+                                                    shape = RoundedCornerShape(6.dp),
+                                                    color = MaterialTheme.colorScheme.surface,
+                                                ) {
+                                                    Box(Modifier.padding(4.dp)) {
+                                                        Checkbox(checked, onCheckedChange = null)
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        if (selection != null)
+                                            Checkbox(checked, onCheckedChange = null)
+                                        if (page.hasThumbnails)
+                                            Thumbnail(photoApi, entry, onExpired)
+                                    }
+                                    Text(
+                                        entry.title,
+                                        modifier =
+                                            Modifier.padding(
+                                                horizontal = if (isGallery) 4.dp else 0.dp
+                                            ),
+                                        style =
+                                            if (isGallery) MaterialTheme.typography.bodyMedium
+                                            else MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     } else {
-                        Text(
-                            pluralStringResource(
-                                R.plurals.selected_photo_count,
-                                selection.size,
-                                selection.size,
-                            )
-                        )
-                        Row {
-                            if (allowPhotoEdits) {
-                                Button(
-                                    onClick = { edit = true },
-                                    enabled = selection.isNotEmpty(),
-                                ) {
-                                    Text(stringResource(R.string.tag_photos))
-                                }
-                            }
-                            TextButton(onClick = { selected = null }) {
-                                Text(stringResource(R.string.cancel))
-                            }
-                        }
-                        if (allowExportSelection && photoApi != null) {
-                            ExportSelection(photoApi, selection, onExpired)
-                        }
-                        if (
-                            canCollage &&
-                                selection.size in 2..MAX_COLLAGE_PHOTOS &&
-                                photoApi != null
+                        LazyColumn(
+                            Modifier.weight(1f),
+                            state = listState,
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            TextButton(onClick = { collage = true }) {
-                                Text(stringResource(R.string.make_collage))
-                            }
-                            if (collage) {
-                                PhotoCollage(photoApi, selection, onExpired) { collage = false }
-                            }
-                        }
-                    }
-                }
-                if (photoApi != null) {
-                    LazyVerticalGrid(
-                        columns = GridCells.Adaptive(110.dp),
-                        state = gridState,
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        items(page.entries, key = { it.path }) { entry ->
-                            val checked = selection?.contains(entry.path) == true
-                            val tile =
-                                if (selection != null) {
-                                    Modifier.toggleable(checked, role = Role.Checkbox) { select ->
-                                        val current = selected.orEmpty()
-                                        selected =
-                                            if (select && entry.path !in current)
-                                                current + entry.path
-                                            else if (!select) current - entry.path else current
-                                    }
-                                } else if (canSelect) {
-                                    Modifier.combinedClickable(
-                                        onClick = { onOpen(entry) },
-                                        onLongClickLabel = stringResource(R.string.select_photos),
-                                        onLongClick = {
-                                            saved = false
-                                            selected = arrayListOf(entry.path)
-                                        },
-                                    )
-                                } else {
-                                    Modifier.clickable { onOpen(entry) }
+                            items(page.entries, key = { it.path }) { entry ->
+                                AlbumFolderCard(
+                                    entry,
+                                    folderApi,
+                                    onExpired,
+                                    showPath = showFolderPath,
+                                ) {
+                                    onOpen(entry)
                                 }
-                            Column(
-                                tile.padding(4.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                if (selection != null) Checkbox(checked, onCheckedChange = null)
-                                if (page.hasThumbnails) Thumbnail(photoApi, entry, onExpired)
-                                Text(
-                                    entry.title,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
                         }
                     }
-                } else {
-                    LazyColumn(
-                        Modifier.weight(1f),
-                        state = listState,
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        items(page.entries, key = { it.path }) { entry ->
-                            AlbumFolderCard(
-                                entry,
-                                folderApi,
-                                onExpired,
-                                showPath = showFolderPath,
-                            ) {
-                                onOpen(entry)
-                            }
-                        }
-                    }
-                }
-                if (selection == null && (offset > 0 || page.nextOffset != null)) {
-                    Row {
-                        if (offset > 0)
-                            TextButton(onClick = { offset -= ChromantisApi.pageSize }) {
-                                Text(stringResource(R.string.previous))
-                            }
-                        page.nextOffset?.let { next ->
-                            TextButton(onClick = { offset = next }) {
-                                Text(stringResource(R.string.next))
+                    if (selection == null && (offset > 0 || page.nextOffset != null)) {
+                        FlowRow {
+                            if (offset > 0)
+                                TextButton(onClick = { offset -= ChromantisApi.pageSize }) {
+                                    Text(stringResource(R.string.previous))
+                                }
+                            page.nextOffset?.let { next ->
+                                TextButton(onClick = { offset = next }) {
+                                    Text(stringResource(R.string.next))
+                                }
                             }
                         }
                     }
@@ -1213,6 +1344,7 @@ internal fun Thumbnail(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ExportSelection(api: ChromantisApi, paths: List<String>, onExpired: () -> Unit) {
     val context = LocalContext.current
@@ -1243,7 +1375,7 @@ private fun ExportSelection(api: ChromantisApi, paths: List<String>, onExpired: 
             }
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             TextButton(
                 enabled = job == null && unsaved.size in 1..MAX_SHARE_PHOTOS,
@@ -1296,9 +1428,17 @@ private fun ExportSelection(api: ChromantisApi, paths: List<String>, onExpired: 
         Text(pluralStringResource(R.plurals.saved_original_count, savedCount, savedCount))
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OriginalPhoto(api: ChromantisApi, path: String, title: String, onExpired: () -> Unit) {
-    LoadContent(onExpired, load = { api.photo(path) }, failureLabel = ::originalErrorLabel) {
+internal fun OriginalPhoto(
+    api: ChromantisApi,
+    path: String,
+    title: String,
+    onExpired: () -> Unit,
+    fillViewport: Boolean = false,
+) {
+    LoadContent(onExpired, load = { api.photo(path) }, failureLabel = ::originalErrorLabel) { bitmap
+        ->
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var working by remember(path) { mutableStateOf(false) }
@@ -1314,34 +1454,65 @@ internal fun OriginalPhoto(api: ChromantisApi, path: String, title: String, onEx
                 else status = if (error == null) success else originalErrorLabel(error)
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                Button(
-                    enabled = !working && !saved,
+        Column(if (fillViewport) Modifier.fillMaxSize() else Modifier) {
+            if (fillViewport) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(14.dp),
+                ) {
+                    Image(
+                        bitmap.asImageBitmap(),
+                        title,
+                        Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Fit,
+                    )
+                }
+            }
+            FlowRow(
+                Modifier.padding(vertical = if (fillViewport) 8.dp else 0.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    Button(
+                        enabled = !working && !saved,
+                        onClick = {
+                            transfer(R.string.original_saved) { bytes ->
+                                saveOriginal(context.contentResolver, path, bytes)
+                                saved = true
+                            }
+                        },
+                    ) {
+                        Text(stringResource(R.string.save_original))
+                    }
+                }
+                OutlinedButton(
+                    enabled = !working,
                     onClick = {
-                        transfer(R.string.original_saved) { bytes ->
-                            saveOriginal(context.contentResolver, path, bytes)
-                            saved = true
+                        transfer { bytes ->
+                            val send = prepareOriginalShare(context, path, bytes)
+                            context.startActivity(Intent.createChooser(send, null))
                         }
                     },
                 ) {
-                    Text(stringResource(R.string.save_original))
+                    Text(stringResource(R.string.share_original))
                 }
             }
-            TextButton(
-                enabled = !working,
-                onClick = {
-                    transfer { bytes ->
-                        val send = prepareOriginalShare(context, path, bytes)
-                        context.startActivity(Intent.createChooser(send, null))
-                    }
-                },
-            ) {
-                Text(stringResource(R.string.share_original))
+            if (status != 0) {
+                Text(
+                    stringResource(status),
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+            if (!fillViewport) {
+                Image(
+                    bitmap.asImageBitmap(),
+                    title,
+                    Modifier.fillMaxWidth(),
+                    contentScale = ContentScale.Fit,
+                )
             }
         }
-        if (status != 0) Text(stringResource(status))
-        Image(it.asImageBitmap(), title, Modifier.fillMaxWidth(), contentScale = ContentScale.Fit)
     }
 }
 
@@ -1350,6 +1521,7 @@ internal fun <T> LoadContent(
     onExpired: () -> Unit,
     load: suspend () -> T,
     failureLabel: (Throwable) -> Int = ::errorLabel,
+    fallbackHeader: @Composable () -> Unit = {},
     content: @Composable (T) -> Unit,
 ) {
     var revision by remember { mutableIntStateOf(0) }
@@ -1359,6 +1531,7 @@ internal fun <T> LoadContent(
         if (loaded.exceptionOrNull()?.hasStatus(401) == true) onExpired() else result = loaded
     }
     val loaded = result
+    if (loaded?.isSuccess != true) fallbackHeader()
     if (loaded == null) Text(stringResource(R.string.loading))
     else
         loaded.fold(

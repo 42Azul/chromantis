@@ -15,6 +15,7 @@ import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+import java.util.Locale
 import org.json.JSONObject
 
 internal enum class IndexState {
@@ -73,15 +74,7 @@ internal fun IndexStatusScreen(api: ChromantisApi, onExpired: () -> Unit) {
     Text(stringResource(R.string.index_explanation))
     key(revision) {
         LoadContent(onExpired, load = { api.indexStatus() }) { status ->
-            val label =
-                when (status.state) {
-                    IndexState.NOT_STARTED -> R.string.index_not_started
-                    IndexState.RUNNING -> R.string.index_running
-                    IndexState.SUCCEEDED -> R.string.index_succeeded
-                    IndexState.FAILED -> R.string.index_failed
-                    IndexState.UNKNOWN -> R.string.index_unknown
-                }
-            Text(stringResource(label))
+            Text(stringResource(indexStateLabel(status.state)))
             if (status.emptyListing) {
                 Text(
                     stringResource(R.string.index_empty_archive),
@@ -97,12 +90,22 @@ internal fun IndexStatusScreen(api: ChromantisApi, onExpired: () -> Unit) {
     }
 }
 
+internal fun indexStateLabel(state: IndexState) =
+    when (state) {
+        IndexState.NOT_STARTED -> R.string.index_not_started
+        IndexState.RUNNING -> R.string.index_running
+        IndexState.SUCCEEDED -> R.string.index_succeeded
+        IndexState.FAILED -> R.string.index_failed
+        IndexState.UNKNOWN -> R.string.index_unknown
+    }
+
 internal fun indexDate(value: String): String =
     runCatching {
             OffsetDateTime.parse(value)
                 .atZoneSameInstant(ZoneId.systemDefault())
                 .format(
                     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                        .withLocale(Locale.forLanguageTag("es"))
                 )
         }
         .getOrDefault(value)

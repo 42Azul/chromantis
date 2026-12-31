@@ -5,9 +5,7 @@ description: Build the native Kotlin and Compose APK and try it over private HTT
 
 Chromantis for Android is a preview for Android 8.0 and later. It connects to your own Chromantis server over private HTTPS and needs a [family access code](../start/private-access.md#invite-a-family-member-without-telegram).
 
-**APK availability:** Download the latest verified test APK from the workflow artifact or build it locally using the instructions below.
-
-If **Sign and verify the installable test APK** warns that test signing is missing, that run has no APK artifact. Use the local build instructions below or a run with a verified artifact.
+**[Download the signed Android release APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk).** Open `Chromantis.apk` on Android to install or update.
 
 ## What you can do
 
@@ -92,7 +90,11 @@ This protects the saved value, not a compromised device or app process. It adds 
 
 Open **Settings → Index status** (*Ajustes → Estado del índice*). It shows whether the latest scan is running, completed or failed, and the last successful index date supplied by the server. **Refresh status** (*Actualizar estado*) checks again; the screen does not poll in the background or open photos. With no scan history it says so, and a failed scan does not replace the last successful date.
 
-The family app cannot start a scan. The owner can use **Administration → Find new folders** in the [local web panel](../operate/maintenance.md). Native owner controls remain planned; family curation permission stays limited.
+### Owner panel
+
+On an updated server, open **Ajustes → Administrar biblioteca**. The panel is in Spanish. Connect to the private network or VPN, enter the owner's private HTTPS administration address in **Dirección HTTPS privada**, and enter the **Clave del propietario**. The app remembers the address. It discards the key when you close the panel or switch apps.
+
+The panel shows the server and index status. **Buscar carpetas nuevas** starts an index scan after confirmation. Use **Actualizar estado** to check progress. Under **Dispositivos e invitaciones**, create a single-use family invitation valid for 15 minutes or revoke a pending invitation or a device's access. Under **Enlaces de álbumes**, create or revoke a link to just one album. Share links over the private network or choose **Sin VPN** if the server has a guest address configured.
 
 ## Tag individual photos
 
@@ -116,18 +118,18 @@ The full flow on a current physical phone is pending. The native client in `andr
 
 ## Build and install
 
-### Download the verified test APK
+### Download the verified release APK
 
-Open the [Android verification workflow](https://github.com/42Azul/chromantis/actions/workflows/android.yml), choose the latest successful run on `main`, and download `chromantis-debug-<commit>` from **Artifacts**. GitHub requires a signed-in account to download workflow artifacts. The ZIP contains `Chromantis-debug.apk` and `SHA256SUMS.txt`; it expires after seven days.
+Download `Chromantis.apk` and `SHA256SUMS.txt` from the [latest GitHub release](https://github.com/42Azul/chromantis/releases/latest). You can also get both files from the `chromantis-release-<commit>` artifact of a signed `main` run in the [Android verification workflow](https://github.com/42Azul/chromantis/actions/workflows/android.yml). Artifact downloads require a GitHub sign-in and expire after seven days. A run that warns that signing is not configured produces no APK artifact.
 
 Verify the download before installing it:
 
 ```bash
 sha256sum --check SHA256SUMS.txt
-adb install -r Chromantis-debug.apk
+adb install -r Chromantis.apk
 ```
 
-This test APK is signed with the persistent CI testing key. Switching from an APK signed with an earlier debug key requires a one-time reinstall and a new sign-in. Subsequent builds from this workflow can update in place.
+This is a non-debuggable release APK signed with the existing CI certificate. Previous APKs signed with that certificate can update in place. If your installed APK was signed with a different key, such as a local debug key, uninstall it before installing the release and sign in again.
 
 ### Build it locally
 
@@ -150,7 +152,7 @@ gradle -p android connectedDebugAndroidTest
 
 Four instrumented tests exercise the actual Android Keystore provider: encrypted persistence with a non-exportable key, legacy preference migration, origin mismatch, and recovery after key deletion. Each test creates a random test-only key alias and preferences file and removes only those resources. No NAS, photos, family credentials or release signing keys are involved.
 
-The [Android verification workflow](https://github.com/42Azul/chromantis/actions/workflows/android.yml) runs these tests on an API 36 emulator, alongside Kotlin formatting, JVM tests, debug APK compilation and lint. After a successful push it retains only the debug APK and checksum for seven days; it uses no build cache and skips execution if the repository becomes private. Emulator results validate the platform integration; they do not establish hardware-backed key protection or complete the physical-phone interaction drill above.
+The [Android verification workflow](https://github.com/42Azul/chromantis/actions/workflows/android.yml) runs these tests on an API 36 emulator, alongside Kotlin formatting, JVM tests, APK builds and lint. With signing configured, successful runs on `main` verify the release APK's certificate, install and launch it on the emulator, and upload the release artifact. The workflow skips execution if the repository becomes private. The [physical-phone checks](#physical-phone-release-checks) are still needed.
 
 ### Native client over HTTPS
 
@@ -167,7 +169,7 @@ PYTHONPATH=src python tests/android_instrumentation_fixture.py \
 In another terminal, run `gradle -p android connectedDebugAndroidTest`. Restart the helper before each run to issue a fresh one-time code. The helper binds only to host loopback and prepares an ignored asset for the test APK. Only the test process trusts that generated certificate; hostname verification stays enabled and the app's certificate rules are unchanged. Ctrl+C removes the asset and temporary fixture. Without the generated asset, the client and Compose tests are skipped; the four Keystore tests still run. Use only disposable emulators and synthetic credentials.
 
 
-To export the nine synthetic screenshots on a disposable API 29+ emulator, add `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` to the Gradle command. The test writes only its generated PNGs to `Download/chromantis-compose/`; they survive test-app cleanup. Ordinary test runs do not write screenshots to shared storage. CI validates the PNG headers before exporting them.
+To export the synthetic screenshots on a disposable API 29+ emulator, add `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` to the Gradle command. The test writes only its generated PNGs to `Download/chromantis-compose/`; they survive test-app cleanup. Ordinary test runs do not write screenshots to shared storage. CI validates the PNG headers before exporting them, including the owner panel in light and dark mode.
 
 ## Sign a private release
 

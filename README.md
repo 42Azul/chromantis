@@ -4,9 +4,9 @@ Turn an existing photo archive into a searchable family library. Chromantis inde
 
 **[Documentation](https://42azul.github.io/chromantis/)** · [Español](https://42azul.github.io/chromantis/es/) · [Installation](docs/src/content/docs/start/install.md) · [Android APK](docs/src/content/docs/use/android.md) · [Family guide](docs/src/content/docs/use/family.md) · [Roadmap](PLANNING.md)
 
-**[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis-debug.apk)**
+**[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk)**
 
-The Android release workflow publishes the signed APK from a successful verification run on `main`. Open the downloaded APK on Android to install or update. Keep the same signing key for future updates.
+The Android release workflow publishes `Chromantis.apk`, the signed, non-debuggable release APK, from a successful verification run on `main`. Open it on Android to install or update. Builds signed with the existing CI certificate can update in place. The Spanish owner panel is at **Ajustes → Administrar biblioteca**.
 
 ## What you can do
 
@@ -41,6 +41,10 @@ Start the private owner dashboard with `.venv/bin/python scripts/run_owner_dashb
 
 Run `.venv/bin/python scripts/check_setup.py` for a read-only check after installation or a configuration change.
 
+For phone administration and optional guest viewing, keep `OWNER_MOBILE_TOKEN`, `OWNER_PRIVATE_ORIGIN`, `OWNER_VPN_LOGIN`, `OWNER_VPN_IPS` and `PUBLIC_SHARE_ORIGIN` in a private `.env.local` (mode `0600`). Process variables take priority over `.env.local`, then `.env`. Run the private API with `.venv/bin/python scripts/run_api.py` and validate the separate guest listener with `.venv/bin/python scripts/run_guest.py --check` before running `.venv/bin/python scripts/run_guest.py`. Only proxy the guest port to the public Internet. See [owner and guest access](docs/src/content/docs/reference/api.md#private-owner-dashboard-and-guest-links).
+
+For photo cataloguing, run `python scripts/folder_curation_mcp.py --help` with Python 3.11+ and the `mcp,thumbnails` extras. The [MCP guide](docs/src/content/docs/reference/mcp.md) explains how to opt into small previews and separately authorize resumable Spanish visual annotations.
+
 ## Development
 
 Run the service suite in an isolated Python 3.11+ environment so the MCP stdio subprocess uses the same installed SDK as the test runner. The service verification workflow runs these Python and Node checks.
@@ -74,12 +78,11 @@ See [interface direction and design references](DESIGN.md), and [contributing an
 
 ### Android CI signing
 
-Without any test-signing settings, CI still verifies the Android build and emulator tests and reports that it could not publish an APK. Partial or invalid signing configuration fails the signing step.
+Without signing settings, CI still builds the APKs and runs the emulator tests. Partial or invalid signing configuration fails the signing step.
 
-The [Android workflow](.github/workflows/android.yml) publishes the verified test APK only from
-`main`. Generate a dedicated key once and keep a private backup of the keystore and its password.
-Run the following from a trusted machine with an authenticated GitHub CLI and Android Build Tools
-on PATH. Enter the same password for the PKCS#12 store and key.
+On `main`, the [Android verification workflow](.github/workflows/android.yml) signs the release APK with the existing CI key, verifies its certificate, and installs and launches it on the emulator. The `chromantis-release-<commit>` artifact contains `Chromantis.apk` and `SHA256SUMS.txt`; the [release workflow](.github/workflows/android-release.yml) publishes those files to GitHub Releases.
+
+Reuse the configured keystore and certificate for updates. For first-time signing setup only, run the following from a trusted machine with an authenticated GitHub CLI and Android Build Tools on PATH. Use the same password for the PKCS#12 store and key, and keep a private backup.
 
 ```bash
 umask 077
@@ -93,8 +96,7 @@ gh variable set ANDROID_TEST_CERT_SHA256 --body '<lowercase SHA-256 fingerprint 
 gh workflow run android.yml --ref main
 ```
 
-Copy the certificate fingerprint from `keytool`. CI rejects a mismatched fingerprint before
-uploading. Keep using the same keystore for updates. The signing key is dedicated to testing.
+Copy the certificate fingerprint from `keytool`. CI rejects a mismatched fingerprint before uploading or publishing.
 
 For Android smoke testing, see the [synthetic HTTPS fixture](docs/src/content/docs/use/android.md), including the optional `--split-year` case.
 For the family browser smoke test, start that fixture with both `--index-only` and `--split-year`. With Playwright and Chromium available, run `node tests/browser_offline_album_review.cjs` with `FIXTURE_URL` and `FIXTURE_CODE` from the local fixture. Set `CHROMIUM_EXECUTABLE` if using a system Chromium binary.

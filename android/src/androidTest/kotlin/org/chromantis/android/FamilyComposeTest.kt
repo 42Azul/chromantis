@@ -125,6 +125,47 @@ class FamilyComposeTest {
     }
 
     @Test
+    fun rendersOwnerOverviewInBothAppearances() {
+        val dark = mutableStateOf(false)
+        val until = "2027-01-08T15:00:00Z"
+        val grant = OwnerGrant(7, GrantKind.ALBUM, "Bea", until, null, "Tarde de playa", true)
+        val device = OwnerGrant(3, GrantKind.DEVICE, "Tableta de casa", until, null)
+        val dashboard =
+            OwnerDashboard(
+                42,
+                306,
+                IndexStatus(IndexState.SUCCEEDED, "2026-12-30T10:20:00Z", false),
+                true,
+                "https://fotos.example.org",
+                listOf(device),
+                listOf(grant),
+            )
+        var revoked: OwnerGrant? = null
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark.value) darkPalette else lightPalette) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.padding(20.dp),
+                        verticalArrangement =
+                            androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        OwnerOverview(dashboard, false, {}, {}, {}, {}, { revoked = it })
+                    }
+                }
+            }
+        }
+        compose.onNodeWithText("Bea").assertIsDisplayed()
+        compose.waitForIdle()
+        InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(100, 1500)
+        capture("owner-light")
+        compose.runOnIdle { dark.value = true }
+        compose.onNodeWithText("Tarde de playa", substring = true).assertIsDisplayed()
+        capture("owner-dark")
+        compose.onAllNodesWithText("Revocar").onFirst().performClick()
+        compose.runOnIdle { assertEquals(grant, revoked) }
+    }
+
+    @Test
     fun rendersDarkSignIn() {
         compose.setContent {
             MaterialTheme(colorScheme = darkPalette) {

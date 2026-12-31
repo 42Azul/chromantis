@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="chromantis_ink">#1D3430</color>
+    <style name="Theme.Chromantis" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">#F8F7F3</item>
+        <item name="android:statusBarColor">#F8F7F3</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+</resources>

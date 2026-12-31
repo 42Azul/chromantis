@@ -2,6 +2,12 @@
 
 The core family MVP is **delivered**. Android is the primary family client. The next cycle focuses on operating the server and making family access easier.
 
+## Current delivery
+
+- **Android 0.3.0.** The family library uses a mantis mark, larger album covers, a gallery with tag shortcuts and a full-photo viewer with actions below. The private owner panel can check server status, scan, invite devices, find albums and create or revoke labelled links. The release workflow signs the non-debuggable `Chromantis.apk` with the existing key and checks the certificate. Emulator coverage includes the owner overview and family navigation in both appearances.
+- **Guest access.** An isolated loopback viewer accepts explicitly public, expiring album grants, strips image metadata and rejects private grants. A synthetic browser session opened and paged through 26 photos in both themes. Private administrative requests can be limited to a specific VPN account and device. An actual public route still needs a field check.
+- **Visual curation.** MCP can count, inspect and annotate indexed images in resumable batches using bounded JPEG previews. SQLite keeps this work separate from manual photo tags and clears the visual record when a photo is replaced. Live coverage and a physical-phone check remain open.
+
 ## Top priorities for the next increments
 
 Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sharing and restore Android verification when needed. When a physical-device or NAS check is blocked, take the next independent increment. Keep Android and web delivery status separate.

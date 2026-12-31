@@ -5,9 +5,6 @@ on:
     workflows: ['Android verification']
     types: [completed]
     branches: [main]
-  push:
-    branches: [main]
-    paths: ['.github/workflows/android-release.yml']
   workflow_dispatch:
 
 permissions:
@@ -20,32 +17,54 @@ concurrency:
 
 jobs:
   publish:
-    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    if: >-
+      github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.event != 'pull_request'))
     runs-on: ubuntu-24.04
     steps:
       - name: Publish the latest verified signed APK
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERIFIED_RUN_ID: ${{ github.event.workflow_run.id }}
+          EXPECTED_CERT_SHA256: ${{ vars.ANDROID_TEST_CERT_SHA256 }}
         shell: bash
         run: |
           set -euo pipefail
-          run_json="$(gh api "repos/$GH_REPO/actions/workflows/android.yml/runs?branch=main&status=success&per_page=1")"
-          run_id="$(jq -r '.workflow_runs[0].id // empty' <<< "$run_json")"
-          commit="$(jq -r '.workflow_runs[0].head_sha // empty' <<< "$run_json")"
+          if [[ -z "$EXPECTED_CERT_SHA256" ]]; then
+            echo 'Signing is not configured; no distribution requested.'
+            exit 0
+          fi
+          run_id="$VERIFIED_RUN_ID"
+          if [[ -z "$run_id" ]]; then
+            run_id="$(gh api "repos/$GH_REPO/actions/workflows/android.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+          fi
           test -n "$run_id"
-          artifact="chromantis-debug-$commit"
+          run="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
+          jq -e --arg repo "$GH_REPO" '.head_repository.full_name == $repo and .head_branch == "main" and
+            (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success"' <<< "$run" > /dev/null
+          commit="$(jq -r '.head_sha' <<< "$run")"
+          artifact="chromantis-release-$commit"
           mkdir apk
           gh run download "$run_id" --name "$artifact" --dir apk
           cd apk
           sha256sum --check SHA256SUMS.txt
-          test -s Chromantis-debug.apk
+          test -s Chromantis.apk
+          signer="$ANDROID_HOME/build-tools/36.0.0/apksigner"
+          if [[ ! -x "$signer" ]]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0'
+          fi
+          verification="$("$signer" verify --print-certs --verbose Chromantis.apk)"
+          grep -Fxq 'Number of signers: 1' <<< "$verification"
+          grep -Fxq "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" <<< "$verification"
           tag="android-$run_id"
-          printf 'Android preview built and verified from commit %s.\n\nDownload Chromantis-debug.apk below and open it on Android.\n\nBuild and tests: https://github.com/%s/actions/runs/%s\n' "$commit" "$GH_REPO" "$run_id" > notes.md
+          printf 'Descarga Chromantis.apk y ábrelo en Android para instalar o actualizar la aplicación.\n\nVersión verificada: %s\n\nCompilación y pruebas: https://github.com/%s/actions/runs/%s\n' "$commit" "$GH_REPO" "$run_id" > notes.md
           if ! gh release view "$tag" > /dev/null 2>&1; then
             gh release create "$tag" --target "$commit" --draft \
-              --title "Chromantis Android preview $run_id" --notes-file notes.md
+              --title "Chromantis para Android · $run_id" --notes-file notes.md
           fi
-          gh release upload "$tag" Chromantis-debug.apk SHA256SUMS.txt --clobber
+          gh release upload "$tag" Chromantis.apk SHA256SUMS.txt --clobber
           gh release edit "$tag" --draft=false --latest
-          printf 'Download APK: https://github.com/%s/releases/latest/download/Chromantis-debug.apk\n' "$GH_REPO" >> "$GITHUB_STEP_SUMMARY"
+          printf 'Download APK: https://github.com/%s/releases/latest/download/Chromantis.apk\n' "$GH_REPO" >> "$GITHUB_STEP_SUMMARY"

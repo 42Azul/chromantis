@@ -7,7 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -16,14 +16,22 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -36,6 +44,16 @@ internal fun albumDisplayTitle(title: String): String {
         title.replace(Regex("^\\d{4}(?:[-_ ]\\d{2}){2}[-_ ]+"), "").replace('_', ' ').trim()
     return readable.ifEmpty { title }.replaceFirstChar { it.titlecase() }
 }
+
+// Older indexes store the season in English. Keep the exact key for lookups.
+internal fun albumTagLabel(tag: String): String =
+    when (tag) {
+        "winter" -> "invierno"
+        "spring" -> "primavera"
+        "summer" -> "verano"
+        "autumn" -> "otoño"
+        else -> tag
+    }
 
 internal fun albumDisplayDate(path: String): String? {
     val date =
@@ -61,60 +79,109 @@ internal fun LibraryIcon(id: Int, modifier: Modifier = Modifier.size(24.dp)) {
 }
 
 @Composable
-internal fun LibraryYears(page: EntryPage, onOpen: (Entry) -> Unit, onOrganize: () -> Unit) {
-    LazyVerticalGrid(
-        columns = GridCells.Adaptive(128.dp),
-        modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(14.dp),
-        contentPadding = PaddingValues(bottom = 20.dp),
+internal fun ChromantisMark(size: Dp = 56.dp, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier.size(size),
+        shape = RoundedCornerShape(size / 3),
+        color = colorResource(R.color.chromantis_ink),
     ) {
-        item(span = { GridItemSpan(maxLineSpan) }) {
-            Column(
-                Modifier.padding(top = 12.dp, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                Text(
-                    stringResource(R.string.library_title),
-                    style = MaterialTheme.typography.headlineLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    stringResource(R.string.library_by_year),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyLarge,
-                )
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                painterResource(R.drawable.ic_mantis_mark),
+                contentDescription = null,
+                modifier = Modifier.size(size * .82f),
+                tint = Color.Unspecified,
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun LibraryYearsHeader(
+    onAnniversary: () -> Unit,
+    resumeTitle: String?,
+    onResume: () -> Unit,
+) {
+    val colors = MaterialTheme.colorScheme
+    Column(
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Text(
+            stringResource(R.string.library_title),
+            modifier = Modifier.semantics { heading() },
+            style = MaterialTheme.typography.displaySmall,
+            fontFamily = FontFamily.Serif,
+        )
+        Text(
+            stringResource(R.string.library_by_year),
+            color = colors.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        FlowRow(
+            modifier = Modifier.padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            if (resumeTitle != null) {
+                FilledTonalButton(onClick = onResume) {
+                    Text(stringResource(R.string.resume_album, albumDisplayTitle(resumeTitle)))
+                }
+            }
+            OutlinedButton(onClick = onAnniversary) {
+                Text(stringResource(R.string.album_anniversary))
             }
         }
-        itemsIndexed(
-            page.entries.sortedByDescending { it.title },
-            key = { _, entry -> entry.path },
-        ) { index, entry ->
-            val tint =
-                if (index % 2 == 0) MaterialTheme.colorScheme.primaryContainer
-                else MaterialTheme.colorScheme.tertiaryContainer
-            Card(
+    }
+}
+
+@Composable
+internal fun LibraryYears(
+    page: EntryPage,
+    onOpen: (Entry) -> Unit,
+    onOrganize: () -> Unit,
+    header: @Composable () -> Unit,
+) {
+    val minYearWidth = if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 132.dp
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(minYearWidth),
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(bottom = 20.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }) { header() }
+        items(page.entries.sortedByDescending { it.title }, key = { it.path }) { entry ->
+            val colors = MaterialTheme.colorScheme
+            OutlinedCard(
                 onClick = { onOpen(entry) },
-                shape = RoundedCornerShape(24.dp),
-                colors = CardDefaults.cardColors(containerColor = tint),
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceContainer),
             ) {
                 Column(
-                    Modifier.fillMaxWidth().heightIn(min = 156.dp).padding(18.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
+                    Modifier.fillMaxWidth().padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    LibraryIcon(R.drawable.ic_folder, Modifier.size(28.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            entry.title,
-                            style = MaterialTheme.typography.headlineLarge,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        entry.albumCount?.let { count ->
-                            Text(
-                                pluralStringResource(R.plurals.album_count, count, count),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = colors.primaryContainer,
+                        contentColor = colors.onPrimaryContainer,
+                    ) {
+                        Box(Modifier.padding(6.dp)) {
+                            LibraryIcon(R.drawable.ic_folder, Modifier.size(18.dp))
                         }
+                    }
+                    Text(
+                        entry.title,
+                        style = MaterialTheme.typography.headlineLarge,
+                        fontFamily = FontFamily.Serif,
+                    )
+                    entry.albumCount?.let { count ->
+                        Text(
+                            pluralStringResource(R.plurals.album_count, count, count),
+                            color = colors.onSurfaceVariant,
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
                     }
                 }
             }
@@ -122,16 +189,16 @@ internal fun LibraryYears(page: EntryPage, onOpen: (Entry) -> Unit, onOrganize: 
         item(span = { GridItemSpan(maxLineSpan) }) {
             OutlinedCard(
                 onClick = onOrganize,
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(18.dp),
                 border = CardDefaults.outlinedCardBorder(),
             ) {
                 Row(
-                    Modifier.padding(18.dp),
+                    Modifier.fillMaxWidth().padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(14.dp),
                 ) {
                     Box(
-                        Modifier.size(48.dp)
+                        Modifier.size(40.dp)
                             .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape),
                         contentAlignment = Alignment.Center,
                     ) {
@@ -173,18 +240,19 @@ internal fun AlbumFolderCard(
     }
     Card(
         onClick = onOpen,
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(16.dp),
         colors =
             CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
     ) {
         Row(
-            Modifier.fillMaxWidth().padding(16.dp),
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            Modifier.fillMaxWidth().padding(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                Modifier.size(76.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                (if (api != null) Modifier.size(width = 108.dp, height = 88.dp)
+                    else Modifier.size(60.dp))
+                    .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {
@@ -196,12 +264,18 @@ internal fun AlbumFolderCard(
                         contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize().testTag("cover:${entry.path}"),
                     )
-                else LibraryIcon(R.drawable.ic_folder, Modifier.size(28.dp))
+                else
+                    CompositionLocalProvider(
+                        LocalContentColor provides MaterialTheme.colorScheme.onPrimaryContainer
+                    ) {
+                        LibraryIcon(R.drawable.ic_folder)
+                    }
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text(
                     albumDisplayTitle(entry.title),
-                    style = MaterialTheme.typography.titleMedium,
+                    style =
+                        MaterialTheme.typography.titleMedium.copy(lineBreak = LineBreak.Heading),
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
@@ -217,7 +291,7 @@ internal fun AlbumFolderCard(
                                 }
                             listOfNotNull(date, source).joinToString(" · ")
                         } ?: albumDisplayDate(entry.path) ?: entry.path,
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,

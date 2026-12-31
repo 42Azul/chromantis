@@ -23,6 +23,8 @@ internal class FolderNameUnsupported : IOException()
 
 internal class FolderOrderUnsupported : IOException()
 
+internal class GuestOffline : IOException()
+
 internal enum class FamilyAddressStatus {
     READY,
     UNPROTECTED,
@@ -153,6 +155,66 @@ internal class ChromantisApi(
         if (role != "owner") throw HttpFailure(403)
         return client
     }
+
+    suspend fun ownerDashboard(): OwnerDashboard {
+        check(adminToken != null && secret == null)
+        return decodeDashboard(json("/owner/dashboard").getJSONObject("item"))
+    }
+
+    suspend fun ownerAlbums(name: String, offset: Int): EntryPage {
+        check(adminToken != null && secret == null)
+        val result = json("/owner/albums?name=${encode(name.trim())}&offset=$offset")
+        val albums =
+            result.getJSONArray("items").mapObjects {
+                Entry(it.getString("title"), it.getString("path"))
+            }
+        return EntryPage(albums, result.optInt("next_offset", -1).takeIf { it > offset })
+    }
+
+    suspend fun inviteDevice(label: String, familyAddress: String): OwnerDelivery {
+        val server = parseOrigin(familyAddress)
+        if (ChromantisApi(server).checkFamilyAddress() != FamilyAddressStatus.READY)
+            throw IllegalArgumentException("Invalid family route.")
+        val item = ownerWrite("POST", "/owner/invitations", JSONObject().put("label", label.trim()))
+        return pairingDelivery(server, item.getJSONObject("item"))
+    }
+
+    suspend fun shareAlbum(
+        album: Entry,
+        label: String,
+        days: Int,
+        publicOrigin: String?,
+    ): OwnerDelivery {
+        // Check the configured guest route without sending owner credentials, paths or names.
+        if (publicOrigin != null) {
+            val status = attempt { ChromantisApi(publicOrigin).json("/guest/status") }.getOrNull()
+            if (status?.optString("service") != "chromantis-guest") throw GuestOffline()
+        }
+        val body =
+            JSONObject()
+                .put("path", album.path)
+                .put("recipient", label.trim())
+                .put("ttl_days", days)
+                .put("public", publicOrigin != null)
+        val item = ownerWrite("POST", "/album-shares", body).getJSONObject("item")
+        return albumDelivery(origin, publicOrigin, item)
+    }
+
+    suspend fun revokeAccess(grant: OwnerGrant) {
+        require(grant.id > 0)
+        val route = if (grant.kind == GrantKind.ALBUM) "/album-shares" else "/owner/access"
+        ownerWrite("DELETE", "$route/${grant.id}")
+    }
+
+    private suspend fun ownerWrite(
+        method: String,
+        route: String,
+        body: JSONObject? = null,
+    ): JSONObject =
+        withContext(Dispatchers.IO) {
+            check(adminToken != null && secret == null)
+            request(method, route, body) { JSONObject(it.readBytes(1 shl 16).decodeToString()) }
+        }
 
     suspend fun startIndexScan(): Long =
         withContext(Dispatchers.IO) {

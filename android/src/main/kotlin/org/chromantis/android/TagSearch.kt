@@ -106,7 +106,10 @@ internal fun TagSearch(
                         load = { offset ->
                             val page = api.tagCatalog(photos, name, offset)
                             EntryPage(
-                                page.items.map { Entry("${it.label} · ${it.count}", it.label) },
+                                page.items.map {
+                                    val label = if (photos) it.label else albumTagLabel(it.label)
+                                    Entry("$label · ${it.count}", it.label)
+                                },
                                 page.nextOffset,
                             )
                         },

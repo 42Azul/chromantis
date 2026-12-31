@@ -5,9 +5,7 @@ description: Compila el APK nativo en Kotlin y Compose y pruébalo a través de 
 
 Chromantis para Android está en versión preliminar y requiere Android 8.0 o posterior. Se conecta a tu propio servidor de Chromantis por HTTPS privado y usa un [código de acceso familiar](../start/private-access.md#invita-a-un-familiar-sin-telegram).
 
-**Cómo conseguir el APK.** Descarga el último APK de prueba verificado desde el artefacto del workflow o compílalo localmente siguiendo las instrucciones de abajo.
-
-Si el paso **Sign and verify the installable test APK** avisa de que falta la firma de pruebas, esa ejecución no publica un APK. Usa las instrucciones de compilación local o una ejecución con un APK verificado.
+**[Descarga el APK de distribución firmado](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk).** Abre `Chromantis.apk` en Android para instalar o actualizar la app.
 
 ## Qué puedes hacer
 
@@ -92,7 +90,11 @@ Esto protege el valor guardado, no un dispositivo o proceso comprometido. No añ
 
 Abre **Ajustes → Estado del índice**. Muestra si la última indexación está en curso, completada o fallida y la fecha de la última indexación correcta que comunica el servidor. **Actualizar estado** vuelve a consultar; la pantalla no consulta en segundo plano ni abre fotos. Si no hay historial, lo indica. Un fallo no sustituye la fecha de la última indexación correcta.
 
-La app familiar no permite iniciar una indexación. El propietario puede usar **Administración → Buscar carpetas nuevas** en el [panel web local](../operate/maintenance.md). Los controles nativos de propietario siguen pendientes; el permiso familiar de etiquetado conserva su alcance.
+### Panel del propietario
+
+Con el servidor actualizado, abre **Ajustes → Administrar biblioteca**. Conéctate a la red privada o a la VPN, introduce la **Dirección HTTPS privada** de administración y la **Clave del propietario**. La app recuerda la dirección y descarta la clave al cerrar el panel o cambiar de aplicación.
+
+El panel muestra el estado del servidor y del índice. **Buscar carpetas nuevas** inicia una indexación tras confirmarla. Pulsa **Actualizar estado** para ver el progreso. En **Dispositivos e invitaciones**, puedes crear una invitación familiar de un solo uso, válida durante 15 minutos, o revocar una invitación pendiente o el acceso de un dispositivo. En **Enlaces de álbumes**, puedes crear o revocar un enlace a un solo álbum. Elige **Red privada** o, si has configurado una dirección para invitados en el servidor, **Sin VPN**.
 
 ## Etiqueta fotos individuales
 
@@ -116,18 +118,18 @@ Falta probar el recorrido completo en un teléfono físico actual. El cliente na
 
 ## Compila e instala
 
-### Descarga el APK de prueba verificado
+### Descarga el APK de distribución verificado
 
-Abre el [flujo de verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml), elige la última ejecución correcta de `main` y descarga `chromantis-debug-<commit>` en **Artifacts**. GitHub exige iniciar sesión para descargar artefactos de los workflows. El ZIP contiene `Chromantis-debug.apk` y `SHA256SUMS.txt` y caduca a los siete días.
+Descarga `Chromantis.apk` y `SHA256SUMS.txt` desde la [última versión publicada en GitHub](https://github.com/42Azul/chromantis/releases/latest). También puedes obtener ambos archivos en el artefacto `chromantis-release-<commit>` de una ejecución con firma en `main` del [flujo de verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml). Los artefactos requieren iniciar sesión en GitHub y caducan a los siete días. Si la ejecución avisa de que falta configurar la firma, no genera un artefacto con el APK.
 
 Comprueba la descarga antes de instalarla:
 
 ```bash
 sha256sum --check SHA256SUMS.txt
-adb install -r Chromantis-debug.apk
+adb install -r Chromantis.apk
 ```
 
-Este APK de prueba usa la clave persistente de CI. Para pasar desde un APK firmado con una clave anterior de depuración, reinstala la app e inicia sesión de nuevo una vez. Los siguientes APK de este flujo se pueden instalar como actualizaciones.
+Este APK de distribución está firmado con el certificado de CI que ya se usaba y no permite la depuración. Puedes actualizar sin desinstalar si el APK anterior usaba ese mismo certificado. Si el APK instalado usaba otra clave, como la de depuración local, desinstálalo antes de instalar la versión de distribución y vuelve a iniciar sesión.
 
 ### Compílalo localmente
 
@@ -150,7 +152,7 @@ gradle -p android connectedDebugAndroidTest
 
 Cuatro pruebas instrumentadas usan el proveedor real de Android Keystore: persistencia cifrada con una clave no exportable, migración de preferencias antiguas, rechazo de otro origen y recuperación tras borrar la clave. Cada prueba crea un alias y un archivo de preferencias aleatorios exclusivos y elimina solo esos recursos. No necesitan NAS, fotos, credenciales familiares ni claves de firma de distribución.
 
-El [flujo de verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml) ejecuta estas pruebas en un emulador API 36 junto con formato Kotlin, pruebas JVM, compilación de los APK de depuración y lint. Tras un `push` correcto conserva únicamente el APK de depuración y su checksum durante siete días; no usa caché de compilación y se omite si el repositorio pasa a privado. El emulador comprueba la integración con la plataforma; no demuestra protección de claves por hardware ni sustituye el recorrido en un teléfono físico descrito arriba.
+El [flujo de verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml) ejecuta estas pruebas en un emulador API 36 junto con la comprobación de formato Kotlin, las pruebas JVM, la compilación de los APK y lint. Con la firma configurada, las ejecuciones correctas de `main` comprueban el certificado del APK de distribución, lo instalan y lo abren en el emulador, y suben el artefacto. El flujo se omite si el repositorio pasa a privado. Aún quedan las [comprobaciones en un teléfono físico](#comprobaciones-en-un-teléfono-físico).
 
 ### Cliente nativo por HTTPS
 
@@ -167,7 +169,7 @@ PYTHONPATH=src python tests/android_instrumentation_fixture.py \
 En otra terminal, ejecuta `gradle -p android connectedDebugAndroidTest`. Reinicia el programa antes de cada ejecución para generar otro código de un solo uso. El programa solo escucha en loopback del anfitrión y prepara un recurso ignorado para el APK de pruebas. Solo el proceso de pruebas confía en ese certificado generado; se mantiene la verificación del nombre del servidor y no cambian las reglas de certificados de la app. Ctrl+C elimina el recurso y el ejemplo temporal. Sin ese recurso se omiten las pruebas del cliente y Compose; las cuatro de Keystore se siguen ejecutando. Usa únicamente emuladores desechables y credenciales sintéticas.
 
 
-Para exportar las nueve capturas sintéticas en un emulador desechable API 29+, añade `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` al comando Gradle. La prueba escribe únicamente sus PNG generados en `Download/chromantis-compose/`; sobreviven a la limpieza de la app de pruebas. Una ejecución normal no guarda capturas en almacenamiento compartido. La CI comprueba las cabeceras PNG antes de exportarlas.
+Para exportar las capturas sintéticas en un emulador desechable API 29+, añade `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` al comando Gradle. La prueba escribe únicamente sus PNG generados en `Download/chromantis-compose/`; sobreviven a la limpieza de la app de pruebas. Una ejecución normal no guarda capturas en almacenamiento compartido. La CI comprueba las cabeceras PNG antes de exportarlas, incluidas las del panel del propietario en claro y oscuro.
 
 ## Firma un APK para distribuirlo en privado
 
