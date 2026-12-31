@@ -18,6 +18,7 @@ from chromantis.app.album_review import (
     save_context,
     save_review_progress,
 )
+from chromantis.app.places import place_candidates, place_key, save_place_link
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import normalize_text
 
@@ -129,15 +130,16 @@ class FolderCuration:
             )]
 
     def library_page(
-        self, *, after: int, year: int | None, missing_place: bool, limit: int,
+        self, *, after: int, year: int | None, missing_place: bool, unlinked_place: bool, limit: int,
     ) -> list[dict]:
         with self.read() as connection:
             return [dict(row) for row in connection.execute(
-                """SELECT id, indexed_year, place IS NOT NULL AS has_place
+                """SELECT id, indexed_year, place IS NOT NULL AS has_place, place_id IS NOT NULL AS has_place_link
                    FROM album_metadata
                    WHERE id > ? AND (? IS NULL OR indexed_year = ?) AND (? = 0 OR place IS NULL)
+                     AND (? = 0 OR place_id IS NULL)
                    ORDER BY id LIMIT ?""",
-                (after, year, year, missing_place, limit),
+                (after, year, year, missing_place, unlinked_place, limit),
             )]
 
     def album_reference(self, album_id: int) -> tuple[str, tuple[int, str, int]]:
@@ -174,13 +176,15 @@ class FolderCuration:
         item = review_item(connection, folder)
         name = folder["folder_name_raw"]
         people = person_candidates(connection, name)
+        known_places = place_candidates(connection, name)
         linked_people = [dict(row) for row in connection.execute(
             """SELECT p.id, p.display_name AS name FROM folder_people fp
                JOIN people p ON p.id = fp.person_id WHERE fp.folder_id = ? ORDER BY p.id""",
             (folder["id"],),
         )]
         revision = hashlib.sha256(json.dumps(
-            [str(self.database), current_identity, item, people, linked_people], sort_keys=True, ensure_ascii=True
+            [str(self.database), current_identity, item, people, linked_people, known_places],
+            sort_keys=True, ensure_ascii=True
         ).encode()).hexdigest()
         return folder, item, {
             "version": revision,
@@ -192,6 +196,8 @@ class FolderCuration:
             "date_is_curated": folder["date_override"] is not None,
             "folder_date": folder_date(name, folder["indexed_year"]),
             "place": folder["place"],
+            "place_id": folder["place_id"],
+            "place_candidates": known_places,
             "manual_tags": item["manual_tags"],
             "tag_suggestions": item["suggestions"],
             "linked_people": linked_people,
@@ -217,7 +223,7 @@ class FolderCuration:
     @staticmethod
     def _proposal(snapshot: dict, changes: dict) -> dict:
         if not isinstance(changes, dict) or changes.keys() - {
-            "title", "place", "use_folder_date", "tags", "person_ids",
+            "title", "place", "place_id", "use_folder_date", "tags", "person_ids",
         }:
             raise ValueError("Unsupported folder edit.")
         name = snapshot["folder_name"]
@@ -236,6 +242,20 @@ class FolderCuration:
             ):
                 raise ValueError("A place must be named explicitly in the folder.")
             context[field] = proposed | {"before": snapshot[field]}
+        linked_place = None
+        if "place_id" in changes:
+            place_id = changes["place_id"]
+            if "place" in changes or type(place_id) is not int:
+                raise ValueError("Choose a place ID or a text label, not both.")
+            linked_place = next((place for place in snapshot["place_candidates"] if place["id"] == place_id), None)
+            if linked_place is None:
+                raise ValueError("Choose an existing place named in the folder.")
+            if place_id == snapshot["place_id"]:
+                linked_place = None
+            elif snapshot["place_id"] is not None or (
+                snapshot["place"] and place_key(snapshot["place"]) != place_key(linked_place["name"])
+            ):
+                raise ValueError("An existing curated place is not overwritten.")
         take_date = changes.get("use_folder_date", False)
         if type(take_date) is not bool:
             raise ValueError("use_folder_date must be a boolean.")
@@ -277,9 +297,12 @@ class FolderCuration:
         if not set(ids) <= candidates.keys():
             raise ValueError("Select only people with an unambiguous name or alias in the folder name.")
         people = [candidates[pid] for pid in sorted(set(ids)) if not candidates[pid]["already_linked"]]
-        if not (context or tag_changes or people):
+        if not (context or tag_changes or people or linked_place):
             raise ValueError("No new changes to propose.")
-        return {"context": context, "tags": list(tag_changes.values()), "people": people}
+        result = {"context": context, "tags": list(tag_changes.values()), "people": people}
+        if linked_place:
+            result["place_link"] = linked_place | {"before": snapshot["place"]}
+        return result
 
     def apply(self, records: list[dict], *, via_mcp: bool = False) -> None:
         """Validate the supplied batch again in the transaction that saves it."""
@@ -304,6 +327,8 @@ class FolderCuration:
         context = {key: edit["value"] for key, edit in proposal["context"].items()}
         if context:
             save_context(connection, folder, context)
+        if link := proposal.get("place_link"):
+            save_place_link(connection, folder["id"], link["id"])
         decisions = {
             tag["value"]: tag["value"] for tag in proposal["tags"] if tag["action"] == "accept_suggestion"
         }

@@ -67,6 +67,8 @@ python -m pip install '.[mcp]'
 python -m unittest tests.test_folder_curation_mcp -v
 ```
 
+To manage shared place records and map pins, see [the `scripts/places.py` workflow](docs/src/content/docs/operate/maintenance.md#curate-places-and-map-pins).
+
 See [interface direction and design references](DESIGN.md), and [contributing and publishing](docs/src/content/docs/reference/contributing.md) for requirements and the static-site workflow.
 
 

@@ -12,7 +12,6 @@ from chromantis.api.server import ApiServer, make_api_handler
 from chromantis.app import ApplicationService
 from chromantis.bot.telegram_bot import TelegramBotService
 from chromantis.db.repository import Repository
-from chromantis.db.schema import ALBUM_METADATA_VIEW_SQL
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
 
@@ -159,7 +158,11 @@ class AlbumTimelineTests(unittest.TestCase):
             connection.execute("""INSERT INTO album_context
                 SELECT folder_id, title, event_date, note, aliases_json, revision FROM album_context_fixture""")
             connection.execute("DROP TABLE album_context_fixture")
-            connection.execute(ALBUM_METADATA_VIEW_SQL.replace(", c.place", ""))
+            connection.execute(
+                """CREATE VIEW album_metadata AS
+                   SELECT f.id, f.folder_path, f.year, c.title
+                   FROM folders f LEFT JOIN album_context c ON c.folder_id = f.id"""
+            )
         self.repository.init_schema()
         self.repository.init_schema()
         result = self.edit(AUTUMN, place="Murcia")

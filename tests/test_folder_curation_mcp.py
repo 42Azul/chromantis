@@ -14,6 +14,7 @@ from pathlib import Path
 from chromantis.app import ApplicationService
 from chromantis.app.folder_curation import FolderCuration, folder_date
 from chromantis.app.mcp_curation import FolderCurationTools, read_proposal, read_scope
+from chromantis.app.places import create_place
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
@@ -323,6 +324,8 @@ class FolderCurationTests(unittest.TestCase):
     def test_official_client_can_apply_over_stdio_in_live_library_mode(self) -> None:
         from mcp import Client, StdioServerParameters
 
+        place = create_place(self.repository, "Madrid", 40.4168, -3.7038)
+
         async def exercise():
             params = StdioServerParameters(command=sys.executable, args=[
                 str(SCRIPT), "--database", str(self.database), "serve",
@@ -336,8 +339,11 @@ class FolderCurationTests(unittest.TestCase):
                 handle = page.structured_content["albums"][0]["album"]
                 details = (await client.call_tool("inspect_curation_album", {"album": handle})).structured_content
                 self.assertEqual(details["folder_name"], ALBUM.split("/")[1])
+                self.assertEqual(details["place_candidates"][0]["id"], place)
+                changes = self._good_changes()
+                del changes["place"]
                 proposal = await client.call_tool("propose_curation_album", {
-                    "album": handle, "version": details["version"], "changes": self._good_changes(),
+                    "album": handle, "version": details["version"], "changes": changes | {"place_id": place},
                 })
                 self.assertFalse(proposal.is_error, proposal.content)
                 applied = await client.call_tool("apply_curation_proposals", {
@@ -349,7 +355,7 @@ class FolderCurationTests(unittest.TestCase):
                 self.assertEqual(len(remaining.structured_content["albums"]), 1)
 
         asyncio.run(asyncio.wait_for(exercise(), timeout=15))
-        self.assertEqual(self.curation.inspect(ALBUM)["place"], "Madrid")
+        self.assertEqual(self.curation.inspect(ALBUM)["place_id"], place)
 
 
 if __name__ == "__main__":

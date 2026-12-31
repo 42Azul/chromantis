@@ -1,6 +1,10 @@
 __pycache__/
 *.py[cod]
 .env
+.env.local
+/opencode.json
+/opencode.jsonc
+/android/local.properties
 *.db
 *.scan.lock
 *.thumbnails/

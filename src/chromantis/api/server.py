@@ -28,6 +28,7 @@ from chromantis.api.thumbnails import SOURCE_BYTES, ThumbnailCache
 from chromantis.app import ApplicationService, AuthOperationError
 from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
+from chromantis.app.places import list_places, parse_bbox
 from chromantis.app.recall import RefinementError
 from chromantis.db.family_access import FamilyRenewalDeferred, FamilySession, FamilySessionWriteDeferred, SESSION_SECONDS
 from chromantis.parsing.path_parser import normalize_text
@@ -132,7 +133,9 @@ def _dispatch(
         return 401, {"error": "Unauthorized"}
 
     try:
-        params = parse_qs(parsed.query, keep_blank_values=path in {PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH})
+        params = parse_qs(
+            parsed.query, keep_blank_values=path in {PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH, "/api/v1/places"}
+        )
         session = None
         if family_secret is not None:
             if api_token or api_chat_tokens:
@@ -142,6 +145,15 @@ def _dispatch(
             if session is None:
                 return 401, {"error": "La sesión familiar ha caducado."}
         if method == "GET":
+            if path == "/api/v1/places":
+                if session is None and chat_id is None and not (api_token and accepts(api_token)):
+                    return 401, {"error": "Authentication is required for the place directory."}
+                if set(params) - {"bbox", "after", "limit"} or any(len(value) != 1 for value in params.values()):
+                    raise ValueError("Use one bbox, after and limit parameter at most.")
+                return 200, list_places(
+                    app_service.repository, bbox=parse_bbox(params["bbox"][0]) if "bbox" in params else None,
+                    after=int(params.get("after", ["0"])[0]), limit=int(params.get("limit", ["50"])[0]),
+                )
             if path == "/api/v1/image":
                 return _read_image(params.get("path", [""])[0], app_service, image_fetcher)
             if path == "/api/v1/thumbnail":
@@ -825,6 +837,8 @@ def _query_route(
         items = catalog(limit=limit + 1, offset=offset, name=name)
         return 200, {"items": items[:limit], "next_offset": offset + limit if len(items) > limit else None}
     if path == "/api/v1/folders":
+        if len(params.get("place_id", [])) > 1:
+            raise ValueError("Provide at most one place ID.")
         query = params.get("q", [""])[0]
         limit = _bounded_limit(params.get("limit", ["10"])[0], default=10)
         order = params.get("sort", ["default"])[0]
@@ -841,6 +855,7 @@ def _query_route(
             tag=_album_tag(params.get("tag", [None])[0]),
             month_day=params.get("month_day", [None])[0], name=params.get("name", [""])[0],
             alphabetical=order == "name",
+            place_id=_positive_id(params["place_id"][0]) if "place_id" in params else None,
         )
         payload = {"items": [asdict(item) for item in items]}
         if filters is not None:

@@ -16,6 +16,8 @@ The server reads the live SQLite index, not an export, and never opens the photo
 
 The server requires verbatim folder-name evidence for title, place and tags. It accepts only an unambiguous full date consistent with the indexed year. For example, `15.08.2021_Cumple de Anita en Madrid` gives `2021-08-15`; `03.04.2021` is ambiguous without a date convention. A person match is evidence that the folder mentions someone, **not** that they appear in a photo. The tool cannot create people, remove tags, overwrite manual title/date/place corrections, or reverse reviewed name-based tag decisions.
 
+For places, prefer `place_id` from `place_candidates` when the folder explicitly names a registered place. Use a text `place` label only when there isn't a confirmed match. List with `unlinked_place: true` to find albums that could reuse a place record, including albums already carrying a text label. The MCP does not expose or invent coordinates; add a pin separately using the [place CLI](../operate/maintenance.md#curate-places-and-map-pins). On an existing NAS, run `scripts/init_db.py` once to migrate the index before reconnecting MCP.
+
 For whole-library browsing, pass `next_after` back as `after` with the same filters until it is `null`. Pages are bounded, not the total number of albums you can inspect. To amend a proposal after discussing it, pass its current filename in `replaces` when proposing the revised changes. MCP can only apply the latest proposals from its current connection. Proposal files remain on disk for terminal review if you disconnect. The default proposal budget is 100 per server process; adjust with `--max-proposals` if needed.
 
 ## Connect OpenCode to a synthetic album

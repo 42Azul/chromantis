@@ -1578,7 +1578,10 @@ class Repository:
         connection.execute(RESET_PHOTO_ANNOTATIONS_SQL)
         if not self._has_column(connection, "album_context", "place"):
             connection.execute("ALTER TABLE album_context ADD COLUMN place TEXT")
-        if not self._has_column(connection, "album_metadata", "place"):
+        if not self._has_column(connection, "album_context", "place_id"):
+            connection.execute("ALTER TABLE album_context ADD COLUMN place_id INTEGER REFERENCES places(id) ON DELETE SET NULL")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_album_context_place_id ON album_context(place_id)")
+        if not self._has_column(connection, "album_metadata", "place_id"):
             connection.execute("DROP VIEW IF EXISTS album_metadata")
             connection.execute(ALBUM_METADATA_VIEW_SQL)
         if not self._has_column(connection, "authorized_chats", "role"):

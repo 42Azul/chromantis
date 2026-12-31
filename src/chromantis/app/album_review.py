@@ -20,7 +20,8 @@ TAG_RULES = {
 REVIEW_SELECT = """
     SELECT f.id, f.folder_path AS path, f.title, f.event_date, f.year, f.folder_name_raw,
            f.indexed_title, f.indexed_date, f.indexed_year,
-           f.title_override, f.date_override, f.note, f.aliases_json, f.context_revision, f.place,
+           f.title_override, f.date_override, f.note, f.aliases_json, f.context_revision,
+           f.place, f.legacy_place, f.place_id,
            COALESCE(r.revision, 0) AS revision
     FROM album_metadata f LEFT JOIN album_reviews r ON r.folder_id = f.id
 """
@@ -109,6 +110,7 @@ def review_item(connection: Connection, folder) -> dict:
             "tag": tag, "evidence": decision["evidence"], "state": state,
         }
     item = dict(folder)
+    item.pop("legacy_place")
     item["aliases"] = json.loads(item.pop("aliases_json") or "[]")
     return {
         **item,
@@ -157,14 +159,20 @@ def save_context(connection: Connection, folder, changes: dict[str, object]) -> 
     updated["aliases"] = list(by_name.values())
     if updated == current:
         return False
+    # Editing unrelated fields, or keeping the displayed name, must retain the link and old label.
+    place_id = folder["place_id"]
+    if place == current["place"]:
+        place = folder["legacy_place"]
+    else:
+        place_id = None
     connection.execute(
-        """INSERT INTO album_context (folder_id, title, event_date, note, aliases_json, revision, place)
-           VALUES (?, ?, ?, ?, ?, ?, ?)
+        """INSERT INTO album_context (folder_id, title, event_date, note, aliases_json, revision, place, place_id)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT (folder_id) DO UPDATE SET title = excluded.title, event_date = excluded.event_date,
-               note = excluded.note, aliases_json = excluded.aliases_json, revision = excluded.revision,
-               place = excluded.place""",
+                note = excluded.note, aliases_json = excluded.aliases_json, revision = excluded.revision,
+                place = excluded.place, place_id = excluded.place_id""",
         (folder["id"], updated["title"], updated["event_date"], updated["note"], json.dumps(updated["aliases"]),
-         folder["context_revision"] + 1, place),
+         folder["context_revision"] + 1, place, place_id),
     )
     return True
 

@@ -66,6 +66,8 @@ Work in this order. Fix reproducible blockers in sign-in, browsing, saving or sh
 
 ## Delivered
 
+**Places.** A reusable place can link albums across years. A curator can set or clear a city-level pin with the [place CLI](docs/src/content/docs/operate/maintenance.md#curate-places-and-map-pins). The authenticated directory supports map bounds and exact album search. Folder MCP can suggest matching registered names without reading GPS; earlier text labels remain searchable. The visual map is still pending.
+
 | Surface | Family MVP |
 | --- | --- |
 | Android | Signed APK distribution with emulator installation and startup checks. Private HTTPS access with one-time invitation import, protected session storage and connection recovery. Folders with previews, search by tag and confirmed person, saved searches, album and photo curation, owner index controls, and local save, share and collage. |

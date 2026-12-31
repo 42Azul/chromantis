@@ -85,6 +85,30 @@ With the same Pillow extra installed, process a small batch of indexed JPEGs:
 
 Omit `--album` for the next batch across the index. The reader inspects up to 512 KiB per JPEG, stores the valid camera-reported day, and skips unchanged files on later runs. It reads no GPS directory and decodes no pixels. Read failures remain eligible for retry.
 
+## Curate places and map pins
+
+A place is a reusable record. Albums linked to the same place share its name and optional pin, even across different years. Old text-only `Lugar` values still work in search; they aren't automatically assigned coordinates or merged with equally named places.
+
+On an existing installation, [back up SQLite](#back-up-sqlite) and migrate before starting an updated MCP process. `scripts/init_db.py` updates the schema without scanning or rebuilding your index; it uses `SQLITE_PATH` from `.env`. In the commands below replace the Python and database paths if your installation differs.
+
+```bash
+.venv/bin/python scripts/init_db.py
+.venv/bin/python scripts/places.py --database data/chromantis.db \
+  create "Madrid" --latitude 40.4168 --longitude -3.7038
+.venv/bin/python scripts/places.py --database data/chromantis.db list
+```
+
+Use a known city, town or region center, not a home address. Leave out both coordinates to create an unpinned place. For different places with the same name, use distinct labels such as `Valencia, España` and `Valencia, Venezuela`.
+
+Use the ID returned by `create` and an exact indexed album path to link a folder yourself:
+
+```bash
+.venv/bin/python scripts/places.py --database data/chromantis.db \
+  link 1 '2003(2)/Viaje a Madrid'
+```
+
+Or let [MCP propose a link](../reference/mcp.md#what-the-curation-server-does) when the place is named in the folder. To change a pin later use `pin ID LATITUDE LONGITUDE`; `unpin ID` keeps its album links, and `unlink 'year/album'` detaches a single album and restores its previous text label, if any. These commands never read photos or extract GPS. The [private map API](../reference/api.md#place-directory-and-map-search) is available for clients; the visual map is still planned.
+
 ## Back up SQLite
 
 ```bash

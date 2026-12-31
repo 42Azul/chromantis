@@ -9,6 +9,8 @@ El servidor lee directamente el índice SQLite. Con `--all-albums`, OpenCode pue
 
 Las propuestas citan palabras exactas de la carpeta. Solo se acepta una fecha completa e inequívoca del año indexado. Por ejemplo, `15.08.2021_Cumple de Anita en Madrid` permite recuperar `2021-08-15`; `03.04.2021` queda sin interpretar si no se conoce la convención. Un nombre o alias sirve para enlazar el álbum con una persona que ya existe, no para afirmar que sale en una foto. No se reemplazan correcciones ni decisiones manuales.
 
+Si el nombre menciona un lugar registrado, usa su `place_id` de `place_candidates`. El filtro `unlinked_place` incluye álbumes que solo tienen un lugar de texto. MCP no asigna coordenadas: un operador fija el punto con el [comando de lugares](../../operate/maintenance.md#curate-places-and-map-pins).
+
 ## Prueba con OpenCode
 
 Usa Python 3.11 o posterior y el extra `.[mcp]`. Desde un entorno de pruebas, indexa el archivo sintético y registra el comando local siguiendo la [guía de conexión en inglés](../../reference/mcp.md#connect-opencode-to-a-synthetic-album). El servidor usa la entrada y salida estándar de un proceso: no abre un puerto. Si la base está en el NAS, sigue los [pasos de conexión por SSH](../../reference/mcp.md#run-it-on-the-nas-over-ssh). OpenCode inicia el proceso por SSH, no hace falta arrancarlo en otra terminal.

@@ -83,6 +83,19 @@ CREATE TABLE IF NOT EXISTS album_reviews (
     revision INTEGER NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS places (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL,
+    name_key TEXT NOT NULL UNIQUE,
+    latitude REAL,
+    longitude REAL,
+    CHECK (
+        (latitude IS NULL AND longitude IS NULL) OR
+        (latitude IS NOT NULL AND longitude IS NOT NULL AND
+         latitude BETWEEN -90 AND 90 AND longitude BETWEEN -180 AND 180)
+    )
+);
+
 CREATE TABLE IF NOT EXISTS album_context (
     folder_id INTEGER PRIMARY KEY REFERENCES folders(id) ON DELETE CASCADE,
     title TEXT,
@@ -90,7 +103,8 @@ CREATE TABLE IF NOT EXISTS album_context (
     note TEXT,
     aliases_json TEXT NOT NULL,
     revision INTEGER NOT NULL,
-    place TEXT
+    place TEXT,
+    place_id INTEGER REFERENCES places(id) ON DELETE SET NULL
 );
 
 CREATE TABLE IF NOT EXISTS memory_collections (
@@ -277,6 +291,9 @@ SELECT f.id, f.folder_path, f.ftp_root_path, f.folder_name_raw,
        COALESCE(c.event_date, f.event_date) AS event_date,
        COALESCE(CAST(substr(c.event_date, 1, 4) AS INTEGER), f.year) AS year,
        c.title AS title_override, c.event_date AS date_override, c.note,
-       c.aliases_json, COALESCE(c.revision, 0) AS context_revision, c.place
-FROM folders f LEFT JOIN album_context c ON c.folder_id = f.id
+       c.aliases_json, COALESCE(c.revision, 0) AS context_revision,
+       COALESCE(p.name, c.place) AS place, c.place AS legacy_place, c.place_id
+FROM folders f
+LEFT JOIN album_context c ON c.folder_id = f.id
+LEFT JOIN places p ON p.id = c.place_id
 """

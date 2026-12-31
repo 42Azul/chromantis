@@ -142,7 +142,7 @@ class SearchService:
     def search_folders(
         self, raw_query: str, limit: int = 10, *, place: str = "", date_from: str | None = None,
         date_to: str | None = None, chronological: bool = False, offset: int = 0, tag: str | None = None,
-        month_day: str | None = None, name: str = "", alphabetical: bool = False,
+        month_day: str | None = None, name: str = "", alphabetical: bool = False, place_id: int | None = None,
     ) -> list[SearchResult]:
         if len(name) > 120:
             raise ValueError("Album name filter is limited to 120 characters.")
@@ -171,6 +171,9 @@ class SearchService:
             values.append(month_day)
         if place_filter:
             predicates.append("f.place IS NOT NULL")
+        if place_id is not None:
+            predicates.append("f.place_id = ?")
+            values.append(place_id)
         if query.recall.album:
             predicates.append("f.folder_path = ?")
             values.append(query.recall.album)

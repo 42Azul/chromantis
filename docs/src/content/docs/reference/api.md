@@ -3,6 +3,14 @@ title: Local API
 description: Authentication, search, album review, and photo tagging endpoints.
 ---
 
+## Place directory and map search
+
+- `GET /api/v1/places` returns reusable places as `items` with `id`, `name`, `latitude`, `longitude` and `album_count`. Unpinned places have null coordinates. It requires a configured API credential or an active family session; an album-share link does not grant access.
+- `GET /api/v1/places?bbox=-5,39,-2,42` returns pins within `west,south,east,north` in degrees. West greater than east crosses the antimeridian. Use `limit` (1–100) and the returned `next_after` as `after` for another page.
+- `GET /api/v1/folders?place_id=1&sort=timeline` searches for albums linked to that exact place. It can be combined with the existing year query, date filters, and pagination. `place=Madrid` is still a separate text search and includes older unlinked labels. Pins are not included in album-share responses.
+
+Use the [place CLI](../operate/maintenance.md#curate-places-and-map-pins) to create records and confirm coordinates. Neither the folder search nor the map API reads the archive or sends requests to an external map provider.
+
 The browser, bot, and Android client share the application service. Use this HTTP API from a trusted local client.
 
 Available read-only endpoints:

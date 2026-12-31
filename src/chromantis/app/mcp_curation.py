@@ -40,6 +40,7 @@ LIBRARY_LIST = (
     _object({
         "after": ALBUM, "year": {"type": "integer", "minimum": 1, "maximum": 9999},
         "missing_place": {"type": "boolean"},
+        "unlinked_place": {"type": "boolean", "description": "Include only albums without a place directory link."},
         "limit": {"type": "integer", "minimum": 1, "maximum": MAX_ALBUMS},
     }), True,
 )
@@ -67,6 +68,8 @@ TOOL_SCHEMAS = (
          "changes": _object({
              "title": _quoted(160),
              "place": _quoted(120),
+             "place_id": {"type": "integer", "minimum": 1,
+                          "description": "Prefer a matching existing place from inspection over a text label."},
              "use_folder_date": {"type": "boolean"},
              "tags": {"type": "array", "items": _quoted(40), "maxItems": 8},
              "person_ids": {"type": "array", "items": {"type": "integer"}, "maxItems": 8},
@@ -117,19 +120,24 @@ class FolderCurationTools:
         return value
 
     def _library_list(self, arguments: dict) -> dict:
-        if set(arguments) - {"after", "year", "missing_place", "limit"}:
+        if set(arguments) - {"after", "year", "missing_place", "unlinked_place", "limit"}:
             raise ValueError("Unexpected library filter.")
         after = self._album_id(arguments["after"]) if "after" in arguments else 0
         year, missing, limit = arguments.get("year"), arguments.get("missing_place", False), arguments.get("limit", 10)
+        unlinked = arguments.get("unlinked_place", False)
         if ("year" in arguments and (type(year) is not int or not 1 <= year <= 9999)
-                or type(missing) is not bool or type(limit) is not int or not 1 <= limit <= MAX_ALBUMS):
+                or type(missing) is not bool or type(unlinked) is not bool
+                or type(limit) is not int or not 1 <= limit <= MAX_ALBUMS):
             raise ValueError("Invalid library filter or page size.")
-        rows = self.curation.library_page(after=after, year=year, missing_place=missing, limit=limit + 1)
+        rows = self.curation.library_page(
+            after=after, year=year, missing_place=missing, unlinked_place=unlinked, limit=limit + 1,
+        )
         return {
             "scope": "whole_library",
             "albums": [
                 {"album": f"album-{row['id']}", "indexed_year": row["indexed_year"],
-                 "has_place": bool(row["has_place"]), "proposal_queued": f"album-{row['id']}" in self.queued}
+                 "has_place": bool(row["has_place"]), "has_place_link": bool(row["has_place_link"]),
+                 "proposal_queued": f"album-{row['id']}" in self.queued}
                 for row in rows[:limit]
             ],
             "next_after": f"album-{rows[limit - 1]['id']}" if len(rows) > limit else None,
