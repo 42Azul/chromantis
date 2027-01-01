@@ -30,7 +30,9 @@ Reinicia la API e introduce ese token en el navegador. El propietario puede gest
 
 ## Invita a un familiar sin Telegram
 
-Con la autenticación de la API activada, ejecuta en el NAS:
+En Android usa **Administrar biblioteca → Biblioteca completa → Crear acceso para una persona**. Elige un límite de 1 a 10 dispositivos. Envía el código completo solo a esa persona. Tiene 24 horas para registrar cada dispositivo en la dirección HTTPS privada con Tailscale: **Pegar y continuar → Registrar dispositivo**. En la web, abre **Acceso familiar**, pega el mensaje completo e indica un nombre para ese navegador. Cada dispositivo tiene una sesión renovable de 90 días. [Cómo revocar y consultar el historial](../use/android.md#panel-del-propietario).
+
+Como alternativa, con la autenticación de la API activada puedes crear un código de un solo uso desde el NAS:
 
 ```bash
 .venv/bin/python scripts/family_access.py invite "Family tablet"
@@ -59,10 +61,10 @@ Si el servidor no está disponible por el momento al salir desde Android o la we
 ## Comparte un solo álbum
 
 1. Entra como propietario y abre el álbum en **Archivo** (*Archive*).
-2. Pulsa **Compartir álbum** y copia el enlace cuando aparezca.
-3. Envíalo en privado a alguien que ya pueda acceder al servidor de Chromantis.
+2. Pulsa **Share album**. Indica el destinatario, la duración y quién puede abrirlo. Si has configurado el [visor de invitados](../reference/api.md#panel-privado-y-enlaces-para-invitados), elige **Navegador sin VPN** para compartir copias sin metadatos de cámara. **Solo red privada** permite acceder a originales con sus metadatos.
+3. Pulsa **Crear enlace → Copiar enlace**. Envíalo desde WhatsApp a una o varias personas. El nombre del destinatario solo sirve para identificar el enlace en tu panel.
 
-El enlace caduca a los siete días. Quien lo tenga puede ver el álbum y sus detalles hasta que caduque o lo revoques. Pulsa **Revocar** para bloquear la siguiente solicitud de la galería, una miniatura o un original. El acceso se limita a ese álbum y funciona a través de la red privada o el túnel que ya usas.
+El enlace se puede reenviar y abrir varias veces hasta que caduque. Pulsa **Revocar** en ese panel para bloquear nuevas solicitudes de todos los que usaban ese enlace. Las copias ya descargadas se conservan.
 
 ## Prueba de acceso desde el móvil
 

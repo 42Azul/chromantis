@@ -5,15 +5,16 @@ description: Compila el APK nativo en Kotlin y Compose y pruébalo a través de 
 
 **¿Te enviaron un álbum?** Toca el enlace **Navegador sin VPN** del mensaje. Puedes ver el álbum y pulsar **Descargar foto** sin instalar nada. Si ya tienes la app, copia el enlace completo y pulsa **Pegar y continuar → Ver álbum** en la bienvenida. Toca una foto para ampliarla, desliza para pasar a la siguiente o pulsa **Guardar copia** (Android 10 o posterior).
 
-**¿Te invitaron a toda la biblioteca?** Instala la app en Android 8.0 o posterior, conéctate a la red privada si es necesario y copia la [invitación familiar](../start/private-access.md#invita-a-un-familiar-sin-telegram). Pulsa **Pegar y continuar**, comprueba la dirección y pulsa **Entrar**.
+**¿Te invitaron a toda la biblioteca?** Instala la app en Android 8.0 o posterior, conéctate a la red privada y copia la [invitación familiar](../start/private-access.md#invita-a-un-familiar-sin-telegram). Pulsa **Pegar y continuar**, comprueba la dirección y escribe un nombre para tu móvil. Pulsa **Registrar dispositivo**. Si recibiste un código de un solo uso, pulsa **Entrar**.
 
 **[Descarga el APK de distribución firmado](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk).** Abre `Chromantis.apk` en Android para instalar o actualizar la app.
 
 ## Qué puedes hacer
 
-- **Carpetas** muestra años y álbumes con portada. Abre una foto y desliza para avanzar, incluso al cambiar de página. Toca dos veces o usa la lupa para ampliar. La flecha vuelve a la cuadrícula junto a la última foto que viste. **Continuar en…** recupera la última página del álbum visitado desde un año. El acceso se guarda en el dispositivo y se borra al salir de la sesión.
+- **Carpetas** muestra años y álbumes con portada. En ambos visores amplía con dos dedos o dos toques y arrastra para recorrer la imagen. A tamaño normal, desliza a la izquierda para avanzar o a la derecha para retroceder, incluso al cambiar de página. La flecha vuelve a la cuadrícula junto a la última foto que viste. **Continuar en…** recupera la última página del álbum visitado desde un año. El acceso se guarda en el dispositivo y se borra al salir de la sesión.
 - **Buscar** admite frases como `barcos en Málaga`, `cumple de Ana` o `fotos de la playa con Ana antes de 2020`. Prueba también sin tildes o con un alias familiar. Para buscar por fecha, escribe `16 de marzo` o `16/03/2024`. Cambia entre **Fotos** y **Álbumes**. Puedes editar la frase, pulsar **Afinar** para añadir `solo 2024` o `con Ana`, y quitar un filtro con **×**.
 - **Buscar → Lugares** reúne las ubicaciones guardadas en los álbumes. Filtra por parte del nombre y toca una portada para ver los álbumes por fecha. Funcionan también los nombres que no tienen coordenadas. Dos lugares con el mismo nombre pueden aparecer por separado si la familia no ha confirmado que sean el mismo sitio.
+- **Mapa** muestra solo marcadores confirmados. Toca un punto o usa **Elegir marcador → Ver álbumes vinculados**. La app incluye los contornos de Natural Earth y no envía ubicaciones a servicios de mapas.
 - **Clasificar** muestra una tarjeta por álbum. Desliza a la derecha para aceptar la etiqueta o a la izquierda para dejar el álbum pendiente. También puedes pulsar los botones. En **Personas, fotos y etiquetas** puedes buscar por nombre o alias y corregir decisiones. Desde la galería de un año, pulsa **Más opciones del álbum → Etiquetar este álbum**.
 - En **Buscar → Etiquetas**, elige **Álbumes** o **Manuales** para buscar etiquetas guardadas por la familia. Escribe parte de un nombre, pulsa **Filtrar etiquetas** y toca una etiqueta para abrir sus resultados. El número indica cuántas coincidencias hay. En álbumes puedes afinar con `solo 2024` o `con Ana`. En etiquetas manuales de foto puedes filtrar por persona confirmada o **Año del álbum**. Pulsa **×** para quitar cada filtro por separado. También puedes tocar una etiqueta dentro de un álbum o una foto para buscar otras coincidencias.
 - Si el servidor ofrece **Automáticas**, elige una escena u objeto como `barco`. Estas etiquetas son sugerencias del clasificador local. Pueden contener errores y se mantienen separadas de lo que ha confirmado la familia.
@@ -112,9 +113,19 @@ Abre **Ajustes → Estado del índice**. Muestra si la última indexación está
 
 Abre **Otras opciones → Administrar biblioteca** en la pantalla de entrada o **Ajustes → Administrar biblioteca** dentro de la biblioteca. Conéctate a la red privada o a la VPN, introduce la **Dirección HTTPS privada** de administración y la **Clave del propietario**. La app recuerda la dirección y descarta la clave al cerrar el panel o cambiar de aplicación.
 
-El panel muestra el estado del servidor y del índice. **Buscar carpetas nuevas** inicia una indexación tras confirmarla. Pulsa **Actualizar estado** para ver el progreso. En **Dispositivos e invitaciones** puedes crear una invitación familiar de un solo uso, válida durante 15 minutos, o revocar una invitación pendiente o el acceso de un dispositivo.
+Confirma la dirección y pulsa **Verificar acceso**. **Buscar carpetas nuevas** inicia una indexación tras confirmarla. Pulsa **Actualizar estado** para ver el progreso.
 
-Para compartir un álbum, pulsa **Crear enlace de álbum**. Elige el álbum y **Navegador sin VPN** si el servidor tiene [visor de invitados](../reference/api.md#panel-privado-y-enlaces-para-invitados). **Solo red privada** requiere acceso a la red familiar. Escribe en **Para quién** una etiqueta que reconozcas, elige la duración y crea el enlace. Pulsa **Compartir enlace**. Cualquiera que reciba una copia podrá usarla dentro de esas condiciones. En **Enlaces de álbumes** puedes consultar el último uso aproximado y pulsar **Revocar**. Las copias ya descargadas se conservan.
+En **Biblioteca completa → Crear acceso para una persona**, indica el nombre y el máximo de dispositivos (1–10). Pulsa **Compartir código** y envíalo solo a esa persona. Tiene 24 horas para registrar sus dispositivos. Cada uno tiene su propia sesión renovable de 90 días. También puedes crear un código de un solo uso válido durante 15 minutos.
+
+![Registro de dos dispositivos para una persona de ejemplo.](../../../../assets/screenshots/android-grant-light.png)
+
+**Dispositivos y códigos pendientes → Revocar dispositivo** retira solo ese dispositivo y cierra las altas de ese acceso. **Revocar acceso completo** retira todos los dispositivos de la persona. En **Historial de accesos** puedes consultar la actividad reciente y las denegaciones.
+
+Con una sesión familiar abierta en la misma dirección, usa **Administrar lugares** para registrar lugares, confirmar o quitar marcadores y vincular álbumes. Al quitar el marcador se conserva el lugar.
+
+![Mapa privado con un único marcador de prueba en modo oscuro.](../../../../assets/screenshots/android-map-dark.png)
+
+Para compartir un álbum, actualiza a 0.5.0 o posterior y pulsa **Crear enlace de álbum**. Elige el álbum y **Navegador sin VPN** si el servidor tiene [visor de invitados](../reference/api.md#panel-privado-y-enlaces-para-invitados). **Solo red privada** permite abrir originales con metadatos desde la red familiar. Escribe una etiqueta en **Para quién**, elige la duración y crea el enlace. Pulsa **Compartir enlace**. Puedes enviarlo a varias personas; también funcionará si lo reenvían. En **Compartir un álbum** puedes consultar el último uso aproximado y pulsar **Revocar**. Las copias ya descargadas se conservan.
 
 ![Creación de un enlace de álbum para una invitada de ejemplo, sin VPN y durante siete días.](../../../../assets/screenshots/android-owner-link-light.png)
 

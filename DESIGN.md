@@ -57,7 +57,8 @@ family interface is Spanish. Use the same service, people and permission model.
 - At first launch, **Pegar y continuar** reads a single text item only when
   tapped. The next screen shows the destination before any network request.
   **Ver álbum** opens a guest gallery with no family or owner controls.
-  **Entrar** redeems a family invitation. Keep manual entry, address checks
+  **Registrar dispositivo** pairs a named device with private library access;
+  **Entrar** redeems a one-time invitation. Keep manual entry, address checks
   and owner access under **Otras opciones**. Authenticated family members
   return to their library. The gallery shortcut for creating links appears
   only after the owner has signed in on this device.
@@ -75,7 +76,10 @@ family interface is Spanish. Use the same service, people and permission model.
   bottom tab opens the discovery view with the keyboard closed. Show places
   with covers, names, album and photo counts, and the year range. Keep exact
   unlinked labels and registered places distinct even if their names match.
-  Locations stay in the local index; no external geocoding is needed.
+  **Lista** includes locations without coordinates. **Mapa** draws bundled
+  outlines locally and shows only explicit pins. Offer **Elegir marcador**
+  as an alternative to touch. Preserve text labels when removing a link.
+  Never geocode, infer coordinates or load external map tiles.
 - Give each album a larger real cover beside its name and date, with a matching
   folder fallback. Keep filtering and sorting immediately above the list.
   At normal phone widths the name field and filter action share one row; they
@@ -88,6 +92,9 @@ family interface is Spanish. Use the same service, people and permission model.
   inside a neutral canvas, with **Guardar original** and **Compartir** within
   thumb reach. Swiping crosses page boundaries. Double-tap or pinch to zoom;
   include visible controls for zooming, fitting and stepping between photos.
+  A one-finger drag pans an enlarged photo. At 1×, a left swipe advances
+  and a right swipe goes back. Lifting a finger after a pinch must never
+  advance the gallery. Apply the same rules in both guest viewers.
   Keep the title, tags and transfer actions bound to the displayed file. Back
   returns to its grid position. Cropping a thumbnail never changes the original.
 - Keep the labeled **Carpetas**, **Clasificar** and **Buscar** destinations in
@@ -115,6 +122,18 @@ choice. The recipient label stays private. Keep owner actions out of guest
 screens. A browser link goes straight to the cover, title, expiry and photos.
 Use **Descargar foto** for a JPEG copy. Keep keyboard, touch and visible
 navigation controls available and restore focus after the viewer closes.
+Support pinch, double-tap and wheel zoom around the pointer. Scrub the
+link fragment from the address bar and use the original message to reopen.
+
+## Private access on the phone
+
+Separate **Compartir un álbum**, **Biblioteca completa** and **Dispositivos y
+códigos pendientes**. Show enrollment time, device limit and session lifetime
+separately. Before revocation, state whose device or grant will close and
+whether new registrations will stop. Put the optional 15-minute code after
+the named access action. In **Historial de accesos**, show the result in words,
+the time and available labels, including an album title where safe. Keep
+requests, credentials, file paths and coordinates out of the history.
 
 ## References and tools reviewed
 

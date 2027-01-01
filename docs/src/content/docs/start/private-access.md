@@ -30,7 +30,9 @@ Restart the API, then enter the individual token in the browser. Owners can mana
 
 ## Invite a family member without Telegram
 
-With API authentication enabled, run on the NAS:
+On Android open **Administrar biblioteca → Biblioteca completa → Crear acceso para una persona**. Choose a limit of 1–10 devices and send the full code only to that person. They have 24 hours to register each device on the private HTTPS origin using Tailscale: **Pegar y continuar → Registrar dispositivo**. In the browser, open **Acceso familiar**, paste the complete message and name that browser. Each device gets its own renewable 90-day session. [How to revoke access and view history](../use/android.md#owner-panel).
+
+For a one-use code from the command line, enable API authentication and run on the NAS:
 
 ```bash
 .venv/bin/python scripts/family_access.py invite "Family tablet"
@@ -59,10 +61,10 @@ If the server is temporarily unavailable when you sign out in Android or family 
 ## Share one album
 
 1. Sign in as owner and open the album in **Archive**.
-2. Choose **Share album** (*Compartir álbum*) and copy the link when it appears.
-3. Send it privately to someone who can already reach your Chromantis server.
+2. Choose **Share album**. Set a recipient label, audience and duration. With the [guest viewer](../reference/api.md#private-owner-dashboard-and-guest-links) configured, choose **Navegador sin VPN** for copies stripped of camera metadata. **Solo red privada** gives access to originals and their metadata over the private network.
+3. Select **Crear enlace → Copiar enlace** and send it to one or more people. The recipient label helps you identify the link in your panel.
 
-The link expires in seven days. Anyone holding it can view that album and its details until expiry or revocation. Choose **Revoke** (*Revocar*) in the same panel to block the next gallery, thumbnail, or original request. Sharing an album grants access only to that album, through your existing private network or tunnel.
+Recipients can reuse and forward the link until it expires. Choose **Revocar** in the same panel to block further requests from everyone using that link. Previously saved copies stay on their devices.
 
 ## Mobile access spike
 

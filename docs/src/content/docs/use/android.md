@@ -5,15 +5,16 @@ description: Build the native Kotlin and Compose APK and try it over private HTT
 
 **Received an album?** Tap its public link to open the album in your browser and choose **Descargar foto** to save a copy. If you have the app, you can copy the link and choose **Pegar y continuar → Ver álbum** on the welcome screen. Tap a photo to enlarge it, swipe to browse or select **Guardar copia** (Android 10 or later).
 
-**Invited to the whole library?** Install the app on Android 8.0 or later, connect to the private network if required and copy the [family invitation](../start/private-access.md#invite-a-family-member-without-telegram). Tap **Pegar y continuar**, review the address and select **Entrar**.
+**Invited to the whole library?** Install the app on Android 8.0 or later, connect to the private network and copy the [family invitation](../start/private-access.md#invite-a-family-member-without-telegram). Tap **Pegar y continuar**, review the address, name the phone and select **Registrar dispositivo**. For a one-use code, select **Entrar**.
 
 **[Download the signed Android release APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk).** Open `Chromantis.apk` on Android to install or update.
 
 ## What you can do
 
-- **Folders** (*Carpetas*) shows years and albums with covers. Tap a photo and swipe to keep going across pages. Double-tap or use the magnifier to zoom. Back returns to the grid at the last photo you saw. **Continue in…** (*Continuar en…*) reopens the last page visited through a year. This shortcut stays on the device and clears when the family session ends.
+- **Folders** (*Carpetas*) shows years and albums with covers. In both viewers, pinch or double-tap to zoom and drag to pan. At normal size, swipe left for the next photo or right for the previous one, even across pages. Back returns to the grid at the last photo you saw. **Continue in…** (*Continuar en…*) reopens the last page visited through a year. This shortcut stays on the device and clears when the family session ends.
 - **Search** (*Buscar*) accepts Spanish phrases like `barcos en Málaga`, `cumple de Ana` or `fotos de la playa con Ana antes de 2020`. Try dropping accents or using a saved alias. For a date, try `16 de marzo` or `16/03/2024`. Switch between **Fotos** and **Álbumes**. Edit the phrase or select **Afinar** to add `solo 2024` or `con Ana`. Tap **×** on a filter to remove it.
 - **Search → Places** (*Buscar → Lugares*) shows locations recorded for albums. Type part of a name and tap a cover for albums in date order. Names work without coordinates. Two places can have the same name when the family has yet to confirm whether they refer to the same location.
+- **Mapa** shows confirmed pins. Tap a pin or use **Elegir marcador → Ver álbumes vinculados**. Android draws the bundled Natural Earth outlines locally. Locations stay private from map providers.
 - **Organize** (*Clasificar*) shows one album at a time. Swipe right to accept the visible tag or left to leave the album pending. Both actions have buttons. Open **Personas, fotos y etiquetas** to review people by name or alias or edit tag decisions. From a year’s gallery, open **Más opciones del álbum → Etiquetar este álbum** to correct a reviewed album.
 - In **Search → Tags** (*Buscar → Etiquetas*), select **Álbumes** for albums or **Manuales** for photo labels added by the family. Enter part of a name and tap **Filtrar etiquetas**, then tap a label to open its exact matches. Each label shows its result count. For albums, refine with `solo 2024` or `con Ana`. For manually tagged photos, you can filter by confirmed person or **Año del álbum**. Tap **×** to clear individual filters. Tapping a label inside an album or photo opens its matches.
 - When available, choose **Automáticas** to find a scene or object such as `barco` (boat). These suggestions come from the local classifier. They may contain errors and remain separate from family confirmations.
@@ -112,9 +113,19 @@ Open **Settings → Index status** (*Ajustes → Estado del índice*). It shows 
 
 Open **Otras opciones → Administrar biblioteca** on the welcome screen or **Ajustes → Administrar biblioteca** inside the library. Connect to the private network or VPN, enter the owner's private HTTPS administration address in **Dirección HTTPS privada**, and enter the **Clave del propietario**. The app remembers the address. It discards the key when you close the panel or switch apps.
 
-The panel shows the server and index status. **Buscar carpetas nuevas** starts an index scan after confirmation. Use **Actualizar estado** to check progress. Under **Dispositivos e invitaciones**, create a single-use family invitation valid for 15 minutes or revoke a pending invitation or a device's access.
+Confirm the address and tap **Verificar acceso**. **Buscar carpetas nuevas** starts an index scan after confirmation. Use **Actualizar estado** to check progress.
 
-To share one album, tap **Crear enlace de álbum**. Select the album and choose **Navegador sin VPN** if you have configured the [guest viewer](../reference/api.md#private-owner-dashboard-and-guest-links). **Solo red privada** requires access to the private network. Enter a recognizable label in **Para quién**, set a lifetime, create the link and tap **Compartir enlace**. Anyone given a copy can use it under the same conditions. Under **Enlaces de álbumes** you can see approximate last use and tap **Revocar**. Previously downloaded copies remain on the device.
+In **Biblioteca completa → Crear acceso para una persona**, enter a name and a limit of 1–10 devices. Tap **Compartir código** and send it privately to that person. The code allows registrations for 24 hours. Each device gets a renewable 90-day session. A one-use code valid for 15 minutes is also available.
+
+![Registration for a synthetic family member with a limit of two devices.](../../../assets/screenshots/android-grant-light.png)
+
+**Dispositivos y códigos pendientes → Revocar dispositivo** removes one device and closes enrollment for its grant. **Revocar acceso completo** removes all devices under that grant. **Historial de accesos** shows recent activity and denials.
+
+With an active family session on the same origin, choose **Administrar lugares** to register places, confirm or remove pins and link albums. Removing a pin preserves the place.
+
+![Private map with one synthetic marker in dark mode.](../../../assets/screenshots/android-map-dark.png)
+
+To share one album, update to 0.5.0 or later and tap **Crear enlace de álbum**. Select the album and choose **Navegador sin VPN** if you have configured the [guest viewer](../reference/api.md#private-owner-dashboard-and-guest-links). **Solo red privada** gives access to originals with metadata on the private network. Enter a label in **Para quién**, set a lifetime, create the link and tap **Compartir enlace**. You can send it to multiple people. Anyone receiving a forwarded copy can also use it. Under **Compartir un álbum** you can see approximate last use and tap **Revocar**. Previously downloaded copies remain on the device.
 
 ![Creating a seven-day album link for a synthetic guest with no VPN.](../../../assets/screenshots/android-owner-link-light.png)
 
