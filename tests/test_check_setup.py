@@ -125,6 +125,14 @@ class CheckSetupTests(unittest.TestCase):
                             response = conn.getresponse()
                             return response.status, response.read()
 
+                    def check_read_only():
+                        # The setup probe never writes. Requests to open a photo have
+                        # their own access history even while a mount is unavailable.
+                        before = database.read_bytes()
+                        result = run()
+                        self.assertEqual(database.read_bytes(), before)
+                        return result
+
                     self.assertEqual(open_photo(), (200, b"synthetic fixture"))
                     before_config = config.read_bytes()
                     before_database = database.read_bytes()
@@ -138,7 +146,7 @@ class CheckSetupTests(unittest.TestCase):
 
                     disconnected = root / "disconnected-archive"
                     archive.rename(disconnected)
-                    missing_archive = run()
+                    missing_archive = check_read_only()
                     self.assertEqual(missing_archive.returncode, 1)
                     self.assertIn("API local disponible", missing_archive.stdout)
                     self.assertIn("Último índice correcto", missing_archive.stdout)
@@ -148,7 +156,7 @@ class CheckSetupTests(unittest.TestCase):
                     self.assertEqual(open_photo()[0], 502)
 
                     archive.mkdir()
-                    empty_mount = run()
+                    empty_mount = check_read_only()
                     self.assertEqual(empty_mount.returncode, 1)
                     self.assertIn("Archivo local vacío", empty_mount.stdout)
                     self.assertEqual(list(archive.iterdir()), [])
@@ -157,7 +165,7 @@ class CheckSetupTests(unittest.TestCase):
                     (archive / "lost+found").mkdir()
                     (archive / "2024").touch()
                     (archive / "2024(2)").symlink_to(disconnected / "2024(2)", target_is_directory=True)
-                    wrong_mount = run()
+                    wrong_mount = check_read_only()
                     self.assertEqual(wrong_mount.returncode, 1)
                     self.assertIn("Archivo local sin carpetas por año", wrong_mount.stdout)
                     self.assertNotIn("Comprobación local superada", wrong_mount.stdout)
@@ -165,12 +173,16 @@ class CheckSetupTests(unittest.TestCase):
 
                     archive.rename(root / "placeholder")
                     disconnected.rename(archive)
-                    mounted = run()
+                    mounted = check_read_only()
                     self.assertEqual(mounted.returncode, 0)
                     self.assertIn("Directorio del archivo local accesible", mounted.stdout)
                     self.assertEqual(open_photo(), (200, b"synthetic fixture"))
                     self.assertEqual(config.read_bytes(), before_config)
-                    self.assertEqual(database.read_bytes(), before_database)
+                    with repository.session() as connection:
+                        outcomes = connection.execute(
+                            "SELECT outcome FROM access_audit WHERE action = 'photo_open' ORDER BY id"
+                        )
+                        self.assertEqual([row[0] for row in outcomes], ["ok", "error", "error", "denied", "ok"])
                     self.assertEqual((album / "synthetic.jpg").read_bytes(), b"synthetic fixture")
 
                     server.RequestHandlerClass = make_api_handler(app_service)

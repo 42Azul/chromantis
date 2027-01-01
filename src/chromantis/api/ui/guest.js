@@ -7,12 +7,23 @@ const coverImage = cover.querySelector(".print-image");
 const modal = document.querySelector("dialog");
 const more = byId("more");
 const next = byId("next");
+const photo = byId("photo");
+const large = byId("large");
+const zoomIn = byId("zoom-in");
+const zoomOut = byId("zoom-out");
+const zoomFit = byId("zoom-fit");
+const maxZoom = 4;
+const pointers = new Map();
+let scale = 1;
+let panX = 0;
+let panY = 0;
+let gesture;
+let lastTap;
 let album;
 let current = -1;
 let opener;
 let photoRequest;
 let fullPhoto;
-let touch;
 
 const missingLink = "Vuelve a abrir el enlace completo desde el mensaje que recibiste.";
 const unavailable = "Puede que haya caducado o que ya no esté activo. Pide otro enlace a quien te lo envió.";
@@ -25,17 +36,22 @@ function showStatus(title, message) {
 function clearFullPhoto() {
   if (fullPhoto) URL.revokeObjectURL(fullPhoto);
   fullPhoto = undefined;
-  byId("large").removeAttribute("src");
-  byId("large").alt = "";
+  large.removeAttribute("src");
+  large.alt = "";
   byId("save").removeAttribute("href");
-  byId("large").hidden = byId("save").hidden = true;
+  large.hidden = byId("save").hidden = true;
+  for (const id of pointers.keys()) {
+    if (photo.hasPointerCapture(id)) photo.releasePointerCapture(id);
+  }
+  pointers.clear();
+  gesture = lastTap = undefined;
+  setZoom(1);
 }
 
 function closeViewer(restoreFocus = true) {
   photoRequest?.abort();
   photoRequest = undefined;
   current = -1;
-  touch = undefined;
   clearFullPhoto();
   if (modal.open) modal.close();
   if (restoreFocus) opener?.focus({ preventScroll: true });
@@ -107,11 +123,11 @@ async function showPhoto(index, button) {
     const blob = await (await get(session, `photo/${session.photos[index]}`, request.signal)).blob();
     if (request.signal.aborted) return;
     fullPhoto = URL.createObjectURL(blob);
-    byId("large").src = byId("save").href = fullPhoto;
-    byId("large").alt = `Foto ${index + 1} de ${session.total}`;
+    large.src = byId("save").href = fullPhoto;
+    large.alt = `Foto ${index + 1} de ${session.total}`;
     byId("save").download = `foto-${index + 1}.jpg`;
     byId("loading").textContent = "";
-    byId("large").hidden = byId("save").hidden = false;
+    large.hidden = byId("save").hidden = false;
   } catch {
     if (request.signal.aborted) return;
     byId("loading").textContent = "No se ha podido abrir esta foto.";
@@ -277,21 +293,121 @@ modal.onkeydown = event => {
   movePhoto(event.key === "ArrowRight" ? 1 : -1);
 };
 
-const photo = byId("photo");
+function renderZoom() {
+  const width = photo.clientWidth;
+  const height = photo.clientHeight;
+  if (scale === 1 || !large.naturalWidth) {
+    panX = panY = 0;
+  } else {
+    const fit = Math.min(width / large.naturalWidth, height / large.naturalHeight);
+    const boundX = Math.max(0, (large.naturalWidth * fit * scale - width) / 2);
+    const boundY = Math.max(0, (large.naturalHeight * fit * scale - height) / 2);
+    panX = Math.max(-boundX, Math.min(boundX, panX));
+    panY = Math.max(-boundY, Math.min(boundY, panY));
+  }
+  large.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+  photo.classList.toggle("zoomed", scale > 1);
+  const ready = !large.hidden && large.naturalWidth > 0;
+  zoomIn.setAttribute("aria-disabled", String(!ready || scale === maxZoom));
+  zoomOut.setAttribute("aria-disabled", String(!ready || scale === 1));
+  zoomFit.setAttribute("aria-disabled", String(!ready || scale === 1));
+}
+
+function setZoom(target, anchor, dx = 0, dy = 0) {
+  const clamped = Math.max(1, Math.min(maxZoom, target));
+  const ratio = clamped / scale;
+  const bounds = photo.getBoundingClientRect();
+  const x = anchor ? anchor.x - bounds.left - bounds.width / 2 : 0;
+  const y = anchor ? anchor.y - bounds.top - bounds.height / 2 : 0;
+  panX = x + (panX - x) * ratio + dx;
+  panY = y + (panY - y) * ratio + dy;
+  scale = clamped;
+  renderZoom();
+}
+
+function toggleZoom(point) {
+  if (!large.hidden && large.naturalWidth) setZoom(scale > 1 ? 1 : 2, point);
+}
+
+const pointerPosition = event => ({ x: event.clientX, y: event.clientY });
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+const midpoint = (a, b) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+large.addEventListener("load", renderZoom);
+new ResizeObserver(renderZoom).observe(photo);
+zoomIn.onclick = () => { if (zoomIn.getAttribute("aria-disabled") === "false") setZoom(scale * 1.5); };
+zoomOut.onclick = () => { if (zoomOut.getAttribute("aria-disabled") === "false") setZoom(scale / 1.5); };
+zoomFit.onclick = () => { if (zoomFit.getAttribute("aria-disabled") === "false") setZoom(1); };
+
+photo.addEventListener("wheel", event => {
+  if (large.hidden || !large.naturalWidth || !event.deltaY) return;
+  event.preventDefault();
+  const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? photo.clientHeight : 1;
+  const delta = Math.max(-250, Math.min(250, event.deltaY * unit));
+  setZoom(scale * Math.exp(-delta / 300), pointerPosition(event));
+}, { passive: false });
+
 photo.onpointerdown = event => {
-  if (!event.isPrimary) touch = undefined;
-  else if (event.pointerType === "touch" && !event.target.closest("button")) {
-    touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  if (event.button !== 0 || event.target.closest("button")) return;
+  const point = pointerPosition(event);
+  if (!pointers.size) {
+    gesture = { start: point, zoomed: scale > 1, multi: false, dragged: false, time: event.timeStamp };
+  } else {
+    gesture.multi = true;
+    lastTap = undefined;
+  }
+  pointers.set(event.pointerId, point);
+  photo.setPointerCapture(event.pointerId);
+};
+
+photo.onpointermove = event => {
+  const previous = pointers.get(event.pointerId);
+  if (!previous) return;
+  const pair = [...pointers.keys()].slice(0, 2);
+  const before = pair.map(id => pointers.get(id));
+  const point = pointerPosition(event);
+  pointers.set(event.pointerId, point);
+  if (distance(point, gesture.start) > 10) gesture.dragged = true;
+  if (large.hidden || !large.naturalWidth) return;
+  if (pair.length === 2 && pair.includes(event.pointerId)) {
+    const after = pair.map(id => pointers.get(id));
+    const focus = midpoint(...before);
+    const moved = midpoint(...after);
+    const ratio = distance(...after) / Math.max(1, distance(...before));
+    setZoom(scale * ratio, focus, moved.x - focus.x, moved.y - focus.y);
+  } else if (pair.length === 1 && scale > 1) {
+    setZoom(scale, previous, point.x - previous.x, point.y - previous.y);
   }
 };
-photo.onpointercancel = () => { touch = undefined; };
-photo.onpointerup = event => {
-  if (touch?.id !== event.pointerId) return;
-  const x = event.clientX - touch.x;
-  const y = event.clientY - touch.y;
-  touch = undefined;
-  if (Math.abs(x) > 48 && Math.abs(x) > Math.abs(y) * 1.5) movePhoto(x < 0 ? 1 : -1);
-};
+
+function endPointer(event) {
+  if (!pointers.delete(event.pointerId)) return;
+  if (event.type !== "pointerup") {
+    gesture.multi = true;
+    lastTap = undefined;
+  }
+  if (pointers.size) return;
+  const { start, zoomed, multi, dragged, time } = gesture;
+  gesture = undefined;
+  if (multi) {
+    if (scale <= 1.04) setZoom(1);
+    return;
+  }
+  const { pointerType, timeStamp } = event;
+  const point = pointerPosition(event);
+  const dx = point.x - start.x;
+  const dy = point.y - start.y;
+  if (pointerType === "touch" && !zoomed && scale === 1 && Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.5) {
+    lastTap = undefined;
+    movePhoto(dx < 0 ? 1 : -1);
+  } else if (!dragged && distance(start, point) <= 10 && timeStamp - time < 300) {
+    if (lastTap?.pointerType === pointerType && timeStamp - lastTap.time <= 300 && distance(point, lastTap.point) <= 36) {
+      toggleZoom(point);
+      lastTap = undefined;
+    } else lastTap = { point, time: timeStamp, pointerType };
+  } else lastTap = undefined;
+}
+
+photo.onpointerup = photo.onpointercancel = photo.onlostpointercapture = endPointer;
 
 window.addEventListener("pagehide", () => {
   clearAlbum();

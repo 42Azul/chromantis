@@ -246,11 +246,14 @@ button[aria-disabled="true"] { opacity: .55; cursor: default; }
   display: grid;
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   place-items: center;
+  overflow: hidden;
   background: #0c100e;
-  touch-action: pan-y pinch-zoom;
+  touch-action: none;
 }
 
 #large { width: 100%; height: 100%; object-fit: contain; user-select: none; }
+#photo.zoomed { cursor: grab; }
+#photo.zoomed:active { cursor: grabbing; }
 .photo-feedback { padding-inline: 1rem; text-align: center; color: var(--viewer-muted); }
 .photo-feedback:has(p:empty):not(:has(button:not([hidden]))) { display: none; }
 
@@ -284,7 +287,23 @@ button[aria-disabled="true"] { opacity: .55; cursor: default; }
   font-variant-numeric: tabular-nums;
 }
 
-.download { display: grid; min-height: 48px; }
+.viewer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .25rem .75rem;
+  padding-block-start: .25rem;
+}
+
+.zoom {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  border-radius: .3rem;
+  background: #232b26;
+}
+
+#zoom-in, #zoom-out { min-width: 48px; font-size: 1.15rem; }
 
 #save {
   padding-inline: 1rem;

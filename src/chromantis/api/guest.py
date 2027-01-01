@@ -11,6 +11,7 @@ from ipaddress import ip_address
 from pathlib import Path
 from threading import BoundedSemaphore
 
+from chromantis.api.activity import RequestActivity
 from chromantis.app.visual_preview import PreviewUnavailable, VisualPreview
 from chromantis.config import public_share_origin
 from chromantis.db.album_shares import AlbumShareStore, TOKEN_RE
@@ -25,6 +26,10 @@ STATIC = {
 }
 ALBUM_PAGE = re.compile(r"/share/album(?:\?offset=([0-9]{1,9}))?")
 PHOTO = re.compile(r"/share/(preview|photo)/([a-f0-9]{32})")
+
+
+class _UnavailableShare(Exception):
+    pass
 
 
 class GuestServer(ThreadingHTTPServer):
@@ -78,6 +83,8 @@ def guest_handler(repository: Repository, preview: VisualPreview, origin: str):
 
         def reply(self, status, content=b"", kind="text/plain; charset=utf-8"):
             self.close_connection = True
+            if getattr(self, "activity", None):
+                self.activity.finish(repository, status)
             self.send_response(status)
             self.send_header("Content-Type", kind)
             self.send_header("Content-Length", str(len(content)))
@@ -95,6 +102,13 @@ def guest_handler(repository: Repository, preview: VisualPreview, origin: str):
             self.reply(200, json.dumps(value).encode(), "application/json; charset=utf-8")
 
         def do_GET(self):
+            page = ALBUM_PAGE.fullmatch(self.path)
+            photo = PHOTO.fullmatch(self.path)
+            if page or photo or self.path.startswith(("/share/album", "/share/photo/", "/share/preview/")):
+                action = "share_open" if not photo else "share_photo" if photo[1] == "photo" else "share_preview"
+                self.activity = RequestActivity(action, "guest")
+            elif self.path.startswith(("/api/v1/owner/", "/api/v1/family/", "/api/v1/admin/")):
+                self.activity = RequestActivity("owner_access", "guest")
             hosts = self.headers.get_all("Host", [])
             if (not ip_address(self.client_address[0]).is_loopback or len(hosts) != 1
                     or f"https://{hosts[0].lower().removesuffix(':443')}" != origin
@@ -110,23 +124,24 @@ def guest_handler(repository: Repository, preview: VisualPreview, origin: str):
                 return self.reply(403)
             if self.path == "/api/v1/guest/status":
                 return self.send_json({"service": "chromantis-guest"})
-            page = ALBUM_PAGE.fullmatch(self.path)
-            photo = PHOTO.fullmatch(self.path)
             keys = self.headers.get_all("X-Chromantis-Share", [])
             if not (page or photo) or len(keys) != 1 or not TOKEN_RE.fullmatch(keys[0]):
                 return self.reply(404)
+            self.activity.credential("share", keys[0])
             try:
                 with closing(repository.connect()) as connection, connection:
                     connection.execute("BEGIN")
                     share = AlbumShareStore(connection).resolve(keys[0], public_only=True)
                     if not share:
-                        return self.reply(404)
+                        raise _UnavailableShare
+                    self.activity.share_id = share["id"]
                     # Restrict every lookup to the granted album and the configured local root.
-                    sql = """SELECT i.photo_identity, i.file_path, i.file_size, i.ftp_modified_at
+                    sql = """SELECT i.id, i.photo_identity, i.file_path, i.file_size, i.ftp_modified_at
                              FROM folders f JOIN images i ON f.id = i.folder_id
                              WHERE f.folder_path = ? AND f.ftp_root_path = ?"""
                     args = share["path"], preview.source.source_root
                     if page:
+                        self.activity.resource = share["folder_id"]
                         offset = int(page[1] or "0")
                         rows = connection.execute(
                             sql + " ORDER BY i.file_path LIMIT ? OFFSET ?", (*args, PAGE_SIZE + 1, offset)
@@ -146,6 +161,7 @@ def guest_handler(repository: Repository, preview: VisualPreview, origin: str):
                     return self.send_json(data)
                 if not row:
                     return self.reply(404)
+                self.activity.resource = row["id"]
                 if not row["file_size"] or not row["ftp_modified_at"]:
                     # The grant remains valid even when one indexed photo is unreadable.
                     return self.reply(422)
@@ -157,6 +173,8 @@ def guest_handler(repository: Repository, preview: VisualPreview, origin: str):
                 finally:
                     renders.release()
                 self.reply(200, jpeg, "image/jpeg")
+            except _UnavailableShare:
+                self.reply(404)
             except PreviewUnavailable:
                 self.reply(422)
             except sqlite3.Error:

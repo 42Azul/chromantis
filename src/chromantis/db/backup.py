@@ -87,7 +87,9 @@ def _copy_database(source: Path, destination: Path, *, migrate: bool) -> Databas
             # A snapshot cannot tell which grants were revoked after it was taken.
             with closing(repository.connect()) as connection, connection:
                 connection.execute("DELETE FROM family_access")
+                connection.execute("DELETE FROM family_grants")
                 connection.execute("DELETE FROM album_shares")
+                connection.execute("DELETE FROM retired_access")
         verified = verify_backup(temporary)
         # Publish the verified SQLite file only if no other writer took this name.
         try:

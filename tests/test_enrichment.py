@@ -1,13 +1,16 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
 from chromantis.app.enrichment import CommandImageEnricher, enrich_images
+from chromantis.app.siglip import MODEL as SIGLIP_MODEL
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.search.service import SearchService
@@ -70,6 +73,91 @@ json.dump({"caption": "A kite in town", "ocr_text": "PAPER LANTERNS", "object_ta
         self.assertEqual(summary.failed, 1)
         valid = self.provider("""print('{"caption":"kite","ocr_text":"","object_tags":[]}')""")
         self.assertEqual(enrich_images(self.source, self.repository, valid, 1).enriched, 1)
+
+    def test_scan_clears_visual_rows_only_when_photo_identity_changes(self) -> None:
+        image = Path(self.source.source_root) / self.path
+        sibling = image.with_name("sibling.jpg")
+        sibling.write_bytes(b"synthetic sibling")
+        scanner = ArchiveScanner(self.source, self.repository, PathParser())
+        scanner.scan()
+        original = image.read_bytes()
+        stamp = image.stat()
+        candidates = {
+            candidate.path: candidate for candidate in self.repository.list_enrichment_candidates(
+                self.source.source_root, "test-model", "1", 2,
+            )
+        }
+        first = candidates[self.path]
+        second = candidates[sibling.relative_to(self.source.source_root).as_posix()]
+        self.assertTrue(self.repository.save_image_enrichment(first, "test-model", "1", "kite", "", ()))
+        self.assertTrue(self.repository.save_image_enrichment(first, "test-model", "2", "", "", (), "retry"))
+        self.assertTrue(self.repository.save_image_enrichment(first, SIGLIP_MODEL, "1", "", "", ("mar",)))
+        self.assertTrue(self.repository.save_image_enrichment(second, "test-model", "1", "beach", "", ()))
+        person = self.repository.create_person("Synthetic Person")
+        folder = image.parent.relative_to(self.source.source_root).as_posix()
+        self.repository.link_person_to_folder(person.id, folder)
+        with self.repository.session() as connection:
+            connection.execute("INSERT INTO photo_manual_tags VALUES (?, 'picnic', 'manual')", (second.image_id,))
+
+        def visual_rows():
+            with closing(self.repository.connect()) as connection:
+                return connection.execute(
+                    "SELECT image_id, model, version FROM image_enrichment ORDER BY image_id, model, version"
+                ).fetchall()
+
+        original_rows = visual_rows()
+        self.assertEqual(scanner.scan(incremental=True).summary.unchanged_images, 2)
+        self.assertEqual(visual_rows(), original_rows)
+        scanner.scan()  # A full scan runs the update even when the identity is unchanged.
+        self.assertEqual(visual_rows(), original_rows)
+
+        image.write_bytes(original + b"replacement")
+        with patch.object(self.repository, "_replace_image_tags", side_effect=RuntimeError("test scan failure")):
+            with self.assertRaisesRegex(RuntimeError, "test scan failure"):
+                scanner.scan(incremental=True)
+        self.assertEqual(visual_rows(), original_rows)
+
+        scanner.scan(incremental=True)
+        self.assertEqual([tuple(row) for row in visual_rows()], [(second.image_id, "test-model", "1")])
+        self.assertEqual(self.repository.get_person_detail(person.id).folder_paths, (folder,))
+        with closing(self.repository.connect()) as connection:
+            self.assertEqual(
+                [tuple(row) for row in connection.execute("SELECT image_id, tag FROM photo_manual_tags")],
+                [(second.image_id, "picnic")],
+            )
+
+        image.write_bytes(original)
+        os.utime(image, ns=(stamp.st_atime_ns, stamp.st_mtime_ns))
+        scanner.scan(incremental=True)
+        self.assertFalse(self.repository.save_image_enrichment(first, "test-model", "1", "kite", "", ()))
+        self.assertEqual(SearchService(self.repository, include_enrichment=True).search_images("kite"), [])
+
+    def test_schema_upgrade_replaces_legacy_cleanup_and_preserves_rows_until_root_changes(self) -> None:
+        with self.repository.session() as connection:
+            connection.execute("DROP TRIGGER reset_image_enrichment")
+            connection.execute("""
+                CREATE TRIGGER reset_visual_curation
+                AFTER UPDATE OF photo_identity ON images
+                WHEN OLD.photo_identity IS NOT NEW.photo_identity
+                BEGIN
+                    DELETE FROM image_enrichment WHERE image_id = NEW.id
+                        AND model IN ('chromantis-mcp-visual', 'Xenova/siglip-base-patch16-224');
+                END
+            """)
+        candidate, = self.repository.list_enrichment_candidates(self.source.source_root, "test-model", "1", 1)
+        self.assertTrue(self.repository.save_image_enrichment(candidate, "test-model", "1", "kite", "", ()))
+        self.repository.init_schema()
+        self.repository.init_schema()
+        with closing(self.repository.connect()) as connection:
+            self.assertEqual(connection.execute("SELECT caption FROM image_enrichment").fetchone()[0], "kite")
+            self.assertIsNone(connection.execute(
+                "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'reset_visual_curation'"
+            ).fetchone())
+        archive = Path(self.source.source_root)
+        moved = archive.rename(archive.with_name("moved"))
+        ArchiveScanner(LocalArchiveSource(str(moved)), self.repository, PathParser()).scan(incremental=True)
+        with closing(self.repository.connect()) as connection:
+            self.assertIsNone(connection.execute("SELECT 1 FROM image_enrichment").fetchone())
 
     def test_enrichment_can_be_resumed_within_one_album(self) -> None:
         second = Path(self.source.source_root) / "2021/city/second.jpg"

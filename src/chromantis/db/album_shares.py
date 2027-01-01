@@ -6,6 +6,8 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from sqlite3 import Connection, OperationalError
 
+from chromantis.db.access_audit import record_event
+
 
 TOKEN_RE = re.compile(r"[A-Za-z0-9_-]{43}")
 
@@ -49,7 +51,9 @@ class AlbumShareStore:
                VALUES (?, ?, ?, ?, ?, ?, ?)""",
             (self.owner_chat_id, folder["id"], _digest(secret), expires_at, now.isoformat(), recipient, public),
         )
-        return self.get(int(result.lastrowid)), secret
+        share_id = int(result.lastrowid)
+        record_event(self.connection, "share_create", share_id=share_id, label=recipient, resource=folder["id"])
+        return self.get(share_id), secret
 
     def list(self, path: str | None = None) -> list[dict]:
         if self.owner_chat_id is None:
@@ -83,12 +87,21 @@ class AlbumShareStore:
         return dict(row, public=bool(row["public"]))
 
     def revoke(self, share_id: int) -> None:
+        share = self.connection.execute(
+            "SELECT folder_id, recipient FROM album_shares WHERE id = ? AND owner_chat_id = ?",
+            (share_id, self.owner_chat_id),
+        ).fetchone()
+        if share is None:
+            raise LookupError("Album share not found.")
         result = self.connection.execute(
             "DELETE FROM album_shares WHERE id = ? AND owner_chat_id = ?",
             (share_id, self.owner_chat_id),
         )
         if not result.rowcount:
             raise LookupError("Album share not found.")
+        record_event(
+            self.connection, "share_revoke", share_id=share_id, label=share["recipient"], resource=share["folder_id"],
+        )
 
     def resolve(
         self, secret: object, *, public_only: bool = False, record_activity: bool = True,
@@ -98,7 +111,7 @@ class AlbumShareStore:
             return None
         now = datetime.now(timezone.utc)
         row = self.connection.execute(
-            """SELECT s.id, f.folder_path AS path, album.title, album.event_date,
+            """SELECT s.id, s.folder_id, f.folder_path AS path, album.title, album.event_date,
                       album.year, album.place, album.note, s.expires_at, s.last_seen_at, s.public
                FROM album_shares s JOIN folders f ON f.id = s.folder_id
                JOIN album_metadata album ON album.id = f.id
@@ -127,22 +140,18 @@ class AlbumShareStore:
                 self.connection.execute(f"PRAGMA busy_timeout = {timeout}")
         return share
 
-    def contains_image(self, share: dict, path: str) -> bool:
+    def image(self, share: dict, identity: str) -> dict | None:
         row = self.connection.execute(
-            """SELECT 1 FROM images i JOIN folders f ON f.id = i.folder_id
-               WHERE i.file_path = ? AND f.folder_path = ?""",
-            (path, share["path"]),
+            "SELECT id, file_path FROM images WHERE folder_id = ? AND photo_identity = ?",
+            (share["folder_id"], identity),
         ).fetchone()
-        return row is not None
+        return dict(row) if row else None
 
     def images(self, share: dict, limit: int, offset: int) -> list[dict]:
         rows = self.connection.execute(
-            """SELECT i.file_path AS path, i.filename, f.folder_path, album.title,
-                      album.year
-               FROM images i JOIN folders f ON f.id = i.folder_id
-               JOIN album_metadata album ON album.id = f.id
-               WHERE f.folder_path = ? ORDER BY i.file_path LIMIT ? OFFSET ?""",
-            (share["path"], limit, offset),
+            """SELECT photo_identity AS identity, filename FROM images
+               WHERE folder_id = ? ORDER BY file_path LIMIT ? OFFSET ?""",
+            (share["folder_id"], limit, offset),
         )
         return [dict(row) for row in rows]
 

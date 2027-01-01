@@ -24,14 +24,16 @@ from typing import BinaryIO
 from urllib.parse import parse_qs, unquote, urlparse
 from zipfile import ZipFile
 
+from chromantis.api.activity import RequestActivity
 from chromantis.api.thumbnails import SOURCE_BYTES, ThumbnailCache
 from chromantis.app import ApplicationService, AuthOperationError
 from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
-from chromantis.app.places import list_album_places, list_places, parse_bbox
+from chromantis.app.places import create_place, link_album, list_album_places, list_places, parse_bbox, set_pin
 from chromantis.app.recall import RefinementError
 from chromantis.config import public_share_origin
-from chromantis.db.album_shares import AlbumShareStore
+from chromantis.db.access_audit import list_events
+from chromantis.db.album_shares import AlbumShareStore, TOKEN_RE
 from chromantis.db.family_access import FamilyRenewalDeferred, FamilySession, FamilySessionWriteDeferred, SESSION_SECONDS
 from chromantis.parsing.path_parser import normalize_text
 from chromantis.source.adapters import ArchiveReadLimit
@@ -57,6 +59,7 @@ OWNER_PATH = "/api/v1/owner"
 # API_CHAT_TOKENS excludes zero. Keep mobile grants separate from all chat owners.
 MOBILE_OWNER_ID = 0
 SHARED_ALBUM_PATH = "/api/v1/shared"
+SHARE_HEADER = "X-Chromantis-Share"
 
 PHOTO_EXPORT_PATH = "/api/v1/photo-export"
 EXPORT_BYTES = 16 * 1024 * 1024
@@ -110,20 +113,32 @@ def _dispatch(
     renew_family_session: bool = False,
     owner_mobile_token: str | None = None,
     public_origin: str | None = None,
+    share_secret: str | None = None,
+    private_grants: bool = True,
+    activity: RequestActivity | None = None,
 ) -> tuple[int, dict[str, object] | PhotoPayload]:
     try:
         parsed = urlparse(url)
     except ValueError:
         return 400, {"error": "Invalid request URL"}
     path = parsed.path
+    if activity is None:
+        activity = RequestActivity.private(method, url)
     if method == "GET" and path == "/api/v1/health":
         return 200, {"status": "ok"}
-    if method == "GET" and path.startswith(SHARED_ALBUM_PATH + "/"):
+    if path == SHARED_ALBUM_PATH or path.startswith(SHARED_ALBUM_PATH + "/"):
+        activity.credential("share", share_secret)
+        if (method != "GET" or auth_header or x_api_token or family_secret or not share_secret
+                or not TOKEN_RE.fullmatch(share_secret)):
+            return 404, {"error": "This album link is invalid, expired, or revoked."}
         try:
-            return _shared_album_route(path, params=parse_qs(parsed.query), app=app_service,
+            return _shared_album_route(path, share_secret, activity,
+                                       params=parse_qs(parsed.query, keep_blank_values=True), app=app_service,
                                        image_fetcher=image_fetcher, thumbnails=thumbnails)
         except ValueError as error:
             return 400, {"error": str(error)}
+    if share_secret is not None:
+        return 403, {"error": "Use the shared album viewer."}
     scheme, _, credential = (auth_header or "").partition(" ")
     supplied = credential if scheme.lower() == "bearer" else None
 
@@ -146,25 +161,36 @@ def _dispatch(
     if (family_secret is None and chat_id is None and (api_token or api_chat_tokens)
             and not mobile_owner and not (api_token and accepts(api_token))):
         return 401, {"error": "Unauthorized"}
+    if mobile_owner:
+        activity.actor = "owner"
+    elif chat_id is not None:
+        activity.actor = "chat"
+    elif api_token and accepts(api_token):
+        activity.actor = "api"
 
     try:
         params = parse_qs(
             parsed.query, keep_blank_values=path in {
                 PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH, VISUAL_TAGS_PATH, VISUAL_IMAGES_PATH, "/api/v1/places",
-                ALBUM_PLACES_PATH, PHOTO_SEARCH_PATH, "/api/v1/folders",
+                ALBUM_PLACES_PATH, PHOTO_SEARCH_PATH, "/api/v1/folders", f"{OWNER_PATH}/places",
+                f"{OWNER_PATH}/activity",
             },
         )
         if path == "/api/v1/folders":
             # Existing timeline clients send empty optional fields. Exact selectors must fail closed.
             params = {k: v for k, v in params.items() if k in {"place_label", "place_id"} or v != [""]}
+        activity.indexed_path(params.get("path", [None])[0] or (body or {}).get("path") or (body or {}).get("album"))
         session = None
         if family_secret is not None:
+            activity.actor = "device"
+            activity.credential("session", family_secret)
             if api_token or api_chat_tokens:
                 session = app_service.family_access.resolve(
-                    family_secret, record_activity=True, renew_session=renew_family_session,
+                    family_secret, record_activity=True, renew_session=renew_family_session, allow_grants=private_grants,
                 )
             if session is None:
                 return 401, {"error": "La sesión familiar ha caducado."}
+            activity.grant_id, activity.device_id, activity.label = session.grant_id, session.id, session.label
         if method == "GET":
             if path == "/api/v1/years" and params.get("covers") == ["1"]:
                 if session is None and chat_id is None and not (api_token and accepts(api_token)):
@@ -208,12 +234,7 @@ def _dispatch(
                         "items": [asdict(item) for item in items[:limit]], "filters": filters,
                         "next_offset": offset + limit if len(items) > limit else None,
                     }
-                if set(params) - {"bbox", "after", "limit"} or any(len(value) != 1 for value in params.values()):
-                    raise ValueError("Use one bbox, after and limit parameter at most.")
-                return 200, list_places(
-                    app_service.repository, bbox=parse_bbox(params["bbox"][0]) if "bbox" in params else None,
-                    after=int(params.get("after", ["0"])[0]), limit=int(params.get("limit", ["50"])[0]),
-                )
+                return 200, _place_directory(app_service, params)
             if path == "/api/v1/image":
                 return _read_image(params.get("path", [""])[0], app_service, image_fetcher)
             if path == "/api/v1/thumbnail":
@@ -252,6 +273,7 @@ def _dispatch(
                 return 503, {"error": "Manual indexing is unavailable."}
             try:
                 scan_id = start_index_scan()
+                activity.resource = scan_id
             except ScanBusy as exc:
                 return 409, {"error": str(exc)}
             except (OSError, RuntimeError, sqlite3.Error):
@@ -274,7 +296,18 @@ def _dispatch(
                 return 401, {"error": "An owner credential is required"}
             try:
                 if owner_route:
-                    return _owner_route(method, path, app_service, owner, body or {}, params, thumbnails, public_origin)
+                    if path == f"{OWNER_PATH}/grants" and method == "POST" and not private_grants:
+                        return 403, {"error": "Configura y utiliza la dirección HTTPS privada de la biblioteca."}
+                    result = _owner_route(method, path, app_service, owner, body or {}, params, thumbnails, public_origin)
+                    if result[0] < 400:
+                        activity.actor = "owner"
+                        if path == f"{OWNER_PATH}/dashboard":
+                            result[1]["item"]["private_enrollment"] = private_grants
+                        if activity.action == "place_create":
+                            activity.resource = result[1]["item"]["id"]
+                        elif activity.action == "place_pin":
+                            activity.resource = _positive_id(path.rpartition("/")[2])
+                    return result
                 return _album_share_route(method, path, app_service, owner, body or {}, params, public_origin)
             except sqlite3.Error:
                 return 503, {"error": "Owner operations are temporarily unavailable."}
@@ -386,9 +419,9 @@ def _auth_route(
             if type(ttl_days) is not int:
                 raise ValueError("ttl_days must be an integer.")
             return 201, {"item": asdict(app_service.create_invite(role, chat_id, ttl_days))}
-    if method == "DELETE" and resource == "/api/v1/admin/invites" and key:
-        code = unquote(key)
-        return 200, {"item": asdict(app_service.revoke_invite(code, chat_id))}
+    if method == "POST" and path == "/api/v1/admin/invites/revoke" and set(body) == {"code"}:
+        app_service.revoke_invite(_text(body, "code"), chat_id)
+        return 200, {"revoked": True}
     if path.startswith("/api/v1/admin/people"):
         return _people_admin_route(method, path, app_service, chat_id, body, params)
     return 404, {"error": "Not found"}
@@ -460,12 +493,70 @@ def _owner_shares(app: ApplicationService, chat_id: int, *, write: bool = False)
         yield AlbumShareStore(connection, MOBILE_OWNER_ID)
 
 
+def _place_directory(app: ApplicationService, params: dict[str, list[str]]) -> dict:
+    if set(params) - {"bbox", "after", "limit"} or any(len(value) != 1 for value in params.values()):
+        raise ValueError("Use one bbox, after and limit parameter at most.")
+    return list_places(
+        app.repository, bbox=parse_bbox(params["bbox"][0]) if "bbox" in params else None,
+        after=int(params.get("after", ["0"])[0]), limit=int(params.get("limit", ["50"])[0]),
+    )
+
+
+def _owner_place_route(
+    method: str, path: str, app: ApplicationService, body: dict[str, object], params: dict[str, list[str]],
+) -> tuple[int, dict]:
+    directory = f"{OWNER_PATH}/places"
+    if method == "GET" and path == directory:
+        return 200, _place_directory(app, params)
+    if params:
+        raise ValueError("Send place changes in the request body.")
+    if method == "POST" and path == directory:
+        if set(body) != {"name", "latitude", "longitude"}:
+            raise ValueError("Choose a name and confirm both coordinates, or leave both null.")
+        place_id = create_place(app.repository, _text(body, "name"), body["latitude"], body["longitude"])
+        return 201, {"item": {"id": place_id}}
+    if method == "PATCH" and path.rpartition("/")[0] == directory:
+        if set(body) != {"latitude", "longitude"}:
+            raise ValueError("Confirm both coordinates, or explicitly clear both.")
+        set_pin(app.repository, _positive_id(path.rpartition("/")[2]), body["latitude"], body["longitude"])
+        return 200, {"ok": True}
+    if method == "POST" and path == f"{OWNER_PATH}/album-place":
+        place_id = body.get("place_id")
+        if set(body) != {"path", "place_id"} or (
+            place_id is not None and (type(place_id) is not int or not 1 <= place_id < 2**63)
+        ):
+            raise ValueError("Choose an album and a registered place, or null to unlink.")
+        link_album(app.repository, _text(body, "path"), place_id)
+        return 200, {"ok": True}
+    return 404, {"error": "Not found"}
+
+
 def _owner_route(
     method: str, path: str, app: ApplicationService, chat_id: int,
     body: dict[str, object], params: dict[str, list[str]], thumbnails: ThumbnailCache | None, public_origin: str | None,
 ) -> tuple[int, dict[str, object]]:
     if chat_id != MOBILE_OWNER_ID and app.resolve_principal(chat_id).role != "owner":
         return 403, {"error": "An owner credential is required."}
+    if path in {f"{OWNER_PATH}/places", f"{OWNER_PATH}/album-place"} or path.startswith(f"{OWNER_PATH}/places/"):
+        return _owner_place_route(method, path, app, body, params)
+    if method == "GET" and path == f"{OWNER_PATH}/activity":
+        if set(params) - {"before", "limit"} or any(len(values) != 1 for values in params.values()):
+            raise ValueError("Choose one activity cursor and page size.")
+        before = _positive_id(params["before"][0]) if "before" in params else None
+        limit = int(params.get("limit", ["50"])[0])
+        if not 1 <= limit <= 100:
+            raise ValueError("Choose a page of 1–100 events.")
+        with app.repository.session() as connection:
+            return 200, list_events(connection, before=before, limit=limit)
+    if method == "POST" and path == f"{OWNER_PATH}/grants":
+        if params or set(body) != {"label", "max_devices"}:
+            raise ValueError("Provide a person label and maximum number of devices.")
+        grant, code = app.family_access.create_grant(_text(body, "label"), body["max_devices"])
+        return 201, {"item": {**grant, "code": code}}
+    if method == "DELETE" and path.rpartition("/")[0] == f"{OWNER_PATH}/grants":
+        if app.family_access.revoke_grant(_positive_id(path.rpartition("/")[2])):
+            return 200, {"deleted": True}
+        return 404, {"error": "Grant not found."}
     if method == "GET" and path == f"{OWNER_PATH}/albums":
         name = params.get("name", [""])[0].strip()
         offset = int(params.get("offset", ["0"])[0])
@@ -486,6 +577,7 @@ def _owner_route(
                 "photo_count": connection.execute("SELECT COUNT(*) FROM images").fetchone()[0],
                 "album_count": connection.execute("SELECT COUNT(*) FROM folders").fetchone()[0],
                 "access": app.family_access.list(connection=connection), "shares": shares.list(),
+                "grants": app.family_access.list_grants(connection=connection),
             }}
     if method == "POST" and path == f"{OWNER_PATH}/invitations":
         label = _text(body, "label")
@@ -514,8 +606,19 @@ def _album_share_route(
         with _owner_shares(app, chat_id, write=method in {"POST", "DELETE"}) as shares:
             if not suffix and method == "GET":
                 album_path = params.get("path", [None])[0]
-                return 200, {"items": shares.list(album_path)}
+                return 200, {"items": shares.list(album_path), "public_origin": public_origin}
             if not suffix and method == "POST":
+                if params or set(body) - {"path", "ttl_days", "recipient", "public", "link_version"}:
+                    raise ValueError("Provide only an album, audience, recipient and expiry.")
+                # Legacy Android expects a secret in the URL path and cannot
+                # deliver fragment links. Reject before creating a live grant.
+                if chat_id == MOBILE_OWNER_ID or "link_version" in body:
+                    if type(body.get("link_version")) is not int or body["link_version"] != 2:
+                        raise ValueError("Actualiza Chromantis para crear enlaces de álbum.")
+                if chat_id == MOBILE_OWNER_ID and (
+                    set(body) != {"path", "ttl_days", "recipient", "public", "link_version"} or not body["recipient"]
+                ):
+                    raise ValueError("Choose who can open the link, its recipient and its expiry.")
                 public = body.get("public", False)
                 if public is True and (not public_origin or "ttl_days" not in body):
                     raise ValueError("Public links require PUBLIC_SHARE_ORIGIN and ttl_days.")
@@ -523,7 +626,7 @@ def _album_share_route(
                     _text(body, "path"), body.get("ttl_days", 7), body.get("recipient"), public=public,
                 )
                 return 201, {"item": {
-                    **item, "url": f"/share/{secret}",
+                    **item, "url": f"/share/#{secret}" if public else f"/share/private/#{secret}",
                     "public_url": f"{public_origin}/share/#{secret}" if public else None,
                 }}
             share_id = _positive_id(suffix.removeprefix("/"))
@@ -536,39 +639,45 @@ def _album_share_route(
 
 
 def _shared_album_route(
-    path: str, params: dict[str, list[str]], app: ApplicationService,
+    path: str, secret: str, activity: RequestActivity, params: dict[str, list[str]], app: ApplicationService,
     image_fetcher: Callable[[str], bytes] | None, thumbnails: ThumbnailCache | None,
 ) -> tuple[int, dict[str, object] | PhotoPayload]:
-    parts = path.removeprefix(SHARED_ALBUM_PATH + "/").split("/")
-    secret = parts[0]
+    suffix = path.removeprefix(SHARED_ALBUM_PATH)
+    if suffix not in {"", "/image", "/thumbnail"}:
+        return 404, {"error": "Not found"}
+    allowed = {"id"} if suffix else {"limit", "offset"}
+    if set(params) - allowed or any(len(values) != 1 for values in params.values()):
+        raise ValueError("Invalid shared album request.")
     with app.album_share(secret) as (shares, share):
         if share is None:
             return 404, {"error": "This album link is invalid, expired, or revoked."}
-        if len(parts) == 1:
+        activity.share_id = share["id"]
+        if not suffix:
+            activity.resource = share["folder_id"]
             limit = _bounded_limit(params.get("limit", ["30"])[0], default=30)
             offset = _optional_int(params.get("offset", ["0"])[0]) or 0
             if not 0 <= offset < 2**63:
                 raise ValueError("Invalid offset.")
-            items = shares.images(share, limit, offset)
+            items = shares.images(share, limit + 1, offset)
             return 200, {
                 "item": {
                     key: share[key]
                     for key in ("title", "event_date", "year", "place", "note", "expires_at")
                 },
-                "items": items,
+                "items": items[:limit],
                 "offset": offset,
-                "has_more": len(items) == limit,
+                "has_more": len(items) > limit,
                 "thumbnails": thumbnails is not None,
             }
-        image_path = params.get("path", [""])[0]
-        if not shares.contains_image(share, image_path):
+        image = shares.image(share, params.get("id", [""])[0])
+        if not image:
             return 404, {"error": "Image not found in this shared album."}
+        activity.resource = image["id"]
+        image_path = image["file_path"]
     # Release the activity write before fetching an original or rendering a thumbnail.
-    if parts[1:] == ["image"]:
+    if suffix == "/image":
         return _read_image(image_path, app, image_fetcher)
-    if parts[1:] == ["thumbnail"]:
-        return _read_thumbnail(image_path, app, thumbnails)
-    return 404, {"error": "Not found"}
+    return _read_thumbnail(image_path, app, thumbnails)
 
 
 def _album_review_route(
@@ -1131,6 +1240,7 @@ def make_api_handler(
         def parse_request(self) -> bool:
             if not super().parse_request():
                 return False
+            self.activity = RequestActivity.private(self.command, self.path)
             hosts = self.headers.get_all("Host", [])
             loopback_peer = ip_address(self.client_address[0]).is_loopback
             forwarded = self.headers.get_all("X-Forwarded-Proto")
@@ -1154,7 +1264,11 @@ def make_api_handler(
             origin = f"https://{hosts[0].lower().removesuffix(':443')}"
             credentials = self.headers.get_all("Authorization", []) + self.headers.get_all("X-API-Token", [])
             addresses = self.headers.get_all("X-Forwarded-For", [])
+            self.private_grants = (
+                not family_only and secure and origin == owner_private_origin
+            )
             if (public_origin == origin or (not family_only and "Tailscale-Funnel-Request" in self.headers)
+                    or len(self.headers.get_all(SHARE_HEADER, [])) > 1
                     or len(credentials) > 1 or (credentials and (
                 (owner_private_origin and (not secure or origin != owner_private_origin))
                 or (owner_vpn_login and (
@@ -1178,19 +1292,18 @@ def make_api_handler(
 
         def do_GET(self) -> None:  # noqa: N802
             request_path = self.path.partition("?")[0]
-            # Keep legacy links on private family installations only. Public
-            # deployments must use the guest renderer for shared albums.
-            if family_only and (public_origin or "Tailscale-Funnel-Request" in self.headers):
+            # Only the private listener serves original-bearing private links.
+            if family_only:
                 try:
                     path = urlparse(self.path).path
                 except ValueError:
                     self._write_json(400, {"error": "Invalid request URL"})
                     return
-                if path.startswith(("/share/", SHARED_ALBUM_PATH + "/")):
+                if path == SHARED_ALBUM_PATH or path.startswith(("/share/", SHARED_ALBUM_PATH + "/")):
                     self._write_json(404, {"error": "Not found"})
                     return
             asset = UI_FILES.get(request_path)
-            if asset is None and request_path.startswith("/share/"):
+            if request_path == "/share/private/" or re.fullmatch(r"/share/[A-Za-z0-9_-]{43}", request_path):
                 asset = UI_FILES["/"]
             if asset:
                 filename, media_type = asset
@@ -1223,6 +1336,13 @@ def make_api_handler(
 
         def _handle(self, body: dict[str, object] | None = None) -> None:
             family_secret = self._family_secret()
+            if SHARE_HEADER in self.headers and (
+                self.command != "GET" or self.path.split("?", 1)[0] not in {
+                    SHARED_ALBUM_PATH, f"{SHARED_ALBUM_PATH}/thumbnail", f"{SHARED_ALBUM_PATH}/image",
+                }
+            ):
+                self._write_json(403, {"error": "Use the shared album viewer."})
+                return
             if self.path == FAMILY_SESSION_PATH and self.command in {"POST", "DELETE"}:
                 self._handle_family_session(body or {}, family_secret)
                 return
@@ -1263,6 +1383,9 @@ def make_api_handler(
                 export_reader,
                 owner_mobile_token=owner_mobile_token,
                 public_origin=public_origin,
+                share_secret=self.headers.get(SHARE_HEADER),
+                private_grants=self.private_grants,
+                activity=self.activity,
                 renew_family_session=(
                     self.command == "GET" and self.external_scheme == "https"
                     and self.headers.get_all(FAMILY_RENEWAL_HEADER) == ["1"]
@@ -1300,11 +1423,26 @@ def make_api_handler(
                 if not (api_token or api_chat_tokens):
                     self._write_json(403, {"error": "El acceso familiar requiere proteger primero el archivo."})
                     return
-                if family_secret and app_service.family_access.resolve(family_secret):
+                if family_secret and app_service.family_access.resolve(family_secret, allow_grants=self.private_grants):
                     self._write_json(409, {"error": "Cierra la sesión familiar actual para usar otro código."})
                     return
+                device = body.get("device_label")
+                if set(body) - {"code", "device_label"} or ("device_label" in body and (
+                    not isinstance(device, str) or not device.isprintable() or not 1 <= len(device.strip()) <= 80
+                )):
+                    self._write_json(400, {"error": "Indica un nombre de dispositivo de 1 a 80 caracteres."})
+                    return
+                if device is not None and not self.private_grants:
+                    self._write_json(403, {"error": "Vincula el dispositivo en la dirección HTTPS privada."})
+                    return
+                if device is not None:
+                    self.activity.action = "grant_redeem"
+                elif not body.get("code"):
+                    # The app checks cookie origin enforcement with an empty code.
+                    self.activity.action = None
+                self.activity.credential("grant" if device is not None else "invite", body.get("code"))
                 try:
-                    secret = app_service.family_access.redeem(body.get("code"))
+                    secret = app_service.family_access.redeem(body.get("code"), device_label=device)
                 except FamilySessionWriteDeferred:
                     self._write_json(503, {
                         "error": "El servidor está ocupado. Vuelve a intentarlo con el mismo código.",
@@ -1312,13 +1450,17 @@ def make_api_handler(
                     })
                     return
                 if secret is None:
-                    self._write_json(401, {"error": "El código es incorrecto, ya se usó o ha caducado."})
+                    self._write_json(401, {"error": (
+                        "No se pudo vincular. Comprueba el código, el plazo y el límite de dispositivos."
+                        if device is not None else
+                        "La invitación de un solo uso no es válida, se usó o caducó."
+                    )})
                     return
                 cookie = self._family_cookie(secret, SESSION_SECONDS)
             else:
                 if family_secret:
                     try:
-                        app_service.family_access.sign_out(family_secret)
+                        app_service.family_access.sign_out(family_secret, allow_grants=self.private_grants)
                     except FamilySessionWriteDeferred:
                         self._write_json(503, {
                             "error": "El servidor está ocupado. Vuelve a pulsar Cerrar sesión en unos instantes.",
@@ -1329,6 +1471,7 @@ def make_api_handler(
             self._write_json(200, {"ok": True}, cookie)
 
         def _renew_family_session(self, body: dict[str, object], family_secret: str | None) -> None:
+            self.activity.credential("session", family_secret)
             if self.external_scheme != "https" or not self._same_origin_family_request():
                 self._write_json(403, {"error": "La renovación requiere el mismo origen HTTPS."})
                 return
@@ -1339,7 +1482,7 @@ def make_api_handler(
             if (family_secret and (api_token or api_chat_tokens)
                     and "Authorization" not in self.headers and "X-API-Token" not in self.headers):
                 try:
-                    max_age = app_service.family_access.renew_cookie(family_secret)
+                    max_age = app_service.family_access.renew_cookie(family_secret, allow_grants=self.private_grants)
                 except FamilyRenewalDeferred:
                     self._write_json(503, {"error": "La renovación está pendiente. Vuelve a intentarlo."})
                     return
@@ -1371,6 +1514,8 @@ def make_api_handler(
         def _write(
             self, status_code: int, body: bytes | BinaryIO, content_type: str, cookie: str | None = None,
         ) -> None:
+            if isinstance(getattr(self, "activity", None), RequestActivity):
+                self.activity.finish(app_service.repository, status_code)
             if isinstance(body, bytes):
                 length = len(body)
             else:

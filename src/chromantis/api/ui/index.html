@@ -48,8 +48,11 @@
         <details id="family-sign-in" lang="es">
           <summary>Acceso familiar</summary>
           <form id="family-login-form">
-            <label for="family-code">Código de invitación</label>
-            <input id="family-code" type="password" autocomplete="off" required maxlength="43">
+            <label for="family-device">Nombre de este dispositivo</label>
+            <input id="family-device" autocomplete="off" maxlength="80" placeholder="Ej. Tableta">
+            <label for="family-code">Acceso a la biblioteca o invitación de un solo uso</label>
+            <input id="family-code" type="password" autocomplete="off" required maxlength="1024">
+            <p>En la red privada, pega el mensaje completo. El nombre es obligatorio para vincular varios dispositivos.</p>
             <button class="primary" type="submit">Entrar</button>
             <p id="family-login-error" class="message" role="alert"></p>
           </form>

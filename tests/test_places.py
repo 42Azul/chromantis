@@ -129,7 +129,8 @@ class PlacesTests(unittest.TestCase):
         self.assertEqual(self.request("/api/v1/places?limit=101")[0], 400)
         with self.app.owner_album_shares(1, write=True) as shares:
             _, share_secret = shares.create(FIRST, 1)
-        status, shared = self.request(f"/api/v1/shared/{share_secret}", token=None)
+        status, shared = _dispatch("GET", "/api/v1/shared", self.app, "fixture", (), None, None,
+                                   share_secret=share_secret)
         self.assertEqual(status, 200)
         self.assertEqual(shared["item"]["place"], "Madrid")
         self.assertNotIn("latitude", shared["item"])

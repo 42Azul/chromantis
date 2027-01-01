@@ -101,8 +101,10 @@ class DatabaseBackupTests(unittest.TestCase):
         photo_query = urlencode({"path": f"{ALBUM}/{self.photo.name}"})
         route = f"/api/v1/image?{photo_query}"
         with serve(ApiServer(("127.0.0.1", 0), handler)) as server:
-            def request(path, *, session=None, code=None):
+            def request(path, *, session=None, code=None, share=None):
                 headers = {"X-Forwarded-Proto": "https"}
+                if share:
+                    headers["X-Chromantis-Share"] = share
                 if session is not None:
                     headers["Cookie"] = f"chromantis_family={session}"
                 if code is not None:
@@ -116,7 +118,12 @@ class DatabaseBackupTests(unittest.TestCase):
 
             self.assertEqual(request(route, session=saved_session)[0], 401)
             self.assertEqual(request("/api/v1/family/session", code=unused_code)[0], 401)
-            self.assertEqual(request(f"/api/v1/shared/{album_link}/image?{photo_query}")[0], 404)
+            with restored.repository.session() as connection:
+                identity = connection.execute(
+                    "SELECT photo_identity FROM images WHERE file_path = ?", (f"{ALBUM}/{self.photo.name}",)
+                ).fetchone()[0]
+            shared_photo = f"/api/v1/shared/image?id={identity}"
+            self.assertEqual(request(shared_photo, share=album_link)[0], 404)
 
             _, fresh_code = restored.family_access.invite("Device after recovery")
             status, _, cookie = request("/api/v1/family/session", code=fresh_code)
@@ -126,7 +133,14 @@ class DatabaseBackupTests(unittest.TestCase):
 
             with restored.owner_album_shares(10, write=True) as shares:
                 _, fresh_link = shares.create(ALBUM, 7)
-            self.assertEqual(request(f"/api/v1/shared/{fresh_link}/image?{photo_query}")[:2],
+            # The family-only listener never serves private, original-bearing links.
+            self.assertEqual(request(shared_photo, share=fresh_link)[0], 404)
+            server.RequestHandlerClass = make_api_handler(
+                restored, api_token="synthetic-restore-api", trust_local_proxy=True,
+                image_fetcher=source.read_bytes,
+            )
+            self.assertEqual(request(shared_photo, share=album_link)[0], 404)
+            self.assertEqual(request(shared_photo, share=fresh_link)[:2],
                              (200, self.original))
 
         self.assertEqual(verify_backup(backup), summary)

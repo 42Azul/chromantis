@@ -1,6 +1,60 @@
 from __future__ import annotations
 
-SCHEMA_SQL = """
+ACCESS_AUDIT_TABLE_SQL = """
+CREATE TABLE IF NOT EXISTS access_audit (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    action TEXT NOT NULL,
+    outcome TEXT NOT NULL,
+    actor TEXT NOT NULL,
+    grant_id INTEGER,
+    device_id INTEGER,
+    share_id INTEGER,
+    label TEXT,
+    resource INTEGER,
+    album_id INTEGER,
+    history_group TEXT NOT NULL CHECK (history_group IN
+        ('lifecycle', 'owner', 'denial', 'unknown', 'read', 'preview'))
+)
+"""
+ACCESS_AUDIT_INDEX_SQL = """
+CREATE INDEX IF NOT EXISTS idx_access_audit_group ON access_audit(history_group, id DESC)
+"""
+
+# Separate, short-lived denial lookup. These rows can never authorize a request.
+# Install the triggers only after upgrading older family_access tables.
+RETIRED_ACCESS_TRIGGERS = (
+    """CREATE TRIGGER IF NOT EXISTS retire_album_link AFTER DELETE ON album_shares
+       BEGIN
+           INSERT OR REPLACE INTO retired_access (digest, kind, share_id)
+           VALUES (OLD.secret_hash, 'share', OLD.id);
+       END""",
+    """CREATE TRIGGER IF NOT EXISTS retire_family_device AFTER DELETE ON family_access
+       BEGIN
+           INSERT OR REPLACE INTO retired_access (digest, kind, grant_id, device_id)
+           VALUES (OLD.secret_hash, OLD.kind, OLD.grant_id, OLD.id);
+       END""",
+    """CREATE TRIGGER IF NOT EXISTS retire_invitation AFTER UPDATE OF secret_hash ON family_access
+       WHEN OLD.kind = 'invite' AND OLD.secret_hash IS NOT NEW.secret_hash
+       BEGIN
+           INSERT OR REPLACE INTO retired_access (digest, kind, device_id)
+           VALUES (OLD.secret_hash, 'invite', OLD.id);
+       END""",
+    """CREATE TRIGGER IF NOT EXISTS retire_closed_grant AFTER UPDATE OF secret_hash ON family_grants
+       WHEN OLD.secret_hash IS NOT NULL AND NEW.secret_hash IS NULL
+       BEGIN
+           INSERT OR REPLACE INTO retired_access (digest, kind, grant_id)
+           VALUES (OLD.secret_hash, 'grant', OLD.id);
+       END""",
+    """CREATE TRIGGER IF NOT EXISTS retire_revoked_grant AFTER DELETE ON family_grants
+       WHEN OLD.secret_hash IS NOT NULL
+       BEGIN
+           INSERT OR REPLACE INTO retired_access (digest, kind, grant_id)
+           VALUES (OLD.secret_hash, 'grant', OLD.id);
+       END""",
+)
+
+SCHEMA_SQL = f"""
 PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS folders (
@@ -133,13 +187,23 @@ CREATE TABLE IF NOT EXISTS album_tag_decisions (
     PRIMARY KEY (folder_id, origin, label)
 );
 
+CREATE TABLE IF NOT EXISTS family_grants (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    label TEXT NOT NULL,
+    secret_hash TEXT UNIQUE,
+    expires_at TEXT NOT NULL,
+    max_devices INTEGER NOT NULL CHECK (max_devices BETWEEN 1 AND 10),
+    issued_devices INTEGER NOT NULL DEFAULT 0 CHECK (issued_devices BETWEEN 0 AND max_devices)
+);
+
 CREATE TABLE IF NOT EXISTS family_access (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     label TEXT NOT NULL,
     secret_hash TEXT NOT NULL UNIQUE,
     kind TEXT NOT NULL CHECK (kind IN ('invite', 'session')),
     expires_at TEXT NOT NULL,
-    last_seen_at TEXT
+    last_seen_at TEXT,
+    grant_id INTEGER REFERENCES family_grants(id) ON DELETE CASCADE
 );
 
 CREATE TABLE IF NOT EXISTS album_shares (
@@ -153,6 +217,31 @@ CREATE TABLE IF NOT EXISTS album_shares (
     public INTEGER NOT NULL DEFAULT 0 CHECK (public IN (0, 1)),
     last_seen_at TEXT
 );
+
+{ACCESS_AUDIT_TABLE_SQL};
+{ACCESS_AUDIT_INDEX_SQL};
+CREATE INDEX IF NOT EXISTS idx_access_audit_album ON access_audit(album_id);
+CREATE INDEX IF NOT EXISTS idx_access_audit_grant ON access_audit(grant_id, action, id DESC);
+CREATE INDEX IF NOT EXISTS idx_access_audit_share ON access_audit(share_id, action, id DESC);
+CREATE TRIGGER IF NOT EXISTS clear_access_album AFTER DELETE ON folders
+BEGIN
+    UPDATE access_audit SET album_id = NULL WHERE album_id = OLD.id;
+END;
+
+CREATE TABLE IF NOT EXISTS retired_access (
+    digest TEXT PRIMARY KEY NOT NULL,
+    kind TEXT NOT NULL,
+    grant_id INTEGER,
+    device_id INTEGER,
+    share_id INTEGER,
+    retired_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TRIGGER IF NOT EXISTS prune_retired_access AFTER INSERT ON retired_access
+BEGIN
+    DELETE FROM retired_access
+    WHERE retired_at <= datetime('now', '-7 days')
+       OR rowid <= (SELECT rowid FROM retired_access ORDER BY rowid DESC LIMIT 1 OFFSET 1000);
+END;
 
 CREATE TABLE IF NOT EXISTS image_tags (
     image_id INTEGER NOT NULL REFERENCES images(id) ON DELETE CASCADE,
@@ -286,13 +375,12 @@ BEGIN
 END
 """
 
-RESET_VISUAL_CURATION_SQL = """
-CREATE TRIGGER IF NOT EXISTS reset_visual_curation
+RESET_IMAGE_ENRICHMENT_SQL = """
+CREATE TRIGGER IF NOT EXISTS reset_image_enrichment
 AFTER UPDATE OF photo_identity ON images
 WHEN OLD.photo_identity IS NOT NEW.photo_identity
 BEGIN
-    DELETE FROM image_enrichment WHERE image_id = NEW.id
-        AND model IN ('chromantis-mcp-visual', 'Xenova/siglip-base-patch16-224');
+    DELETE FROM image_enrichment WHERE image_id = NEW.id;
 END
 """
 

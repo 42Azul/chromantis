@@ -2,12 +2,15 @@ from __future__ import annotations
 import json
 import secrets
 import sqlite3
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager, nullcontext
 from dataclasses import asdict, dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from chromantis.db.schema import ALBUM_METADATA_VIEW_SQL, RESET_PHOTO_ANNOTATIONS_SQL, RESET_VISUAL_CURATION_SQL, SCHEMA_SQL
+from chromantis.db.schema import (
+    ALBUM_METADATA_VIEW_SQL, RESET_IMAGE_ENRICHMENT_SQL, RESET_PHOTO_ANNOTATIONS_SQL,
+    RETIRED_ACCESS_TRIGGERS, SCHEMA_SQL,
+)
 from chromantis.parsing.path_parser import ParsedImageRecord, normalize_text
 
 
@@ -115,6 +118,7 @@ class EnrichmentCandidate:
     source_root: str
     modified_at: str | None
     size: int | None
+    photo_identity: str | None = None
 
 
 class Repository:
@@ -136,7 +140,7 @@ class Repository:
         return connection
 
     def init_schema(self) -> None:
-        with self.connect() as connection:
+        with closing(self.connect()) as connection, connection:
             connection.executescript(SCHEMA_SQL)
             connection.execute("BEGIN IMMEDIATE")
             self._migrate_schema(connection)
@@ -144,9 +148,8 @@ class Repository:
 
     @contextmanager
     def session(self):
-        with self.connect() as connection:
+        with closing(self.connect()) as connection, connection:
             yield connection
-            connection.commit()
 
     def _existing_or_session(self, connection: sqlite3.Connection | None):
         return nullcontext(connection) if connection is not None else self.session()
@@ -606,7 +609,7 @@ class Repository:
                 connection,
                 action="create_invite",
                 target_type="invite",
-                target_id=code,
+                target_id=created_at.isoformat(),
                 actor_chat_id=created_by_chat_id,
                 details={
                     "role": role,
@@ -668,7 +671,7 @@ class Repository:
                 connection,
                 action="redeem_invite",
                 target_type="invite",
-                target_id=code.strip(),
+                target_id=row["created_at"],
                 actor_chat_id=chat_id,
                 details={"role": row["role"], "username": username, "first_name": first_name},
             )
@@ -743,7 +746,7 @@ class Repository:
                 connection,
                 action="revoke_invite",
                 target_type="invite",
-                target_id=stripped,
+                target_id=row["created_at"],
                 actor_chat_id=actor_chat_id,
                 details={},
             )
@@ -894,7 +897,7 @@ class Repository:
         with self.connect() as connection:
             rows = connection.execute(
                 f"""
-                SELECT i.id, i.file_path, f.ftp_root_path, i.ftp_modified_at, i.file_size
+                SELECT i.id, i.file_path, f.ftp_root_path, i.ftp_modified_at, i.file_size, i.photo_identity
                 FROM images i
                 JOIN folders f ON f.id = i.folder_id
                 LEFT JOIN image_enrichment e
@@ -1002,7 +1005,7 @@ class Repository:
                 )
                 SELECT i.id, ?, ?, f.ftp_root_path, i.ftp_modified_at, i.file_size, ?, ?, ?, ?, ?, ?
                 FROM images i JOIN folders f ON f.id = i.folder_id
-                WHERE i.id = ? AND i.file_path = ? AND f.ftp_root_path = ?
+                WHERE i.id = ? AND i.file_path = ? AND f.ftp_root_path = ? AND i.photo_identity = ?
                   AND i.ftp_modified_at IS ? AND i.file_size IS ?
                 ON CONFLICT(image_id, model, version) DO UPDATE SET
                     source_root = excluded.source_root, source_modified_at = excluded.source_modified_at,
@@ -1018,7 +1021,7 @@ class Repository:
                 (
                     model, version, caption, ocr_text, json.dumps(object_tags), searchable_text,
                     datetime.now(timezone.utc).isoformat(), error, candidate.image_id, candidate.path,
-                    candidate.source_root, candidate.modified_at, candidate.size,
+                    candidate.source_root, candidate.photo_identity, candidate.modified_at, candidate.size,
                 ),
             )
         return bool(result.rowcount)
@@ -1573,6 +1576,18 @@ class Repository:
                 connection.execute(f"ALTER TABLE album_shares ADD COLUMN {column} TEXT")
         if not self._has_column(connection, "family_access", "last_seen_at"):
             connection.execute("ALTER TABLE family_access ADD COLUMN last_seen_at TEXT")
+        if not self._has_column(connection, "family_access", "grant_id"):
+            connection.execute(
+                "ALTER TABLE family_access ADD COLUMN grant_id INTEGER REFERENCES family_grants(id) ON DELETE CASCADE"
+            )
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_family_access_grant ON family_access(grant_id)")
+        for trigger in RETIRED_ACCESS_TRIGGERS:
+            connection.execute(trigger)
+        # Older versions recorded Telegram invitation codes as target IDs.
+        connection.execute(
+            """UPDATE audit_events SET target_id = 'redacted'
+               WHERE target_type = 'invite' AND target_id GLOB '[0-9][0-9][0-9][0-9][0-9][0-9]'"""
+        )
         if not self._has_column(connection, "images", "photo_identity"):
             connection.execute("ALTER TABLE images ADD COLUMN photo_identity TEXT")
         if not self._has_column(connection, "images", "photo_known_modified_at"):
@@ -1583,7 +1598,8 @@ class Repository:
                           photo_known_modified_at = ftp_modified_at, photo_known_size = file_size"""
             )
         connection.execute(RESET_PHOTO_ANNOTATIONS_SQL)
-        connection.execute(RESET_VISUAL_CURATION_SQL)
+        connection.execute("DROP TRIGGER IF EXISTS reset_visual_curation")
+        connection.execute(RESET_IMAGE_ENRICHMENT_SQL)
         if not self._has_column(connection, "album_context", "place"):
             connection.execute("ALTER TABLE album_context ADD COLUMN place TEXT")
         if not self._has_column(connection, "album_context", "place_id"):

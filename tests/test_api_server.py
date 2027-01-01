@@ -109,10 +109,12 @@ class ApiServerTests(unittest.TestCase):
 
     def request(
         self, method: str, path: str, token: str | None = None, body: object = None,
-        *, family_secret: str | None = None,
+        *, family_secret: str | None = None, share_secret: str | None = None,
     ) -> tuple[int, dict]:
         connection = HTTPConnection(*self.server.server_address, timeout=2)
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        if share_secret is not None:
+            headers["X-Chromantis-Share"] = share_secret
         if family_secret:
             host, port = self.server.server_address
             headers.update({
@@ -284,12 +286,13 @@ except ScanBusy:
         self.assertEqual(status, 201)
         code = payload["item"]["code"]
         self.assertEqual(self.request("GET", path, "admin-token"), (200, {"items": []}))
-        self.assertEqual(self.request("DELETE", f"{path}/{code}", "admin-token")[0], 404)
-        status, payload = self.request("DELETE", f"{path}/{code}", "owner-token")
+        self.assertEqual(self.request("POST", f"{path}/revoke", "admin-token", {"code": code})[0], 404)
+        status, payload = self.request("POST", f"{path}/revoke", "owner-token", {"code": code})
         self.assertEqual(status, 200)
-        self.assertIsNotNone(payload["item"]["revoked_at"])
+        self.assertEqual(payload, {"revoked": True})
         event = self.repository.list_audit_events()[0]
-        self.assertEqual((event.action, event.actor_chat_id, event.target_id), ("revoke_invite", 101, code))
+        self.assertEqual((event.action, event.actor_chat_id), ("revoke_invite", 101))
+        self.assertFalse(any(row.target_id == code for row in self.repository.list_audit_events()))
 
 
     def test_browse_continues_excluding_previous_images_and_can_go_back(self) -> None:
@@ -610,7 +613,7 @@ except ScanBusy:
         )
         self.assertEqual(status, 201)
         share = created["item"]
-        secret = share["url"].removeprefix("/share/")
+        secret = share["url"].removeprefix("/share/private/#")
         self.assertEqual(len(secret), 43)
         with self.repository.session() as connection:
             row = connection.execute(
@@ -618,19 +621,27 @@ except ScanBusy:
             ).fetchone()
             self.assertNotEqual(row["secret_hash"], secret)
 
-        status, album_payload = self.request("GET", f"/shared/{secret}")
+        self.assertEqual(self.request("GET", f"/shared/{secret}")[0], 404)
+        self.assertEqual(self.request("GET", "/shared")[0], 404)
+        status, album_payload = self.request("GET", "/shared", share_secret=secret)
         self.assertEqual((status, album_payload["item"]["title"]), (200, "Viaje a la ciudad"))
         self.assertEqual(album_payload["item"]["event_date"], "2021-08-15")
         self.assertEqual(album_payload["item"]["place"], "Madrid")
         self.assertEqual(album_payload["item"]["note"], "Fin de semana familiar.")
         self.assertTrue(album_payload["items"])
         self.assertNotIn("path", album_payload["item"])
+        self.assertNotIn(album, json.dumps(album_payload))
+        with self.repository.session() as connection:
+            def identity(path):
+                return connection.execute("SELECT photo_identity FROM images WHERE file_path = ?", (path,)).fetchone()[0]
+            photo_id, other_id = identity(photo), identity(other)
+        self.assertIn(photo_id, [item["identity"] for item in album_payload["items"]])
         self.assertEqual(self.request("GET", "/folders?q=city")[0], 401)
         self.assertEqual(self.request(
-            "GET", f"/shared/{secret}/image?" + urlencode({"path": other})
+            "GET", f"/shared/image?id={other_id}", share_secret=secret,
         )[0], 404)
         self.assertEqual(self.request(
-            "GET", f"/shared/{secret}/thumbnail?" + urlencode({"path": other})
+            "GET", f"/shared/thumbnail?id={other_id}", share_secret=secret,
         )[0], 404)
         self.assertEqual(self.request("GET", "/collections")[0], 401)
         self.assertEqual(self.request("GET", "/album-review")[0], 401)
@@ -638,7 +649,7 @@ except ScanBusy:
         connection = HTTPConnection(*self.server.server_address, timeout=2)
         try:
             connection.request(
-                "GET", f"/api/v1/shared/{secret}/image?" + urlencode({"path": photo})
+                "GET", f"/api/v1/shared/image?id={photo_id}", headers={"X-Chromantis-Share": secret},
             )
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
@@ -648,7 +659,7 @@ except ScanBusy:
         connection = HTTPConnection(*self.server.server_address, timeout=2)
         try:
             connection.request(
-                "GET", f"/api/v1/shared/{secret}/thumbnail?" + urlencode({"path": photo})
+                "GET", f"/api/v1/shared/thumbnail?id={photo_id}", headers={"X-Chromantis-Share": secret},
             )
             response = connection.getresponse()
             self.assertEqual(response.status, 200)
@@ -662,13 +673,8 @@ except ScanBusy:
         self.assertEqual(self.request(
             "DELETE", f"/album-shares/{share['id']}", "owner-token"
         )[0], 200)
-        self.assertEqual(self.request("GET", f"/shared/{secret}")[0], 404)
-        self.assertEqual(self.request(
-            "GET", f"/shared/{secret}/image?" + urlencode({"path": photo})
-        )[0], 404)
-        self.assertEqual(self.request(
-            "GET", f"/shared/{secret}/thumbnail?" + urlencode({"path": photo})
-        )[0], 404)
+        for route in ("/shared", f"/shared/image?id={photo_id}", f"/shared/thumbnail?id={photo_id}"):
+            self.assertEqual(self.request("GET", route, share_secret=secret)[0], 404)
 
     def test_album_share_expiry_is_checked_on_every_request(self) -> None:
         self.start_api()
@@ -676,14 +682,14 @@ except ScanBusy:
         _, created = self.request(
             "POST", "/album-shares", "owner-token", {"path": album}
         )
-        secret = created["item"]["url"].removeprefix("/share/")
-        self.assertEqual(self.request("GET", f"/shared/{secret}")[0], 200)
-        self.assertEqual(self.request("GET", f"/shared/{secret}?offset=invalid")[0], 400)
+        secret = created["item"]["url"].removeprefix("/share/private/#")
+        self.assertEqual(self.request("GET", "/shared", share_secret=secret)[0], 200)
+        self.assertEqual(self.request("GET", "/shared?offset=invalid", share_secret=secret)[0], 400)
         with self.repository.session() as connection:
             connection.execute(
                 "UPDATE album_shares SET expires_at = '2000-01-01T00:00:00+00:00'"
             )
-        self.assertEqual(self.request("GET", f"/shared/{secret}")[0], 404)
+        self.assertEqual(self.request("GET", "/shared", share_secret=secret)[0], 404)
         self.assertEqual(self.request(
             "GET", "/album-shares", "owner-token"
         )[1]["items"], [])

@@ -106,6 +106,25 @@ class GuestViewerTests(unittest.TestCase):
         self.assertEqual(self.request("/share/preview/" + photo, self.secret)[0], 422)
         self.assertEqual(self.request("/share/album", self.secret)[0], 200)
 
+    def test_multiple_opens_and_denial_after_revoke_are_attributed_without_secret(self):
+        from chromantis.db.access_audit import list_events
+        for agent in ("First browser", "Another browser"):
+            status, body = self.request("/share/album", self.secret, extra={"User-Agent": agent})
+            self.assertEqual(status, 200)
+            photo, = json.loads(body)["photos"]
+            self.assertEqual(self.request("/share/photo/" + photo, self.secret)[0], 200)
+        with self.db.write_transaction() as connection:
+            AlbumShareStore(connection, 1).revoke(self.share["id"])
+        self.assertEqual(self.request("/share/photo/" + photo, self.secret)[0], 404)
+        with self.db.session() as connection:
+            events = [e for e in list_events(connection)["items"] if e["share_id"] == self.share["id"]]
+        self.assertEqual([e["action"] for e in reversed(events)], [
+            "share_create", "share_open", "share_photo", "share_open", "share_photo", "share_revoke", "share_photo",
+        ])
+        self.assertEqual(events[0]["outcome"], "denied")
+        for private in (self.secret, "private-name", "First browser", photo):
+            self.assertNotIn(private, json.dumps(events))
+
     def test_expiry_blocks_previously_listed_photos(self):
         photo, = json.loads(self.request("/share/album", self.secret)[1])["photos"]
         with self.db.write_transaction() as connection:

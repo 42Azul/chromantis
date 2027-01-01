@@ -12,7 +12,11 @@ const familyPhotoSearchModes = {
     prompt: "Escribe una etiqueta.", empty: "No hay fotos con esa etiqueta manual.",
   },
 };
-const sharedSecret = decodeURIComponent(location.pathname.match(/^\/share\/([A-Za-z0-9_-]{43})$/)?.[1] || "");
+const sharedSecret = location.pathname === "/share/private/"
+  ? location.hash.match(/^#([A-Za-z0-9_-]{43})$/)?.[1]
+  : location.pathname.match(/^\/share\/([A-Za-z0-9_-]{43})$/)?.[1];
+const privateShare = location.pathname.startsWith("/share/");
+if (privateShare) history.replaceState(null, "", "/share/private/");
 const photoURLs = new Set();
 let token = "";
 let principal;
@@ -184,48 +188,101 @@ function resetPhotos() {
   if ($("photo-tags").open) $("photo-tags").close();
 }
 
-async function createAlbumShare(path) {
-  const { item } = await api("/album-shares", { method: "POST", data: { path, ttl_days: 7 } });
-  const url = new URL(item.url, location.href).href;
+async function createAlbumShare(data, publicOrigin) {
+  const { item } = await api("/album-shares", { method: "POST", data: { ...data, link_version: 2 } });
+  const origin = data.public ? publicOrigin : location.origin;
+  const url = new URL(data.public ? item.public_url : item.url, origin);
+  if (item.public !== data.public || url.origin !== origin || !/^#[\w-]{43}$/.test(url.hash) ||
+      url.pathname !== (data.public ? "/share/" : "/share/private/") || url.search || url.username || url.password) {
+    throw new Error("No se pudo confirmar el destino. Revisa los enlaces activos.");
+  }
   const output = $("share-output");
-  const link = element("a", { href: url }, url);
-  const copy = button("Copy link", async () => {
+  const link = element("input", { readonly: "", "aria-label": "Enlace para compartir", type: "text" });
+  link.value = url.href;
+  link.hidden = true;
+  const copy = button("Copiar enlace", async () => {
     try {
-      await navigator.clipboard.writeText(url);
-      copy.textContent = "Copied";
+      await navigator.clipboard.writeText(url.href);
+      copy.textContent = "Copiado";
     } catch {
-      link.focus();
+      link.hidden = false;
+      link.select();
     }
   });
-  const revoke = button("Revoke", async () => {
+  const revoke = button("Revocar", async () => {
+    if (!confirm("¿Revocar este enlace para todas las personas que lo recibieron?")) return;
     await api(`/album-shares/${item.id}`, { method: "DELETE" });
     output.hidden = true;
     output.replaceChildren();
   }, "danger");
   output.hidden = false;
-  output.replaceChildren(element("strong", {}, "Private album link"), link,
-    element("p", {}, `Expires ${new Date(item.expires_at).toLocaleString()}`),
+  output.replaceChildren(element("strong", {}, `${item.title} · ${item.recipient}`), link,
+    element("p", {}, `${item.public ? "Navegador sin VPN" : "Solo red privada"} · Hasta ${new Date(item.expires_at).toLocaleString("es")}`),
+    element("p", {}, "El enlace admite varias personas. También se puede reenviar. Cópialo ahora: no se vuelve a mostrar."),
     element("div", { class: "actions" }, copy, revoke));
   output.scrollIntoView({ behavior: "smooth", block: "nearest" });
 }
 
 async function showAlbumShares(path, title) {
-  const { items } = await api("/album-shares" + queryParams({ path }));
+  const { items, public_origin: publicOrigin } = await api("/album-shares" + queryParams({ path }));
   const output = $("share-output");
   const active = element("div", { class: "stack" }, ...items.map(item =>
     element("div", { class: "list-row" },
-      element("div", {}, element("strong", {}, "Active private link"),
-        element("p", {}, `Expires ${new Date(item.expires_at).toLocaleString()}`)),
-      button("Revoke", async () => {
+      element("div", {}, element("strong", {}, item.recipient || "Sin etiqueta"),
+        element("p", {}, `${item.public ? "Navegador sin VPN" : "Solo red privada"} · Hasta ${new Date(item.expires_at).toLocaleString("es")}`)),
+      button("Revocar", async () => {
+        if (!confirm("¿Revocar el enlace de este álbum?")) return;
         await api(`/album-shares/${item.id}`, { method: "DELETE" });
         await showAlbumShares(path, title);
       }, "danger"))));
-  if (!items.length) active.append(element("p", {}, "No active links for this album."));
+  const recipient = element("input", { required: "", maxlength: "80", autocomplete: "off" });
+  const audience = element("select", { required: "" },
+    element("option", { value: "" }, "Elige quién puede abrirlo"),
+    element("option", { value: "private" }, "Solo red privada"));
+  if (publicOrigin) audience.append(element("option", { value: "public" }, "Navegador sin VPN"));
+  const expiry = element("select", {}, ...[1, 7, 30, 90].map(days =>
+    element("option", { value: days }, days === 1 ? "1 día" : `${days} días`)));
+  expiry.value = "7";
+  const warning = element("p", { "aria-live": "polite" });
+  const submit = element("button", { class: "primary", type: "submit" }, "Crear enlace");
+  function explain() {
+    submit.disabled = !audience.value || !recipient.value.trim();
+    const until = new Date(Date.now() + Number(expiry.value) * 86400000).toLocaleString("es");
+    const risk = audience.value === "public" ? "Cualquiera con el enlace puede abrirlo sin VPN y guardar copias sin metadatos."
+      : audience.value === "private" ? "Requiere la red privada. Permite descargar originales con sus metadatos." : "";
+    warning.textContent = `${risk} Se puede reenviar y usar varias veces hasta el ${until}, salvo revocación.`;
+  }
+  const form = element("form", { class: "stack", lang: "es" }, element("label", {}, "Para quién ", recipient),
+    element("label", {}, "Acceso ", audience), element("label", {}, "Duración ", expiry), warning, submit);
+  form.oninput = explain;
+  explain();
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (submit.disabled) return;
+    submit.disabled = true;
+    try {
+      await createAlbumShare({ path, recipient: recipient.value.trim(), public: audience.value === "public",
+        ttl_days: Number(expiry.value) }, publicOrigin);
+    } catch (error) {
+      message("archive-status", error.message);
+      explain();
+    }
+  };
   output.hidden = false;
-  output.replaceChildren(element("h3", {}, `Share ${title}`), active,
-    button("Create 7-day link", () => createAlbumShare(path).catch(error =>
-      message("archive-status", error.message)), "primary"));
+  output.replaceChildren(element("h3", {}, `Compartir un álbum: ${title}`), active, form);
   output.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+async function sharedFetch(suffix, signal) {
+  if (!sharedSecret) throw new Error("Vuelve a abrir el enlace completo desde el mensaje original.");
+  const response = await fetch(`/api/v1/shared${suffix}`, {
+    credentials: "omit", redirect: "error", cache: "no-store", signal,
+    headers: { "X-Chromantis-Share": sharedSecret },
+  });
+  if (!response.ok) throw new Error(response.status === 404
+    ? "El enlace ya no está disponible. Puede haber caducado o haberse revocado."
+    : "No se pudo cargar el álbum. Vuelve a intentarlo.");
+  return response;
 }
 
 async function loadSharedAlbum(offset = 0) {
@@ -234,10 +291,14 @@ async function loadSharedAlbum(offset = 0) {
   $("shared-album").hidden = false;
   message("shared-status", "Cargando álbum…");
   try {
-    const response = await fetch(`/api/v1/shared/${sharedSecret}?limit=30&offset=${offset}`,
-      { cache: "no-store" });
+    photoRequests?.abort();
+    photoRequests = new AbortController();
+    const { signal } = photoRequests;
+    for (const url of photoURLs) URL.revokeObjectURL(url);
+    photoURLs.clear();
+    const response = await sharedFetch(`?limit=30&offset=${offset}`, signal);
     const payload = await response.json();
-    if (!response.ok) throw new Error(payload.error || "No se pudo abrir el álbum.");
+    if (signal.aborted) return;
     message("shared-title", payload.item.title);
     const meta = [];
     if (payload.item.event_date) {
@@ -252,27 +313,33 @@ async function loadSharedAlbum(offset = 0) {
     message("shared-status", payload.items.length ? "" : "Este álbum no contiene fotos indexadas.");
     $("shared-photos").replaceChildren(...payload.items.map((item, index) => {
       const filename = item.filename;
-      const base = `/api/v1/shared/${sharedSecret}`;
-      const original = base + "/image" + queryParams({ path: item.path });
       const cover = offset === 0 && index === 0;
       const preview = payload.thumbnails
-        ? element("img", {
-          src: base + "/thumbnail" + queryParams({ path: item.path }), alt: filename,
-          loading: cover ? "eager" : "lazy", decoding: "async",
-        })
+        ? element("img", { alt: filename, decoding: "async" })
         : element("div", { class: "shared-placeholder", role: "img", "aria-label": filename },
           "Vista previa no generada");
+      if (payload.thumbnails) {
+        sharedFetch("/thumbnail" + queryParams({ id: item.identity }), signal).then(r => r.blob()).then(blob => {
+          if (signal.aborted) return;
+          preview.src = URL.createObjectURL(blob);
+          photoURLs.add(preview.src);
+        }).catch(() => { preview.alt = "Vista previa no disponible"; });
+      }
+      const open = () => openPhoto({ ...item, title: filename, path: filename }, filename, preview.src, true, true);
+      const tile = button("", open, "shared-preview");
+      tile.setAttribute("aria-label", `Abrir ${filename}`);
+      tile.append(preview);
       return element("article", { class: `photo-card shared-photo${cover ? " shared-cover" : ""}` },
-        element("div", { class: "shared-preview" }, preview),
+        tile,
         element("div", { class: "card-caption" }, element("h3", {}, filename),
-          element("a", { class: "shared-original", href: original, target: "_blank", rel: "noreferrer" },
-            "Abrir original")));
+          button("Abrir original", open, "shared-original")));
     }));
     const actions = [];
     if (offset) actions.push(button("Página anterior", () => loadSharedAlbum(Math.max(0, offset - 30))));
     if (payload.has_more) actions.push(button("Página siguiente", () => loadSharedAlbum(offset + 30)));
     $("shared-actions").replaceChildren(...actions);
   } catch (error) {
+    if (error.name === "AbortError") return;
     message("shared-status", error.message);
     $("shared-photos").replaceChildren();
     $("shared-actions").replaceChildren();
@@ -853,16 +920,18 @@ async function openPhoto(item, filename, previewURL, fetchOriginal, spanish) {
   message("original-status", fetchOriginal ? (spanish ? "Cargando original…" : "Loading original…") : "");
   $("photo-dates").replaceChildren();
   box.showModal();
-  loadPhotoDates(item.path, request, spanish);
+  if (!privateShare) loadPhotoDates(item.path, request, spanish);
   if (principal?.auth_mode === "family") loadPhotoTagShortcuts(item.path, request);
   try {
     if (fetchOriginal) {
-      const blob = await api("/image" + queryParams({ path: item.path }), { raw: true, signal: request.signal });
+      const blob = privateShare
+        ? await (await sharedFetch("/image" + queryParams({ id: item.identity }), request.signal)).blob()
+        : await api("/image" + queryParams({ path: item.path }), { raw: true, signal: request.signal });
       if (request.signal.aborted || originalRequest !== request || !box.open) return;
       originalURL = URL.createObjectURL(blob);
       image.src = originalURL;
       image.hidden = false;
-      archiveHealth();
+      if (!privateShare) archiveHealth();
       if (typeof navigator.share === "function" && typeof navigator.canShare === "function") {
         const data = { files: [new File([blob], filename, { type: blob.type })] };
         if (navigator.canShare(data)) {
@@ -2332,7 +2401,7 @@ async function loadAdmin() {
     const expiry = new Date(invite.expires_at).toLocaleDateString();
     inviteList.append(element("div", { class: "list-row" }, element("div", {},
       element("strong", {}, invite.code), element("p", {}, `${invite.role} · Expires ${expiry}`)),
-      button("Revoke", adminAction(() => api(`/admin/invites/${invite.code}`, { method: "DELETE" }),
+      button("Revoke", adminAction(() => api("/admin/invites/revoke", { method: "POST", data: { code: invite.code } }),
         "Invitation revoked."), "danger")));
   }
   if (!invites.items.length) inviteList.append(element("p", {}, "No active invitations."));
@@ -2396,12 +2465,28 @@ $("login-form").addEventListener("submit", async event => {
 $("family-login-form").addEventListener("submit", async event => {
   event.preventDefault();
   const submit = event.currentTarget.querySelector("button");
-  const code = $("family-code").value.trim();
+  const text = $("family-code").value.trim();
   $("family-code").value = "";
   message("family-login-error");
   submit.disabled = true;
   try {
-    await api("/family/session", { method: "POST", data: { code } });
+    let data = { code: text };
+    if (text.startsWith("{")) {
+      let payload;
+      try { payload = JSON.parse(text); } catch { throw new Error("Copia la invitación completa."); }
+      if (payload?.server !== location.origin || ![1, 2].includes(payload?.version)) {
+        throw new Error("La invitación no corresponde a esta dirección. Compruébala con quien te la envió.");
+      }
+      data = { code: payload.version === 2 ? payload.grant : payload.invitation };
+      if (payload.version === 2) {
+        data.device_label = $("family-device").value.trim();
+        if (!data.device_label) throw new Error("Escribe un nombre para este dispositivo y vuelve a pegar el acceso.");
+      }
+    } else if ($("family-device").value.trim()) {
+      data.device_label = $("family-device").value.trim();
+    }
+    if (typeof data.code !== "string" || !/^[\w-]{43}$/.test(data.code)) throw new Error("Comprueba el código.");
+    await api("/family/session", { method: "POST", data });
     await signIn("", { familyLogin: true });
   } catch (error) {
     message("family-login-error", error.message);
@@ -2588,7 +2673,7 @@ for (const tab of document.querySelectorAll("[data-view]")) {
   tab.addEventListener("click", () => showView(tab.dataset.view));
 }
 
-if (sharedSecret) {
+if (privateShare) {
   loadSharedAlbum();
 } else {
   const rememberedToken = sessionStorage.getItem("chromantis.chatToken");
