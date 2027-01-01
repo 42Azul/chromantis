@@ -842,8 +842,10 @@ class TelegramBotService:
             return BotReply(self._t(language, "no_results_folders"))
         lines = [self._t(language, "timeline_title")]
         for album in albums:
-            source = self._t(language, f"timeline_date_{album.event_date_source or 'year'}")
-            label = f"{album.event_date or album.year} ({source})"
+            label = str(album.event_date or album.year)
+            if album.event_date_source != "album_correction":
+                source = self._t(language, f"timeline_date_{album.event_date_source or 'year'}")
+                label += f" ({source})"
             location = f" · {album.place}" if album.place else ""
             lines.append(f"- {label} · {album.title}{location}\n  {album.path}")
         return BotReply("\n".join(lines))

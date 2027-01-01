@@ -150,7 +150,6 @@
   "recall_choose_album": "Which album did you mean? Reply with /refine album and the path.\n\n{choices}",
   "timeline_title": "Album timeline",
   "timeline_usage": "Use /timeline 2024 | Cartagena or /timeline 2024-06-01..2024-08-31 | Cartagena.",
-  "timeline_date_album_correction": "corrected album date",
   "timeline_date_folder_name": "folder date",
   "timeline_date_year": "indexed year",
   "people_usage": "Usage: /people, /people show <name>, /people add <display-name>, /people alias <canonical> | <alias>, /people rename <canonical> | <new>, /people link <canonical> | <folder-path>, /people unlink <canonical> | <folder-path>",

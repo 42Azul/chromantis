@@ -93,9 +93,11 @@
           <summary>Etiquetas</summary>
           <div id="saved-photo-searches" class="stack"></div>
           <label>Mostrar <select id="tag-catalog-kind">
-            <option value="albums">Etiquetas de álbumes</option>
-            <option value="photos">Etiquetas manuales de fotos</option>
+            <option value="albums">De álbumes</option>
+            <option value="photos">Manuales de fotos</option>
+            <option value="visual" hidden disabled>Automáticas de fotos</option>
           </select></label>
+          <p id="visual-tags-hint" class="refine-hint" hidden>Sugerencias generadas a partir de las fotos; no son etiquetas manuales.</p>
           <form id="tag-catalog-filter" class="actions">
             <label>Nombre de la etiqueta <input id="tag-catalog-name" type="search" maxlength="80"></label>
             <button type="submit">Filtrar etiquetas</button>

@@ -10,22 +10,36 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: service-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   service:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
           package-manager-cache: false
+      - name: Check syntax and browser logic before installing dependencies
+        run: |
+          python3 -m compileall -q src scripts tests
+          node --input-type=module --check < src/chromantis/api/ui/app.js
+          node tests/test_album_review_ui.cjs
+          node tests/test_confirmed_photo_ui.cjs
+          node tests/test_photo_review_ui.cjs
+      - name: Check family photo search with synthetic data in Chrome
+        run: |
+          npm install --prefix "$RUNNER_TEMP/browser" --no-fund --no-audit --ignore-scripts playwright@1.66.1
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" CHROMIUM_EXECUTABLE="$(command -v google-chrome)" \
+            node tests/browser_visual_tags.cjs
       - name: Run service and stdio integration tests
         run: |
           python3 -m venv "$RUNNER_TEMP/service-venv"
           "$RUNNER_TEMP/service-venv/bin/python" -m pip install '.[telegram,thumbnails,mcp]'
-          "$RUNNER_TEMP/service-venv/bin/python" -m unittest discover -s tests -v
-      - name: Run browser interface regression checks
-        run: |
-          node tests/test_album_review_ui.cjs
-          node tests/test_confirmed_photo_ui.cjs
-          node tests/test_photo_review_ui.cjs
+          "$RUNNER_TEMP/service-venv/bin/python" -m unittest discover -s tests -f -v

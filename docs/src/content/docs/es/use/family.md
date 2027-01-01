@@ -8,8 +8,11 @@ description: Busca, etiqueta, guarda y comparte fotos desde la web de Chromantis
 ## Encuentra un álbum
 
 - **Explorar por año** muestra los álbumes del índice. Dentro de un año, filtra por **Nombre del álbum** o cambia el orden y pulsa **Aplicar**. **Volver a resultados** recupera la misma página y sus filtros.
-- En **Buscar álbumes**, prueba `playa 2024` o `fotos de la playa con Ana y Luis antes de 2020`. Puedes usar alias y quitar cada filtro con **×**. Si un nombre no se reconoce, se conserva la búsqueda anterior.
-- En **Etiquetas**, elige **Etiquetas de álbumes** o **Etiquetas manuales de fotos** y pulsa una entrada para ver coincidencias exactas. Usa **Cronología de álbumes → Tal día como hoy** para ver otros álbumes del mismo día y mes.
+- En **Buscar**, elige **Fotos** y escribe `barcos en Málaga`. Cada foto indica si coincide por el álbum, una etiqueta manual, una sugerencia automática u otros datos.
+- Elige **Álbumes** y prueba `playa 2024` o `fotos de la playa con Ana y Luis antes de 2020`. Puedes usar alias y quitar cada filtro con **×**. Si un nombre no se reconoce, se conserva la búsqueda anterior.
+- En **Etiquetas**, elige **De álbumes** o **Manuales de fotos** y pulsa una entrada para ver coincidencias exactas. Usa **Cronología de álbumes → Tal día como hoy** para ver otros álbumes del mismo día y mes.
+
+Si el servidor tiene activada la búsqueda de etiquetas automáticas (`ENRICHMENT_SEARCH=true`), en **Etiquetas → Automáticas de fotos** puedes explorar sugerencias de objetos y escenas. Pueden contener errores y se muestran por separado de las etiquetas manuales.
 
 ![Búsqueda de álbumes sintéticos por el nombre Ana.](../../../../assets/screenshots/web-search.webp)
 
@@ -17,7 +20,7 @@ Si el archivo de fotos se desconecta, aún puedes navegar por el índice. Cuando
 
 ## Busca fotos por persona
 
-En **Buscar álbumes**, elige **Fotos por persona** y escribe un nombre o alias. Solo aparecen las fotos donde se ha confirmado esa persona; **Álbumes** usa los vínculos al álbum entero. Acota con **Etiqueta manual opcional** o **Año del álbum**. **Fotos por etiqueta** busca una palabra completa, sin distinguir tildes o mayúsculas.
+En **Buscar**, elige **Fotos por persona** y escribe un nombre o alias. Solo aparecen las fotos donde se ha confirmado esa persona; **Álbumes** usa los vínculos al álbum entero. Acota con **Etiqueta manual opcional** o **Año del álbum**. **Etiqueta manual** busca una palabra completa, sin distinguir tildes o mayúsculas.
 
 **Guardar búsqueda** conserva hasta tres accesos en la pestaña actual hasta que cierres sesión. Puedes reabrirlos o quitarlos desde **Etiquetas**.
 
@@ -49,7 +52,7 @@ En **Detalles del álbum** puedes corregir título, fecha o lugar, añadir una n
 
 ## Guarda una colección privada
 
-Con sesión de propietario, usa **Add photo to collection** o **Add album to collection** y vuelve a tus colecciones desde **Collections**. Son privadas para cada propietario (hasta 100 colecciones y 250 entradas por colección). Para enviar un álbum a otra persona, crea un [enlace revocable](../start/private-access.md#comparte-un-solo-álbum).
+Con sesión de propietario, puedes añadir una foto desde el visor o un álbum desde su ficha y volver a abrirlos desde la vista de colecciones. Son privadas para cada propietario (hasta 100 colecciones y 250 entradas por colección). Para enviar un álbum a otra persona, crea un [enlace revocable](../start/private-access.md#comparte-un-solo-álbum).
 
 ## Descarga y comparte fotos
 

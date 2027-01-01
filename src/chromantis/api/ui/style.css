@@ -111,6 +111,8 @@ main { width: 100%; max-width: 1500px; margin-inline: auto; padding: 48px clamp(
 .search-bar { display: grid; grid-template-columns: minmax(130px, 1fr) auto auto auto auto; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); }
 .search-bar.family-search { grid-template-columns: minmax(0, 1fr) auto auto; }
 .search-bar.family-search select { min-width: 0; }
+#tag-catalog-filter { align-items: end; }
+#tag-catalog-filter label { display: grid; gap: 4px; flex: 1 1 11rem; max-width: 23rem; min-width: 0; }
 .results-header { display: flex; align-items: center; justify-content: space-between; margin-top: 34px; padding-bottom: 11px; border-bottom: 1px solid var(--line); }
 #result-count { color: var(--muted); font-size: .85rem; }
 .message { color: var(--accent); margin: .8rem 0; }

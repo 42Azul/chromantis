@@ -139,7 +139,7 @@ class AlbumTimelineTests(unittest.TestCase):
         for command in ("/timeline 2024 | Cartagena", "/timeline 2024-09-01..2024-10-01 | Cartagena"):
             response = bot.handle_command(command, chat_id=20)
             self.assertIn("Cronología de álbumes", response.text)
-            self.assertIn("2024-10-01 (fecha corregida)", response.text)
+            self.assertIn("2024-10-01 · ", response.text)
             self.assertIn(AUTUMN, response.text)
         self.assertNotIn(AUTUMN, bot.handle_command("/timeline 2023 | Cartagena", chat_id=20).text)
         self.assertIn("Solo un administrador", bot.handle_command(f"/album {AUTUMN} | place | Other", chat_id=20).text)

@@ -1,15 +1,26 @@
 const $ = id => document.getElementById(id);
 const views = ["archive", "album-browse", "people", "album-review", "searches", "collections", "admin"];
 const familyPhotoSearchModes = {
+  photo_search: {
+    endpoint: "/photo-search", parameter: "q", title: "Fotos", maxLength: 2000,
+    placeholder: "Ana, barco, 2024", hint: "Busca fotos por nombre, persona, lugar, año o etiqueta.",
+    prompt: "Escribe qué fotos quieres encontrar.", empty: "No hay fotos que coincidan con la búsqueda.",
+  },
   confirmed: {
     parameter: "person", title: "Fotos por persona", placeholder: "Nombre o alias",
     hint: "Busca las fotos etiquetadas con esa persona.",
     prompt: "Escribe un nombre o alias.", empty: "No hay fotos etiquetadas con ese nombre o alias.",
   },
   tagged: {
-    parameter: "tag", title: "Fotos por etiqueta", placeholder: "Etiqueta de una palabra",
+    parameter: "tag", title: "Fotos por etiqueta manual", placeholder: "Etiqueta de una palabra",
     hint: "Busca una etiqueta manual de foto, como romería.",
     prompt: "Escribe una etiqueta.", empty: "No hay fotos con esa etiqueta manual.",
+  },
+  visual: {
+    endpoint: "/visual-images", parameter: "tag", title: "Fotos por etiqueta automática", maxLength: 80,
+    placeholder: "Etiqueta automática exacta",
+    hint: "Usa el nombre exacto de una etiqueta del catálogo de automáticas.",
+    prompt: "Escribe una etiqueta automática.", empty: "No hay fotos con esa etiqueta automática.",
   },
 };
 const sharedSecret = location.pathname === "/share/private/"
@@ -352,6 +363,8 @@ function signOut() {
   sessionStorage.removeItem(photoSearchStorageKey);
   $("saved-photo-searches").replaceChildren();
   $("album-tag-catalog").open = false;
+  setVisualTagsAvailable(false);
+  tagCatalogOffset = 0;
   $("tag-catalog-kind").value = "albums";
   $("tag-catalog-name").value = "";
   $("album-tags-list").replaceChildren();
@@ -402,9 +415,9 @@ function setArchiveMode(family) {
     $("appearance").options[index].textContent = label;
   }
   $("archive-nav").lang = $("archive").lang;
-  $("archive-nav").textContent = family ? "Buscar álbumes" : "Archive";
-  message("archive-title", family ? "Buscar álbumes" : "Photo archive");
-  message("archive-description", family ? "Busca por nombre, persona o año." : "Search by folder name, person, or year.");
+  $("archive-nav").textContent = family ? "Buscar" : "Archive";
+  message("archive-title", family ? "Buscar" : "Photo archive");
+  message("archive-description", family ? "Busca por nombre, persona, año o etiqueta." : "Search by folder name, person, or year.");
   message("query-label", family ? "Buscar en el archivo" : "Search the archive");
   message("archive-search", family ? "Buscar" : "Search");
   message("results-title", family ? "Álbumes" : "Results");
@@ -415,11 +428,13 @@ function setArchiveMode(family) {
   message("date-from-label", family ? "Desde" : "From");
   message("date-to-label", family ? "Hasta" : "To");
   $("query").placeholder = family ? "Ana, playa, 2024" : "Try beach 2021";
+  $("query").removeAttribute("maxlength");
   const scope = $("scope");
   scope.setAttribute("aria-label", family ? "Tipo de resultado" : "Result type");
-  scope.replaceChildren(...(family ? [["folders", "Álbumes"],
-    ...Object.entries(familyPhotoSearchModes).map(([key, mode]) => [key, mode.title])]
+  scope.replaceChildren(...(family ? [["folders", "Álbumes"], ["photo_search", "Fotos"],
+    ["confirmed", "Fotos por persona"], ["tagged", "Etiqueta manual"]]
     : [["images", "Photos"], ["folders", "Folders"]]).map(([value, label]) => element("option", { value }, label)));
+  setVisualTagsAvailable(false);
   $("family-photo-hint").hidden = true;
   $("photo-year-filter").hidden = true;
   $("photo-year").value = "";
@@ -543,11 +558,21 @@ async function showView(view, albumOptions) {
 async function archiveRequest(action, arguments_ = {}, albumSaved = false) {
   const request = ++requestNumber;
   const family = principal?.auth_mode === "family";
+  const photoMode = family && familyPhotoSearchModes[action];
+  const visual = family && action === "visual";
   $("refine-choices").replaceChildren();
   $("browsing").querySelector("[data-retry-search]")?.remove();
+  if (photoMode?.endpoint) {
+    resetPhotos();
+    setRecallSearch();
+    $("results").replaceChildren();
+    $("browsing").replaceChildren();
+    message("results-title", visual ? `Etiqueta automática: ${arguments_.term}` : photoMode.title);
+    message("result-count");
+    if (visual) $("photo-search-shortcut").append(button("Volver a etiquetas", openVisualTagCatalog));
+  }
   message("archive-status", family ? "Buscando…" : "Loading…");
   try {
-    const photoMode = family && familyPhotoSearchModes[action];
     if (family && action === "years") {
       const { items } = await api("/years");
       if (request !== requestNumber) return;
@@ -570,16 +595,19 @@ async function archiveRequest(action, arguments_ = {}, albumSaved = false) {
     } else if (photoMode) {
       const { term, offset = 0, tag, year } = arguments_;
       const pageSize = 24;
-      const page = await api("/confirmed-images" + queryParams({
-        [photoMode.parameter]: term, offset, limit: pageSize, ...(tag ? { tag } : {}), ...(year ? { year } : {}),
-      }));
+      const filters = photoMode.endpoint ? {} : { ...(tag ? { tag } : {}), ...(year ? { year } : {}) };
+      const page = await api((photoMode.endpoint || "/confirmed-images") + queryParams({
+        [photoMode.parameter]: term, offset, limit: pageSize, ...filters,
+      }), photoMode.endpoint ? { signal: photoRequests.signal } : undefined);
       if (request !== requestNumber) return;
       if (!page.items.length && offset) {
         return archiveRequest(action, { ...arguments_, offset: Math.max(0, offset - pageSize) }, albumSaved);
       }
       setRecallSearch();
       renderFamilyPhotoResults(page, action, term, offset, pageSize, tag, year);
-      if (page.items.length) {
+      if (visual) {
+        $("photo-search-shortcut").append(button("Volver a etiquetas", openVisualTagCatalog));
+      } else if (!photoMode.endpoint && page.items.length) {
         const shortcut = [action, term, tag || "", ...(year ? [year] : [])];
         const save = button("Guardar búsqueda", () => {
           const rest = savedPhotoSearches().filter(item => JSON.stringify(item) !== JSON.stringify(shortcut));
@@ -645,7 +673,16 @@ async function archiveRequest(action, arguments_ = {}, albumSaved = false) {
     }
   } catch (error) {
     if (request !== requestNumber) return;
-    if (albumSaved && family) {
+    if (visual) {
+      if (error.status === 404) {
+        setVisualTagsAvailable(false);
+        message("archive-status", "Las etiquetas automáticas ya no están disponibles.");
+        $("photo-search-shortcut").replaceChildren(button("Volver a etiquetas", openVisualTagCatalog));
+      } else {
+        message("archive-status", "No se pudieron cargar las fotos de esta etiqueta automática.");
+        $("browsing").append(button("Reintentar", () => archiveRequest(action, arguments_)));
+      }
+    } else if (albumSaved && family) {
       resetPhotos();
       $("results").replaceChildren();
       message("result-count");
@@ -659,6 +696,9 @@ async function archiveRequest(action, arguments_ = {}, albumSaved = false) {
       });
       retry.setAttribute("data-retry-search", "");
       $("browsing").replaceChildren(retry);
+    } else if (family && action === "photo_search") {
+      message("archive-status", "No se pudo completar la búsqueda de fotos.");
+      $("browsing").append(button("Reintentar", () => archiveRequest(action, arguments_)));
     } else {
       message("archive-status", error.message);
     }
@@ -797,20 +837,20 @@ function renderFolders(items, timeline, refresh) {
     card.append(element("strong", {}, item.title));
     const details = [];
     if (timeline) {
-      const sources = family
-        ? { album_correction: "fecha corregida", folder_name: "fecha de carpeta", year: "año del índice" }
-        : { album_correction: "corrected date", folder_name: "folder date", year: "indexed year" };
-      details.push(`${item.event_date || item.year} (${sources[item.event_date_source || "year"]})`);
+      const sources = family ? { folder_name: "fecha de carpeta", year: "año del índice" }
+        : { folder_name: "folder date", year: "indexed year" };
+      const date = item.event_date || item.year;
+      const source = sources[item.event_date_source || "year"];
+      details.push(source ? `${date} (${source})` : String(date));
     }
     if (item.place) details.push(item.place);
     if (details.length) card.append(element("span", {}, details.join(" · ")));
     card.append(element("span", {}, item.path));
-    if (/album_alias=|album_title[=~]|year_corrected=/.test(item.reason)) {
-      const reason = family ? item.reason
+    const reason = family ? item.reason?.replace(/^year_corrected=\d{4}(?:, )?|, year_corrected=\d{4}(?=, |$)/g, "") : item.reason;
+    if (/album_alias=|album_title[=~]|year_corrected=/.test(reason)) {
+      card.append(element("small", {}, family ? reason
         .replaceAll("album_alias=", "Alias ")
-        .replaceAll(/album_title[=~]/g, "Título corregido ")
-        .replaceAll("year_corrected=", "Año corregido ") : item.reason;
-      card.append(element("small", {}, reason));
+        .replaceAll(/album_title[=~]/g, "Título corregido ") : reason));
     }
     if (!isOwner()) return card;
     return element("article", { class: "collection-card" }, card,
@@ -822,25 +862,27 @@ function renderFolders(items, timeline, refresh) {
 }
 
 function renderFamilyPhotoResults(page, action, term, offset, pageSize, tag, year) {
-  const { title, empty } = familyPhotoSearchModes[action];
+  const { title, empty, endpoint } = familyPhotoSearchModes[action];
+  const visual = action === "visual";
   const search = { term, ...(tag ? { tag } : {}), ...(year ? { year } : {}) };
   const refresh = () => archiveRequest(action, { ...search, offset });
   resetPhotos();
   $("results").classList.remove("timeline-results");
-  message("results-title", year ? `${title} · ${year}` : title);
+  message("results-title", visual ? `Etiqueta automática: ${term}` : year ? `${title} · ${year}` : title);
   message("result-count", String(page.items.length));
   message("archive-status", page.items.length ? "" : tag ? "No hay fotos con esa persona y esa etiqueta manual." : empty);
   const signal = photoRequests.signal;
   const canCollage = action === "tagged" && !!indexStatus?.thumbnails && typeof createImageBitmap === "function";
-  const canSelect = canCurateAlbums || canCollage;
+  const editTags = canCurateAlbums && !visual;
+  const canSelect = editTags || canCollage;
   const selection = photoSelectionControls($("results"), () => signal, refresh, undefined, canCollage);
   const tools = $("photo-results-tools");
   tools.replaceChildren(selection.toggle, selection.all,
-    ...(canCurateAlbums ? [selection.edit] : []), ...(canCollage ? [selection.collage] : []));
+    ...(editTags ? [selection.edit] : []), ...(canCollage ? [selection.collage] : []));
   tools.hidden = !canSelect || !page.items.length;
   $("results").replaceChildren(...page.items.map(item => {
     const card = photoCard(item, photoRequests.signal, {
-      spanish: true, originalOnClick: true, showAlbum: true, editTags: canCurateAlbums, onTagsSaved: refresh,
+      spanish: true, originalOnClick: true, showAlbum: true, editTags, onTagsSaved: refresh,
     });
     if (canSelect) selection.append(card, item);
     if (item.folder_path) {
@@ -858,10 +900,14 @@ function renderFamilyPhotoResults(page, action, term, offset, pageSize, tag, yea
     return card;
   }));
   const actions = [];
+  const loadPage = async pageOffset => {
+    await archiveRequest(action, { ...search, offset: pageOffset });
+    if (endpoint && document.activeElement === document.body && !$("archive").hidden) $("results-title").focus();
+  };
   if (offset) actions.push(button("Página anterior",
-    () => archiveRequest(action, { ...search, offset: Math.max(0, offset - pageSize) })));
+    () => loadPage(Math.max(0, offset - pageSize))));
   if (page.next_offset !== null) actions.push(button("Página siguiente",
-    () => archiveRequest(action, { ...search, offset: page.next_offset })));
+    () => loadPage(page.next_offset)));
   $("browsing").replaceChildren(...actions);
 }
 
@@ -980,11 +1026,10 @@ async function loadPhotoDates(path, request, spanish) {
     }
     if (item.event_date) {
       const corrected = item.event_date_source === "album_correction";
-      const label = corrected ? (spanish ? "Fecha corregida del álbum" : "Corrected album date")
-        : (spanish ? "Fecha del álbum (carpeta)" : "Album date (folder name)");
+      const label = spanish ? "Fecha del álbum" : "Album date";
       dates[label] = item.event_date;
-      if (corrected && item.indexed_event_date) {
-        dates[spanish ? "Fecha de la carpeta" : "Folder date"] = item.indexed_event_date;
+      if (!spanish && corrected && item.indexed_event_date) {
+        dates["Folder date"] = item.indexed_event_date;
       }
     }
     if (item.source_modified_at) {
@@ -1009,7 +1054,7 @@ async function loadPhotoTagShortcuts(path, request) {
     panel.replaceChildren(...tags.map(({ tag }) => {
       const shortcut = button(tag, () => {
         box.close();
-        return openTagSearch(tag, true);
+        return openTagSearch(tag, "photos");
       });
       shortcut.setAttribute("aria-label", `Buscar fotos con la etiqueta ${tag}`);
       return shortcut;
@@ -1045,9 +1090,14 @@ function photoCard(item, signal, {
   const frame = button(deferOriginal ? "Abrir foto" : spanish ? "Cargando foto…" : "Loading photo…",
     () => openPhoto(item, filename, previewURL, isThumbnail || deferOriginal, spanish), "frame");
   frame.setAttribute("aria-label", `${spanish ? "Abrir" : "Open"} ${filename}`);
+  const sources = spanish && showAlbum ? [
+    ...(item.match_sources?.includes("manual") ? ["etiqueta manual"] : []),
+    ...(item.match_sources?.includes("visual") ? ["sugerencia automática"] : []),
+  ] : [];
   const card = element("article", { class: "photo-card" }, frame,
     element("div", { class: "card-caption" }, element("h3", {}, filename),
       ...(spanish && showAlbum && item.folder_path ? [element("p", {}, item.folder_path)] : []),
+      ...(sources.length ? [element("p", {}, `Coincidencia: ${sources.join(" · ")}`)] : []),
       ...(spanish ? [] : [element("p", {}, item.folder_path || String(item.year)), element("p", {}, item.reason)])),
     ...(isOwner() ? [collectionButton("image", item.path, filename,
       spanish ? "album-review-status" : "archive-status")] : []));
@@ -2054,7 +2104,7 @@ function albumContextEditor(album, heading, date, request) {
   const form = element("form", { class: "stack album-context" },
     element("p", {}, `Del índice: ${album.indexed_title} · ${album.indexed_date || album.indexed_year}`),
     element("label", {}, "Título corregido", titleInput),
-    element("label", {}, "Fecha corregida", dateInput),
+    element("label", {}, "Fecha del álbum", dateInput),
     element("p", {}, "Deja vacío el título o la fecha para usar el valor del índice."),
     element("label", {}, "Alias, uno por línea", aliasInput),
     element("label", {}, "Lugar del álbum", placeInput),
@@ -2507,14 +2557,15 @@ $("disconnect").addEventListener("click", async () => {
   }
   signOut();
 });
-async function openTagSearch(tag, photos = false) {
+async function openTagSearch(tag, kind = "albums") {
   if ($("archive").hidden) await showView("archive");
-  $("scope").value = photos ? "tagged" : "folders";
+  const action = { photos: "tagged", visual: "visual" }[kind] || "folders";
+  $("scope").value = action;
   $("scope").dispatchEvent(new Event("change"));
-  $("query").value = photos ? tag : "";
+  $("query").value = action === "folders" ? "" : tag;
   $("year").value = "";
   $("album-tag-catalog").open = false;
-  if (photos) await archiveRequest("tagged", { term: tag });
+  if (action !== "folders") await archiveRequest(action, { term: tag });
   else await archiveRequest("folders", { q: "", tag });
   if (!$("archive").hidden) $("results-title").focus();
 }
@@ -2555,26 +2606,82 @@ function renderSavedPhotoSearches() {
 }
 
 let tagCatalogRequest = 0;
+let tagCatalogOffset = 0;
 
-async function loadTagCatalog(offset = 0, name = $("tag-catalog-name").value.trim()) {
+function setVisualTagsAvailable(available) {
+  const kind = $("tag-catalog-kind");
+  const option = kind.querySelector('option[value="visual"]');
+  option.disabled = option.hidden = !available;
+  const scope = $("scope");
+  const visual = scope.querySelector('option[value="visual"]');
+  if (available && !visual) {
+    scope.append(element("option", { value: "visual" }, "Etiqueta automática"));
+  } else if (!available && visual) {
+    if (scope.value === "visual") {
+      scope.value = "folders";
+      scope.dispatchEvent(new Event("change"));
+    }
+    visual.remove();
+  }
+  if (!available && kind.value === "visual") {
+    kind.value = "albums";
+    tagCatalogOffset = 0;
+    tagCatalogRequest++;
+    $("album-tags-list").replaceChildren();
+    $("visual-tags-hint").hidden = true;
+    if ($("album-tag-catalog").open) loadTagCatalog();
+  }
+}
+
+function openVisualTagCatalog() {
+  const kind = $("tag-catalog-kind");
+  if (!kind.querySelector('option[value="visual"]').disabled && kind.value !== "visual") {
+    kind.value = "visual";
+    tagCatalogOffset = 0;
+    if ($("album-tag-catalog").open) loadTagCatalog();
+  }
+  const catalog = $("album-tag-catalog");
+  catalog.open = true;
+  catalog.querySelector("summary").focus();
+}
+
+async function loadTagCatalog(offset = 0) {
   const connection = connectionNumber;
   const request = ++tagCatalogRequest;
-  const photos = $("tag-catalog-kind").value === "photos";
+  const kind = $("tag-catalog-kind").value;
+  const endpoint = { albums: "/album-tags", photos: "/photo-tag-catalog", visual: "/visual-tags" }[kind];
+  const name = $("tag-catalog-name").value.trim();
   const catalog = $("album-tag-catalog");
+  if (!catalog.open || principal?.auth_mode !== "family") return;
+  const current = () => request === tagCatalogRequest && connection === connectionNumber && catalog.open;
   const list = $("album-tags-list");
+  const limit = 20;
+  tagCatalogOffset = offset;
   list.replaceChildren();
+  $("visual-tags-hint").hidden = kind !== "visual";
   message("album-tags-status", "Cargando etiquetas…");
   try {
-    const { items, next_offset } = await api((photos ? "/photo-tag-catalog" : "/album-tags") + queryParams({ limit: 20, offset, name }));
-    if (request !== tagCatalogRequest || connection !== connectionNumber || !catalog.open) return;
-    message("album-tags-status", items.length ? "" : name ? "No hay etiquetas con ese nombre." : "No hay etiquetas en esta página.");
-    list.append(...items.map(({ tag, count }) => button(`${tag} · ${count}`, () => openTagSearch(tag, photos))));
-    if (offset) list.append(button("Etiquetas anteriores", () => loadTagCatalog(offset - 20, name)));
-    if (next_offset !== null) list.append(button("Más etiquetas", () => loadTagCatalog(next_offset, name)));
-  } catch {
-    if (request !== tagCatalogRequest || connection !== connectionNumber || !catalog.open) return;
+    const { items, next_offset, visual_tags } = await api(endpoint + queryParams({ limit, offset, name }));
+    if (!current()) return;
+    if (kind !== "visual") setVisualTagsAvailable(visual_tags === true);
+    let empty = name ? "No hay etiquetas con ese nombre."
+      : kind === "visual" ? "No hay etiquetas automáticas." : "No hay etiquetas en esta página.";
+    if (kind === "photos") {
+      empty = name ? "No hay etiquetas manuales con ese nombre." : "No hay etiquetas manuales en esta página.";
+      if (visual_tags === true) empty += " Puedes consultar «Automáticas de fotos».";
+    }
+    message("album-tags-status", items.length ? "" : empty);
+    list.append(...items.map(({ tag, count }) => button(`${tag} · ${count}`, () => openTagSearch(tag, kind))));
+    if (offset) list.append(button("Etiquetas anteriores", () => loadTagCatalog(Math.max(0, offset - limit))));
+    if (next_offset !== null) list.append(button("Más etiquetas", () => loadTagCatalog(next_offset)));
+  } catch (error) {
+    if (!current()) return;
+    if (kind === "visual" && error.status === 404) {
+      setVisualTagsAvailable(false);
+      return;
+    }
     message("album-tags-status", "No se pudieron cargar las etiquetas.");
-    list.append(button("Reintentar etiquetas", () => loadTagCatalog(offset, name)));
+    list.append(button("Reintentar etiquetas", () => loadTagCatalog(offset)));
   }
 }
 
@@ -2585,10 +2692,19 @@ $("tag-catalog-filter").addEventListener("submit", event => {
 
 $("tag-catalog-kind").addEventListener("change", () => loadTagCatalog());
 
+$("tag-catalog-name").addEventListener("input", () => {
+  tagCatalogOffset = 0;
+  tagCatalogRequest++;
+  $("album-tags-list").replaceChildren();
+  message("album-tags-status", "Pulsa «Filtrar etiquetas» para buscar.");
+});
+
 $("album-tag-catalog").addEventListener("toggle", () => {
   if ($("album-tag-catalog").open) {
     renderSavedPhotoSearches();
-    loadTagCatalog();
+    loadTagCatalog(tagCatalogOffset);
+  } else {
+    tagCatalogRequest++;
   }
 });
 
@@ -2604,15 +2720,17 @@ $("scope").addEventListener("change", () => {
   message("results-title", photoMode?.title || "Álbumes");
   $("timeline").hidden = !!photoMode;
   $("family-photo-hint").hidden = !photoMode;
-  $("photo-year-filter").hidden = !photoMode;
+  $("photo-year-filter").hidden = !photoMode || !!photoMode.endpoint;
   $("photo-year").value = "";
   $("photo-tag-filter").hidden = $("scope").value !== "confirmed";
   $("photo-tag").value = "";
   message("family-photo-hint", photoMode?.hint);
+  if (photoMode?.maxLength) $("query").maxLength = photoMode.maxLength;
+  else $("query").removeAttribute("maxlength");
   $("query").placeholder = photoMode?.placeholder || "Ana, playa, 2024";
 });
 
-$("search-form").addEventListener("submit", event => {
+$("search-form").addEventListener("submit", async event => {
   event.preventDefault();
   const year = $("year").value;
   const text = $("query").value.trim();
@@ -2625,8 +2743,13 @@ $("search-form").addEventListener("submit", event => {
       return;
     }
     const tag = action === "confirmed" ? $("photo-tag").value.trim() : "";
-    const photoYear = $("photo-year").value.trim();
-    archiveRequest(action, { term: text, ...(tag ? { tag } : {}), ...(photoYear ? { year: photoYear } : {}) });
+    const photoYear = photoMode.endpoint ? "" : $("photo-year").value.trim();
+    const request = requestNumber + 1;
+    const focus = document.activeElement;
+    await archiveRequest(action, { term: text, ...(tag ? { tag } : {}), ...(photoYear ? { year: photoYear } : {}) });
+    if (action === "photo_search" && request === requestNumber && document.activeElement === focus && !$("archive").hidden) {
+      $("results-title").focus();
+    }
     return;
   }
   if (/^(?:antes de|despu[eé]s de|s[oó]lo|en el [aá]lbum|[aá]lbum|con|before|after|only|in album|with)\s+\S/i.test(text)) {
