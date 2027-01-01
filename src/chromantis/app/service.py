@@ -33,8 +33,11 @@ from chromantis.db.repository import (
     SavedSearch,
     YearSummary,
 )
+from chromantis.search.photo_matches import VisualClassifier
 from chromantis.search.query_parser import split_recall
 from chromantis.search.service import SearchResult, SearchService
+
+FAMILY_CLASSIFIER = VisualClassifier.from_vocabulary(siglip.MODEL, siglip.VERSION, siglip.VOCABULARY)
 
 
 @dataclass(frozen=True)
@@ -105,12 +108,13 @@ class ApplicationService:
         self, raw_query: str, limit: int = 10, *, place: str = "", date_from: str | None = None,
         date_to: str | None = None, chronological: bool = False, offset: int = 0, tag: str | None = None,
         month_day: str | None = None, name: str = "", alphabetical: bool = False, place_id: int | None = None,
+        place_label: str | None = None,
     ) -> list[SearchResult]:
         query = normalize_album_request(raw_query, self.repository.list_alias_map)
         return self.search.search_folders(
             query, limit=limit, place=place, date_from=date_from, date_to=date_to,
             chronological=chronological, offset=offset, tag=tag, month_day=month_day, name=name, alphabetical=alphabetical,
-            place_id=place_id,
+            place_id=place_id, place_label=place_label,
         )
 
     def album_search_filters(self, raw_query: str) -> dict[str, object]:
@@ -155,7 +159,13 @@ class ApplicationService:
         limit: int = 10,
         exclude_paths: tuple[str, ...] = (),
     ) -> list[SearchResult]:
-        return self.search.search_images_excluding(raw_query, limit=limit, exclude_paths=exclude_paths)
+        query = normalize_album_request(raw_query, self.repository.list_alias_map)
+        return self.search.search_images_excluding(query, limit=limit, exclude_paths=exclude_paths)
+
+    def search_family_photos(self, query: str, *, limit: int, offset: int) -> list[SearchResult]:
+        return self.search.search_images_excluding(
+            query, limit=limit, offset=offset, visual_classifier=FAMILY_CLASSIFIER,
+        )
 
     def random_images(
         self,

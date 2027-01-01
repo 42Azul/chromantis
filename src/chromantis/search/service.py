@@ -12,7 +12,9 @@ from itertools import islice
 
 from chromantis.db.repository import PersonDetail, PersonSummary, Repository, YearSummary
 from chromantis.parsing.path_parser import normalize_text
+from chromantis.search.photo_matches import VisualClassifier, photo_matches, photo_reasons
 from chromantis.search.query_parser import ParsedQuery, parse_query
+from chromantis.search.words import contains_name, date_words, variants, words
 
 logger = logging.getLogger(__name__)
 
@@ -29,6 +31,13 @@ _FOLDER_TAGS_SQL = """(
         SELECT d.tag FROM album_tag_decisions d WHERE d.folder_id = f.id AND d.tag IS NOT NULL
     )
 )"""
+
+_ALBUM_EVIDENCE_SQL = f"""
+    SELECT f.id, f.folder_path, f.title, f.year, f.event_date, f.indexed_title, f.indexed_year,
+           f.aliases_json, f.place, f.date_override, {_FOLDER_TAGS_SQL} AS tags,
+           (SELECT GROUP_CONCAT(fp.person_id) FROM folder_people fp WHERE fp.folder_id = f.id) AS person_ids
+    FROM album_metadata f
+"""
 
 # Only look at object labels from the selected classifier and the current file revision.
 # Free text, OCR, album evidence and confirmed photo annotations have separate search paths.
@@ -56,6 +65,7 @@ class SearchResult:
     event_date_source: str | None = None
     identity: str | None = None
     tags: tuple[str, ...] = ()
+    match_sources: tuple[str, ...] = ()
 
 
 class SearchService:
@@ -67,6 +77,25 @@ class SearchService:
         years = self.repository.list_years()
         logger.debug("Listing indexed years: %s", years)
         return years
+
+    def year_covers(self) -> dict[int, dict[str, str]]:
+        """One indexed preview handle from the latest nonempty album in each effective year."""
+        with self.repository.session() as connection:
+            rows = connection.execute(
+                """WITH albums AS (
+                       SELECT f.id, f.year, ROW_NUMBER() OVER (
+                           PARTITION BY f.year ORDER BY f.event_date DESC, f.folder_path
+                       ) AS n
+                       FROM album_metadata f
+                       WHERE EXISTS (SELECT 1 FROM images i WHERE i.folder_id = f.id)
+                   )
+                   SELECT a.year, i.file_path, i.photo_identity
+                   FROM albums a JOIN images i ON i.id = (
+                       SELECT id FROM images WHERE folder_id = a.id ORDER BY file_path LIMIT 1
+                   )
+                   WHERE a.n = 1"""
+            )
+            return {row[0]: {"cover_path": row[1], "cover_identity": row[2]} for row in rows}
 
     def list_year_summaries(
         self, year_from: int | None = None, year_to: int | None = None
@@ -178,6 +207,7 @@ class SearchService:
         self, raw_query: str, limit: int = 10, *, place: str = "", date_from: str | None = None,
         date_to: str | None = None, chronological: bool = False, offset: int = 0, tag: str | None = None,
         month_day: str | None = None, name: str = "", alphabetical: bool = False, place_id: int | None = None,
+        place_label: str | None = None,
     ) -> list[SearchResult]:
         if len(name) > 120:
             raise ValueError("Album name filter is limited to 120 characters.")
@@ -209,6 +239,11 @@ class SearchService:
         if place_id is not None:
             predicates.append("f.place_id = ?")
             values.append(place_id)
+        if place_label is not None:
+            if place_id is not None or not place_label.strip() or len(place_label) > 120:
+                raise ValueError("Provide one exact place label of up to 120 characters.")
+            predicates.append("f.place_id IS NULL AND f.place = ?")
+            values.append(place_label)
         if query.recall.album:
             predicates.append("f.folder_path = ?")
             values.append(query.recall.album)
@@ -223,16 +258,8 @@ class SearchService:
                 connection.create_function("album_title_key", 1, _album_title_key, deterministic=True)
             rows = connection.execute(
                 f"""
-                SELECT f.folder_path, f.title, f.year, f.event_date, f.indexed_title, f.indexed_year, f.aliases_json,
-                       f.place, f.date_override,
-                       {_FOLDER_TAGS_SQL} AS tags,
-                       GROUP_CONCAT(DISTINCT p.id) AS person_ids,
-                       GROUP_CONCAT(DISTINCT p.display_name) AS people_names
-                FROM album_metadata f
-                LEFT JOIN folder_people fp ON fp.folder_id = f.id
-                LEFT JOIN people p ON p.id = fp.person_id
+                {_ALBUM_EVIDENCE_SQL}
                 {where}
-                GROUP BY f.id
                 ORDER BY {order}, f.folder_path ASC
                 """,
                 values,
@@ -255,34 +282,43 @@ class SearchService:
         return self.search_images_excluding(raw_query, limit=limit, exclude_paths=())
 
     def search_images_excluding(
-        self, raw_query: str, limit: int = 10, exclude_paths: tuple[str, ...] = ()
+        self, raw_query: str, limit: int = 10, exclude_paths: tuple[str, ...] = (), *, offset: int = 0,
+        visual_classifier: VisualClassifier | None = None,
     ) -> list[SearchResult]:
         query = self._parse_query(raw_query)
-        logger.debug(
-            "Searching images raw_query=%r parsed_query=%s limit=%d exclude=%d",
-            raw_query,
-            query,
-            limit,
-            len(exclude_paths),
-        )
-        excluded = set(exclude_paths)
+        if len(query.people) + len(query.keywords) + len(query.recall.people) > 32:
+            raise ValueError("Usa como máximo 32 palabras y nombres.")
         album = query.recall.album
-        where = "WHERE f.folder_path = ?" if album else ""
-        with self.repository.connect() as connection:
-            rows = connection.execute(
-                f"""
-                {self._image_search_sql(self.include_enrichment, where, include_photo_tags=True)}
-                ORDER BY f.year DESC, i.file_path ASC
-                """,
-                (album,) if album else (),
-            ).fetchall()
-        matches = [self._image_result(row, query) for row in rows]
-        results = [
-            result
-            for result in matches
-            if result and result.path not in excluded
-        ][:limit]
-        logger.info("Image search query=%r returned %d results", raw_query, len(results))
+        where = " WHERE f.folder_path = ?" if album else ""
+        context, missing = {}, {}
+        with self.repository.session() as connection:
+            connection.execute("BEGIN")
+            for row in connection.execute(_ALBUM_EVIDENCE_SQL + where, (album,) if album else ()):
+                # Evaluate the date, aliases, people and place once per album, even for large albums.
+                unmatched = []
+                reasons = self._match_reasons(
+                    query, row, set((row["tags"] or "").split(",")), unmatched=unmatched,
+                    allow_photo_links=visual_classifier is not None,
+                )
+                if reasons is None:
+                    continue
+                context[row["id"]] = reasons
+                missing[row["id"]] = sum(1 << term for term in unmatched)
+            rows = photo_matches(
+                connection, query, missing, enrichment=self.include_enrichment, classifier=visual_classifier,
+                limit=limit, offset=offset, excluded=exclude_paths,
+            )
+        results = []
+        for row in rows:
+            reasons = context[row["folder_id"]]
+            signals = row["sources"]
+            result = self._row_to_image_result(row, ", ".join(reasons + photo_reasons(query, signals)))
+            if visual_classifier:
+                sources = {part.split(":")[1] for part in signals.split(",")} if signals else set()
+                if reasons:
+                    sources.add("album")
+                result = replace(result, place=row["place"], match_sources=tuple(sorted(sources)))
+            results.append(result)
         return results
 
     def search_confirmed_images(
@@ -469,7 +505,7 @@ class SearchService:
         place_phrase = _place_phrase(place) if place else ""
         if place_filter and f" {place_filter} " not in f" {place_phrase} ":
             return None
-        reasons = self._match_reasons(query, row, tokens, album_place=place, place_phrase=place_phrase)
+        reasons = self._match_reasons(query, row, tokens)
         if not reasons:
             return None
         if place_filter:
@@ -489,17 +525,6 @@ class SearchService:
             if row["event_date"] else None,
         )
 
-    def _image_result(self, row: sqlite3.Row, query: ParsedQuery) -> SearchResult | None:
-        tokens = set((row["folder_tags"] or "").split(",")) if row["folder_tags"] else set()
-        reasons = self._match_reasons(
-            query, row, tokens, filename=row["filename"],
-            enrichment_text=row["enrichment_text"] if self.include_enrichment else "",
-            photo_tags=set((row["photo_tags"] or "").split(",")),
-        )
-        if not reasons:
-            return None
-        return self._row_to_image_result(row, ", ".join(reasons))
-
     @staticmethod
     def _row_to_image_result(row: sqlite3.Row, reason: str) -> SearchResult:
         return SearchResult(
@@ -514,62 +539,52 @@ class SearchService:
         )
 
     @staticmethod
-    def _image_search_sql(
-        include_enrichment: bool = False, where: str = "", *, include_photo_tags: bool = False,
-    ) -> str:
-        enriched_column = """
-            , COALESCE((
-                SELECT GROUP_CONCAT(e.searchable_text, ' ')
-                FROM image_enrichment e WHERE e.image_id = i.id AND e.source_root = f.ftp_root_path
-                  AND e.error IS NULL
-                  AND e.source_modified_at IS i.ftp_modified_at AND e.source_size IS i.file_size
-            ), '') AS enrichment_text
-        """ if include_enrichment else ""
-        photo_tags_column = """
-            , (SELECT GROUP_CONCAT(pt.tag) FROM photo_manual_tags pt WHERE pt.image_id = i.id) AS photo_tags
-        """ if include_photo_tags else ""
+    def _image_search_sql() -> str:
         return f"""
             SELECT i.file_path, i.filename, i.photo_identity, f.folder_path, f.title, f.year, f.event_date,
-                   f.indexed_title, f.indexed_year, f.aliases_json,
-                   {_FOLDER_TAGS_SQL} AS folder_tags,
-                   GROUP_CONCAT(DISTINCT p.id) AS person_ids,
-                   GROUP_CONCAT(DISTINCT p.display_name) AS people_names
-                   {enriched_column}
-                   {photo_tags_column}
+                   {_FOLDER_TAGS_SQL} AS folder_tags
             FROM images i
             JOIN album_metadata f ON f.id = i.folder_id
-            LEFT JOIN folder_people fp ON fp.folder_id = f.id
-            LEFT JOIN people p ON p.id = fp.person_id
-            {where}
             GROUP BY i.id
         """
 
     def _parse_query(self, raw_query: str) -> ParsedQuery:
-        return parse_query(raw_query, alias_map=self.repository.list_alias_map())
+        query = parse_query(raw_query, alias_map=self.repository.list_alias_map())
+        if query.year_from is not None and query.phrase:
+            # A saved alias that includes a year is one name. Do not silently reinterpret
+            # it as separate terms if a subsequent person or date filter excludes that album.
+            literal = query.literal_phrase.replace("’", "'")
+            with self.repository.session() as connection:
+                rows = connection.execute("SELECT aliases_json FROM album_context WHERE aliases_json <> '[]'")
+                if any(name == literal for row in rows for _, name in _normalized_aliases(row[0])):
+                    return replace(query, exact_alias=True)
+        return query
 
     def _match_reasons(
         self,
         query: ParsedQuery,
         row: sqlite3.Row,
         tags: set[str],
-        filename: str = "",
-        enrichment_text: str = "",
-        album_place: str | None = None,
-        place_phrase: str = "",
-        photo_tags: set[str] | None = None,
-    ) -> list[str]:
+        *,
+        unmatched: list[int] | None = None,
+        allow_photo_links: bool = False,
+    ) -> list[str] | None:
         year = row["year"]
         recall = query.recall
         reasons: list[str] = []
         if recall.years:
             first, last = recall.years
             if not first <= year <= last:
-                return []
+                return None
             reasons.append(f"refined_year={year}")
         available_person_ids = _person_ids_from_row(row["person_ids"])
-        if not available_person_ids.issuperset(recall.people):
-            return []
-        if recall.people:
+        for term, person_id in enumerate(recall.people, len(query.people) + len(query.keywords)):
+            if person_id in available_person_ids:
+                continue
+            if not allow_photo_links or unmatched is None:
+                return None
+            unmatched.append(term)
+        if available_person_ids.intersection(recall.people):
             reasons.append("linked_person")
         if recall.album:
             reasons.append("selected_album")
@@ -578,6 +593,9 @@ class SearchService:
         corrected_title = normalize_text(row["title"]) if row["title"] != original_title else ""
         phrase = query.phrase.replace("’", "'")
         literal = query.literal_phrase.replace("’", "'")
+        if query.exact_alias:
+            alias = next((alias for alias, name in aliases if name == literal), None)
+            return [*reasons, f'album_alias="{alias}"'] if alias is not None else None
         # When the entire input names an album, a year inside that name is literal.
         if phrase and literal != phrase:
             exact_reason = _album_name_reason(literal, aliases, corrected_title, row["title"])
@@ -586,9 +604,13 @@ class SearchService:
             if literal == original_title.replace("’", "'"):
                 return [*reasons, f'title~"{original_title}"']
         if query.year_from is not None and year < query.year_from:
-            return []
+            return None
         if query.year_to is not None and year > query.year_to:
-            return []
+            return None
+        if query.month_day:
+            if not row["event_date"] or row["event_date"][5:] != query.month_day:
+                return None
+            reasons.append(f'date="{row["event_date"]}"')
         if query.year_from is not None and query.year_to is not None and query.year_from == query.year_to:
             reasons.append(f"year={year}")
         elif query.year_from is not None and query.year_to is not None:
@@ -599,36 +621,42 @@ class SearchService:
         if exact_reason:
             return [*reasons, exact_reason]
 
-        normalized_text = f"{original_title} / {filename.lower()}" if filename else original_title
-        for person in query.people:
+        for n, person in enumerate(query.people):
             if person.id in available_person_ids:
-                scope = "album_person" if filename else "person"
+                scope = "album_person" if unmatched is not None else "person"
                 reasons.append(f'{scope}="{person.display_name}"')
-                continue
-            if _person_term_matches(person.search_terms, normalized_text, tags):
+            elif (contains_name(original_title, person.search_terms)
+                  or contains_name(corrected_title, person.search_terms)
+                  or not tags.isdisjoint(person.search_terms)):
                 reasons.append(f'person_text="{person.display_name}"')
-                continue
-            return []
-        for keyword in query.keywords:
-            alias = next((alias for alias, name in aliases if keyword.replace("’", "'") in name.split()), None)
-            if keyword in normalized_text:
+            elif unmatched is not None:
+                unmatched.append(n)
+            else:
+                return None
+        if not query.keywords:
+            return reasons if reasons or unmatched else ["all"]
+        title_words, corrected_words = words(original_title), words(corrected_title)
+        album_place = row["place"]
+        place_words = words(normalize_text(album_place)) if album_place else set()
+        for n, keyword in enumerate(query.keywords, len(query.people)):
+            forms = variants(keyword)
+            alias = next((alias for alias, name in aliases if not words(name).isdisjoint(forms)), None)
+            if not title_words.isdisjoint(forms):
                 reasons.append(f'title~"{keyword}"')
-            elif keyword in corrected_title:
+            elif not corrected_words.isdisjoint(forms):
                 reasons.append(f'album_title~"{keyword}"')
             elif alias:
                 reasons.append(f'album_alias="{alias}"')
-            elif keyword in tags:
+            elif not tags.isdisjoint(forms):
                 reasons.append(f'tag="{keyword}"')
-            elif photo_tags and keyword in photo_tags:
-                reasons.append(f'photo_tag="{keyword}"')
-            elif keyword in place_phrase.split():
+            elif keyword in place_words:
                 reasons.append(f'place="{album_place}"')
-            elif keyword in enrichment_text:
-                reasons.append(f'enrichment~"{keyword}"')
+            elif keyword in date_words(row["event_date"]):
+                reasons.append(f'date="{keyword}"')
+            elif unmatched is not None:
+                unmatched.append(n)
             else:
-                return []
-        if not reasons and not query.keywords and query.year_from is None and not query.people:
-            reasons.append("all")
+                return None
         return list(dict.fromkeys(reasons))
 
 
@@ -671,14 +699,3 @@ def _person_ids_from_row(value: str | None) -> set[int]:
     if not value:
         return set()
     return {int(item) for item in value.split(",") if item}
-
-
-def _person_term_matches(
-    search_terms: tuple[str, ...], normalized_text: str, tags: set[str]
-) -> bool:
-    for term in search_terms:
-        if term in normalized_text:
-            return True
-        if " " not in term and term in tags:
-            return True
-    return False

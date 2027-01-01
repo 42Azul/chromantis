@@ -38,7 +38,7 @@ android {
         minSdk 26
         targetSdk 36
         versionCode providers.gradleProperty('chromantisVersionCode').getOrElse('3').toInteger()
-        versionName '0.3.1'
+        versionName '0.4.0'
         testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
     }
 
@@ -86,6 +86,7 @@ dependencies {
     implementation platform('androidx.compose:compose-bom:2026.04.01')
     implementation 'androidx.activity:activity-compose:1.11.0'
     implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.exifinterface:exifinterface:1.4.2'
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2'
     androidTestImplementation platform('androidx.compose:compose-bom:2026.04.01')
     androidTestImplementation 'androidx.compose.ui:ui-test-junit4'

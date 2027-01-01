@@ -21,10 +21,10 @@ family interface is Spanish. Use the same service, people and permission model.
   context. Keep collages in search results or selected photos, and tag discovery
   within Search. Skip hero copy, ornamental cards, sticker-like mascots on every
   screen and repeated shortcuts.
-- Keep the same task and labels across clients. In Search, start with a clear
-  query field and **Tags**, distinguish photo results from albums, and use
-  removable filters. Preserve position on return. Offer conversational refinement
-  only where it helps the active search.
+- In **Buscar**, start with an editable query and shortcuts to **Lugares**,
+  **Personas** and **Etiquetas**. Show **Fotos** and **Álbumes** as distinct
+  results. Keep their return positions independently. Put **Afinar** beside
+  the active search and make each filter removable.
 
 ## Visual and interaction rules
 
@@ -32,9 +32,9 @@ family interface is Spanish. Use the same service, people and permission model.
 - Show years as large, quiet tiles with real indexed album counts. Never fabricate totals.
 - Use compact, rounded Material icons from one family, always paired with labels for destinations.
 - Put the three phone destinations within thumb reach: Folders, Organize, Search.
-- Show album covers only when entering an album list. Lazy visible cards request one
-  small preview through the existing client and its bounded cache. The year library
-  uses index metadata only. Missing previews fall back to a folder tile.
+- Let lazy year, place and album cards request a small preview. The server
+  chooses a real indexed image for each year. Missing previews fall back to
+  the corresponding folder tile; never use an unrelated stock image.
 - Keep album names readable without changing their indexed names or paths. Show full
   paths in the gallery, and retain stable identities for edits.
 - Treat people as selectable rows with initials, names and saved aliases. Do not
@@ -42,10 +42,9 @@ family interface is Spanish. Use the same service, people and permission model.
 - Present quick classification as one calm folder card. Explain the exact source
   of a suggestion, keep swipe gestures optional, and provide equally clear buttons
   for accepting, leaving pending and opening the full editor.
-- Make search read like a short conversation: offer grounded example prompts, keep
-  the current request visible, accept one refinement at a time, and show removable
-  deterministic filters beside visual results. Do not imply that a model ran when
-  the local rules handled the request.
+- Use examples the local index can answer. Show where a match came from when
+  opening a result. An album link can explain a photo result without confirming
+  the presence of that person in the photo.
 - Keep Save visible outside the scrolling review form, including conflict feedback.
 - Use warm neutral surfaces, forest-green actions and restrained clay accents. Dark
   mode must preserve the same hierarchy. Avoid gradients, arbitrary arrows, emoji
@@ -66,28 +65,31 @@ family interface is Spanish. Use the same service, people and permission model.
   distinct. Automatic suggestions appear only when the server enables them.
   Keep the source visible when opening a grid of suggested matches.
 
-The 81 synthetic baseline captures show the main opportunities: in light mode
-the status icons are hard to see, the album gallery spends several rows on
-text actions, and the original photo sits below its actions with unused space.
-The album name, date or path, and real cover are the cues that help someone
-choose an album. Keep those cues consistent across folder browsing and search.
-
 - Set **Tu biblioteca** and the years in the Android system serif, with the
-  app name and all controls in native Material sans. Use one quiet, neutral
-  year tile with a forest folder badge and the indexed count. **Tal día como
-  hoy** and **Continuar** belong with the library heading; show **Continuar**
-  only when there is a saved album. The library still uses metadata alone.
+  app name and all controls in native Material sans. Give each year a real
+  cover with its year and count below the image. **Tal día como hoy** and
+  **Continuar** belong with the library heading; show **Continuar** only
+  when there is a saved album. The date picker accepts 29 February and
+  compares the same month and day across years.
+- Use the library search shortcut to open **Buscar** ready for typing. The
+  bottom tab opens the discovery view with the keyboard closed. Show places
+  with covers, names, album and photo counts, and the year range. Keep exact
+  unlinked labels and registered places distinct even if their names match.
+  Locations stay in the local index; no external geocoding is needed.
 - Give each album a larger real cover beside its name and date, with a matching
   folder fallback. Keep filtering and sorting immediately above the list.
   At normal phone widths the name field and filter action share one row; they
   wrap at compact widths or large type. Preserve the list, filter and page
   position on return.
 - In the album, keep the full archive path and put tags on one swipeable row.
-  Group shorter rows of actions around **Seleccionar fotos**. In selection
+  Put review tools in **Más opciones del álbum** beside **Seleccionar fotos**. In selection
   mode, show the count, edit and export actions, and a check on each thumbnail.
   Keep filenames under the 4:3 browse previews. Open the complete photo fit
   inside a neutral canvas, with **Guardar original** and **Compartir** within
-  thumb reach. Cropping a thumbnail never changes the original.
+  thumb reach. Swiping crosses page boundaries. Double-tap or pinch to zoom;
+  include visible controls for zooming, fitting and stepping between photos.
+  Keep the title, tags and transfer actions bound to the displayed file. Back
+  returns to its grid position. Cropping a thumbnail never changes the original.
 - Keep the labeled **Carpetas**, **Clasificar** and **Buscar** destinations in
   the Material bar, with a shaped selection indicator. Nested screens use a
   48 dp back button and retain the clickable folder ancestors. Use the same
@@ -105,6 +107,15 @@ choose an album. Keep those cues consistent across folder browsing and search.
   reads without those colors, including in the monochrome adaptive launcher
   layer. Reuse the same artwork at sign-in and beside the wordmark.
 
+## One shared album
+
+The owner chooses **Navegador sin VPN** or **Solo red privada** before creating
+a link when both are available. Explain forwarding and expiry next to this
+choice. The recipient label stays private. Keep owner actions out of guest
+screens. A browser link goes straight to the cover, title, expiry and photos.
+Use **Descargar foto** for a JPEG copy. Keep keyboard, touch and visible
+navigation controls available and restore focus after the viewer closes.
+
 ## References and tools reviewed
 
 | Resource | Useful for | Boundary |
@@ -115,6 +126,7 @@ choose an album. Keep those cues consistent across folder browsing and search.
 | [Compose accessibility defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) and [scalable content](https://developer.android.com/develop/ui/compose/accessibility/scalable-content) | 48 dp touch targets, accessible labels and layouts that reflow with font size | Check native TalkBack and large-text behavior; a static image cannot verify either |
 | [Android adaptive Compose skill](https://github.com/android/skills/blob/main/jetpack-compose/adaptive/SKILL.md) and [adaptive icons](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive) | Adapt the number of columns and preserve UI state; design the mark for launcher masking and theming | Use the applicable layout guidance with the existing Compose stack |
 | [Ente Photos](https://ente.io/) and [Immich](https://immich.app/) | Photo-first browsing, albums, people and search | Learn interaction patterns; do not add their backup or AI services |
+| [Google Fotos: búsqueda clásica](https://support.google.com/photos/answer/15235862?hl=es), [Ente places](https://ente.com/help/photos/features/search-and-discovery/map-and-location) and [Immich search](https://docs.immich.app/features/searching) | One phrase for a topic and a place, browsing by location and narrowing a search | Keep local matches explainable and automatic suggestions separate from family annotations |
 | [UI/UX Pro Max Compose checklist](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/src/ui-ux-pro-max/data/stacks/jetpack-compose.csv) | Review state restoration, accessible semantics and lazy layout | Reviewed as a resource, not installed as a project dependency |
 | [Android Studio MCP connections](https://developer.android.com/studio/gemini/add-mcp-server) and [Figma MCP Server Guide](https://github.com/figma/mcp-server-guide) | Options for working from a designed Figma file in an IDE | The current design source is the native UI and synthetic screenshots; no MCP server or external design-file access was needed |
 | [Impeccable](https://impeccable.style/designing/) | Critique, hierarchy, consistency and iteration | Primarily a frontend workflow; adapt principles to Compose rather than generating web UI |

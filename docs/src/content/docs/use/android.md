@@ -3,7 +3,7 @@ title: Android preview
 description: Build the native Kotlin and Compose APK and try it over private HTTPS.
 ---
 
-**Received an album?** Tap its public link to open the album in your browser. You can also copy the link and choose **Pegar y continuar → Ver álbum** on the app's welcome screen. Tap a photo to enlarge it, swipe to browse or select **Guardar copia** (Android 10 or later).
+**Received an album?** Tap its public link to open the album in your browser and choose **Descargar foto** to save a copy. If you have the app, you can copy the link and choose **Pegar y continuar → Ver álbum** on the welcome screen. Tap a photo to enlarge it, swipe to browse or select **Guardar copia** (Android 10 or later).
 
 **Invited to the whole library?** Install the app on Android 8.0 or later, connect to the private network if required and copy the [family invitation](../start/private-access.md#invite-a-family-member-without-telegram). Tap **Pegar y continuar**, review the address and select **Entrar**.
 
@@ -11,9 +11,10 @@ description: Build the native Kotlin and Compose APK and try it over private HTT
 
 ## What you can do
 
-- **Folders** (*Carpetas*) lists years and albums and opens a paged gallery. Visible tiles use thumbnails when enabled on the server. Tap a tile to open the original. Tap **Folders**, the year or the album in the trail to return to that level. **Continue in…** (*Continuar en…*) opens the last gallery visited through Folders at its last loaded page. The shortcut is stored on the device and clears when the family session ends.
-- **Organize** (*Clasificar*) shows one album card at a time. Swipe right to accept the visible tag or left to leave the album pending. Both actions have buttons. Open **People, photos and tags** (*Personas, fotos y etiquetas*) to review people by name or alias, see a few photos on demand, or edit tag decisions. Open **Tag this album** (*Etiquetar este álbum*) from a gallery to correct a reviewed album.
-- **Search** (*Buscar*) starts with album keywords or a person's name. Send a follow-up such as `antes de 2020` or `con Ana` to narrow the current results. If several albums match a requested name, choose one. The follow-up uses the existing local search rules. To combine topic, person and date in the first request, try `fotos de la playa con Ana antes de 2020`. This form matches people linked to albums, including their aliases. Tap **×** on an active person, year, or album to remove it and keep the other filters.
+- **Folders** (*Carpetas*) shows years and albums with covers. Tap a photo and swipe to keep going across pages. Double-tap or use the magnifier to zoom. Back returns to the grid at the last photo you saw. **Continue in…** (*Continuar en…*) reopens the last page visited through a year. This shortcut stays on the device and clears when the family session ends.
+- **Search** (*Buscar*) accepts Spanish phrases like `barcos en Málaga`, `cumple de Ana` or `fotos de la playa con Ana antes de 2020`. Try dropping accents or using a saved alias. For a date, try `16 de marzo` or `16/03/2024`. Switch between **Fotos** and **Álbumes**. Edit the phrase or select **Afinar** to add `solo 2024` or `con Ana`. Tap **×** on a filter to remove it.
+- **Search → Places** (*Buscar → Lugares*) shows locations recorded for albums. Type part of a name and tap a cover for albums in date order. Names work without coordinates. Two places can have the same name when the family has yet to confirm whether they refer to the same location.
+- **Organize** (*Clasificar*) shows one album at a time. Swipe right to accept the visible tag or left to leave the album pending. Both actions have buttons. Open **Personas, fotos y etiquetas** to review people by name or alias or edit tag decisions. From a year’s gallery, open **Más opciones del álbum → Etiquetar este álbum** to correct a reviewed album.
 - In **Search → Tags** (*Buscar → Etiquetas*), select **Álbumes** for albums or **Manuales** for photo labels added by the family. Enter part of a name and tap **Filtrar etiquetas**, then tap a label to open its exact matches. Each label shows its result count. For albums, refine with `solo 2024` or `con Ana`. For manually tagged photos, you can filter by confirmed person or **Año del álbum**. Tap **×** to clear individual filters. Tapping a label inside an album or photo opens its matches.
 - When available, choose **Automáticas** to find a scene or object such as `barco` (boat). These suggestions come from the local classifier. They may contain errors and remain separate from family confirmations.
 
@@ -25,11 +26,11 @@ In an album or on the current page of a manual photo tag search, select two to f
 
 For a manual photo tag search or **Photos by person**, use **Guardar búsqueda** to keep up to three different shortcuts on this device. **Reabrir búsqueda** in the tag catalog restores the saved label, year and person filters. The most recently saved searches appear first. Use **Quitar acceso** in the tag catalog to remove it, or sign out to clear it.
 
-In **Carpetas**, **Tal día como hoy** finds albums from this calendar day across years. Each result shows its album date and where it came from. Open an album and tap **Tal día como hoy** in the gallery breadcrumb to return. This view requires a server that supports the month/day filter.
+In **Carpetas → Tal día como hoy**, swipe through covers from this day across years. Tap **Cambiar fecha** to choose another month and day, including 29 February. Tap the cover to open an album, then **Tal día como hoy** in the gallery trail to return.
 
 Inside a year in **Carpetas**, enter part of an album title and tap **Filtrar por nombre**. **Borrar filtro** shows all albums for the year again. The filter remains active when you return from a gallery.
 
-Use **Por nombre** to sort albums alphabetically or **Por fecha** to see the newest dates first. **Por carpeta** restores the original order. You can combine the order with the name filter.
+Open the **Por carpeta** menu. Choose **Por nombre** to sort albums alphabetically or **Por fecha** to see the newest dates first. You can combine the order with the name filter.
 
 In **Clasificar**, tap **Elegir álbum** to edit an existing album directly. Filter by title, then use the folder path to distinguish albums with the same name. Saving returns to the filtered picker.
 
@@ -45,11 +46,11 @@ These screenshots show the redesigned production Compose screens in a disposable
 
 ![Android welcome screen in light mode with the Pegar y continuar action.](../../../assets/screenshots/android-sign-in-light.png)
 
-With a **Sin VPN** link, you see just the shared album. Tap **Ver más fotos** at the bottom of the grid to continue. A missing preview leaves the other photos available.
+With a public link, you see just the shared album. Tap **Ver más fotos** at the bottom of the grid to continue. A missing preview leaves the other photos available.
 
 ![Guest album in Android with boat previews and one missing thumbnail.](../../../assets/screenshots/android-guest-grid-light.png)
 
-2. **Open Folders.** The library shows years as tiles with indexed album counts. Choose a year, then an album. The three main destinations sit at the bottom, within thumb reach. The year library opens no photos.
+2. **Open Folders.** Pick a year by its cover, browse **Tal día como hoy** or tap **Buscar fotos y álbumes** to start typing.
 
 ![Android Folders in light mode, showing the synthetic indexed years.](../../../assets/screenshots/android-folders-light.png)
 
@@ -63,11 +64,11 @@ This first pass uses only the existing index and folder name. Opening the detail
 
 ![Album cards with a visible cover, a readable folder title and date.](../../../assets/screenshots/android-albums-light.png)
 
-Covers load only for visible albums after opening a year or search result. They reuse the existing thumbnail cache and fall back to a folder tile if unavailable.
+The app loads thumbnails for visible covers. A folder appears if a preview is missing. Originals load when you open individual photos.
 
 ![The photo gallery with rounded previews and selection controls.](../../../assets/screenshots/android-gallery-light.png)
 
-5. **Tag an album.** Open **Tag this album**, select a person by name or alias, and save. Selected people have a clear confirmation and the Save button stays visible while the form scrolls. Search `Anita` from **Search** to find the album. This records an album link, not a person in every photo. Photos stay on demand.
+5. **Tag an album.** Open **Etiquetar este álbum** in the three-dot menu, select a person by name or alias and save. Search `Anita` under **Buscar → Álbumes** to find that album. To confirm the person on specific photos, use **Seleccionar fotos**.
 
 ![Album review with the synthetic person Ana selected.](../../../assets/screenshots/android-review-light.png)
 
@@ -75,11 +76,17 @@ Covers load only for visible albums after opening a year or search result. They 
 
 ![The same Android folder list in dark mode.](../../../assets/screenshots/android-folders-dark.png)
 
-7. **Ask for a memory.** **Search** starts with examples that can be used as-is or replaced. Your request stays visible above the results. Add a detail in the same field, or remove a person, year or album filter without starting over.
+7. **Find a photo.** If you remember the place, open **Buscar → Lugares**. You can also type `barcos en malaga` to combine a photo label with the location of an album.
 
-![Conversational album search in dark mode with a visible request and local result.](../../../assets/screenshots/android-search-dark.png)
+![Search with examples and shortcuts to places, people and tags.](../../../assets/screenshots/android-discover-light.png)
 
-This surface uses the existing deterministic local rules. It does not claim that a model interpreted the request. **Photos by person** remains a separate exact photo-level search from the empty Search screen.
+![Places with covers, counts and years in dark mode.](../../../assets/screenshots/android-places-dark.png)
+
+![Two photos of boats found by words and location.](../../../assets/screenshots/android-words-light.png)
+
+Tap a photo to see why it matched and open its album. An automatic tag is a suggestion. Use **Buscar → Personas → Fotos por persona** to limit results to people confirmed on individual photos.
+
+![Albums matching the alias Anita in dark mode.](../../../assets/screenshots/android-search-dark.png)
 
 8. **Search by what is in the photo.** Try `barco` under **Buscar → Etiquetas → Automáticas**. Each label shows how many photos the model suggests. Tap it to see them.
 
@@ -105,17 +112,23 @@ Open **Settings → Index status** (*Ajustes → Estado del índice*). It shows 
 
 Open **Otras opciones → Administrar biblioteca** on the welcome screen or **Ajustes → Administrar biblioteca** inside the library. Connect to the private network or VPN, enter the owner's private HTTPS administration address in **Dirección HTTPS privada**, and enter the **Clave del propietario**. The app remembers the address. It discards the key when you close the panel or switch apps.
 
-The panel shows the server and index status. **Buscar carpetas nuevas** starts an index scan after confirmation. Use **Actualizar estado** to check progress. Under **Dispositivos e invitaciones**, create a single-use family invitation valid for 15 minutes or revoke a pending invitation or a device's access. Under **Enlaces de álbumes**, create or revoke a link to just one album. Share links over the private network or choose **Sin VPN** if the server has a guest address configured.
+The panel shows the server and index status. **Buscar carpetas nuevas** starts an index scan after confirmation. Use **Actualizar estado** to check progress. Under **Dispositivos e invitaciones**, create a single-use family invitation valid for 15 minutes or revoke a pending invitation or a device's access.
+
+To share one album, tap **Crear enlace de álbum**. Select the album and choose **Navegador sin VPN** if you have configured the [guest viewer](../reference/api.md#private-owner-dashboard-and-guest-links). **Solo red privada** requires access to the private network. Enter a recognizable label in **Para quién**, set a lifetime, create the link and tap **Compartir enlace**. Anyone given a copy can use it under the same conditions. Under **Enlaces de álbumes** you can see approximate last use and tap **Revocar**. Previously downloaded copies remain on the device.
+
+![Creating a seven-day album link for a synthetic guest with no VPN.](../../../assets/screenshots/android-owner-link-light.png)
 
 ## Tag individual photos
 
 1. Open a gallery and tap **Select photos** (*Seleccionar fotos*) or press and hold a photo. Select the photos on the current page.
 2. Tap **Tag photos** (*Etiquetar fotos*). Choose **Add** (*Añadir*) or **Remove** (*Quitar*), then choose an existing person by name or alias, enter a one-word tag, or do both. Confirm to apply the change to the selection. Back exits selection before any change is saved.
-3. Open **Search → Photos by person** (*Buscar → Fotos por persona*) and enter a name or alias. These results use confirmations recorded on individual photos. The album search still includes people linked to an album.
+3. Open **Search → People → Photos by person** (*Buscar → Personas → Fotos por persona*) and enter a name or alias. These results use confirmations recorded on individual photos. The album search still includes people linked to an album.
 
 If you are unsure of the saved name, tap **Elegir persona** before searching to open the directory and see its aliases.
 
-Open **Settings → People** (*Ajustes → Personas*) to browse the paged directory. Search by name or alias and tap a person to see their saved aliases, then choose **Photos by person** (*Fotos por persona*) to open their confirmed photos. **Linked albums** (*Álbumes vinculados*) opens albums linked to this person, including those whose individual photos have not been confirmed. Back returns to the same person and directory filter. Use **Clear filter** (*Borrar filtro*) to return to the first page of the full directory. This screen requires the updated local service. An administrator can choose **Add alias** (*Añadir alias*), verify an existing administrative chat token and save an alias. The credential stays in memory while the dialog is open. Closing it requires verification again. Choose **Correct** beside a saved alias to replace it. After administrative verification, enter the corrected alias and confirm the displayed change. In that editor, **Remove alias** (*Retirar alias*) asks for a separate confirmation. Cancel preserves the alias. If another administrator changes the alias while editing, choose **Reload aliases** (*Recargar alias*) to see the current list before trying again.
+Open **Search → People** (*Buscar → Personas*) to browse the paged directory. Search by name or alias and tap a person to see their saved aliases and confirmed photos. **Linked albums** (*Álbumes vinculados*) opens albums linked to this person, including those whose individual photos have yet to be confirmed. Back returns to the same person and directory filter. Use **Clear filter** (*Borrar filtro*) to return to the first page of the full directory.
+
+An administrator can choose **Add alias** (*Añadir alias*), verify an existing administrative chat token and save an alias. The credential stays in memory while the dialog is open. Closing it requires verification again. Choose **Correct** beside a saved alias to replace it. After administrative verification, enter the corrected alias and confirm the displayed change. **Remove alias** (*Retirar alias*) asks for a separate confirmation. If another administrator changes the alias while editing, choose **Reload aliases** (*Recargar alias*) to see the current list before trying again.
 
 To narrow the confirmed photos, enter a one-word manual photo tag in **Etiqueta manual opcional**, then search. For example, use `Anita` and `romería`. Clear the tag field and search again to see all confirmed photos for that person. Changing the person or tag starts from the first results page. This combined filter requires the updated local service that supports `person` together with `tag`.
 

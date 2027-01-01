@@ -13,6 +13,8 @@ import android.util.Log
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.mutableStateOf
@@ -166,6 +168,65 @@ class FamilyComposeTest {
     }
 
     @Test
+    fun ownerChoosesWhoCanOpenAnAlbumBeforeSharing() {
+        val dashboard =
+            OwnerDashboard(
+                42,
+                306,
+                IndexStatus(IndexState.SUCCEEDED, null, false),
+                true,
+                "https://fotos.example.org",
+                emptyList(),
+                emptyList(),
+            )
+        val options = mutableStateOf(dashboard)
+        val api = ChromantisApi("https://biblioteca.example.org")
+        val album = Entry("Tarde de playa", "2024/2024-07-01_playa")
+        val dark = mutableStateOf(false)
+        val issued = mutableListOf<String?>()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        fun item(id: Int) = compose.onNodeWithText(context.getString(id))
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark.value) darkPalette else lightPalette) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement =
+                            androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        ShareAlbumForm(api, album, options.value, false) {
+                            chosen,
+                            label,
+                            days,
+                            origin ->
+                            assertEquals(album, chosen)
+                            assertEquals("Bea", label)
+                            assertEquals(7, days)
+                            issued.add(origin)
+                        }
+                    }
+                }
+            }
+        }
+        item(R.string.owner_recipient).performTextInput("Bea")
+        item(R.string.owner_create_link).assertIsNotEnabled()
+        item(R.string.owner_link_browser).performScrollTo().performClick()
+        item(R.string.owner_link_browser_details).assertExists()
+        compose.onNodeWithText("Tarde de playa").performScrollTo()
+        capture("owner-link-light")
+        compose.runOnIdle { dark.value = true }
+        capture("owner-link-dark")
+        item(R.string.owner_link_create_browser).performScrollTo().performClick()
+        item(R.string.owner_link_private_network).performScrollTo().performClick()
+        item(R.string.owner_link_create_private).performScrollTo().performClick()
+        compose.runOnIdle { options.value = dashboard.copy(publicOrigin = null) }
+        item(R.string.owner_link_browser).assertDoesNotExist()
+        item(R.string.owner_link_browser_unavailable).assertExists()
+        item(R.string.owner_link_create_private).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(listOf(dashboard.publicOrigin, null, null), issued) }
+    }
+
+    @Test
     fun rendersDarkSignIn() {
         compose.setContent {
             MaterialTheme(colorScheme = darkPalette) {
@@ -211,6 +272,15 @@ class FamilyComposeTest {
             }
         }
         fun click(text: String) = compose.onNodeWithText(text).performClick()
+        fun back() = compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+        fun awaitImage(tag: String) {
+            compose.waitUntil(15000) {
+                compose
+                    .onAllNodesWithTag(tag, useUnmergedTree = true)
+                    .fetchSemanticsNodes()
+                    .isNotEmpty()
+            }
+        }
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
             compose.setContent {
@@ -284,6 +354,8 @@ class FamilyComposeTest {
             val first = context.getString(R.string.guest_photo, 1)
             compose.onNodeWithContentDescription(first).performClick()
             await(label(R.string.guest_save))
+            compose.onNodeWithContentDescription(label(R.string.gallery_zoom)).performClick()
+            compose.onNodeWithContentDescription(label(R.string.gallery_fit)).performClick()
             click(label(R.string.guest_save))
             await(label(R.string.guest_saved))
             click(label(R.string.next))
@@ -370,9 +442,11 @@ class FamilyComposeTest {
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().assertExists()
             compose.onNodeWithText(label(R.string.sign_in)).performScrollTo().performClick()
             await("2023")
+            for (year in 2023..2025) awaitImage("year-cover:$year")
             capture("folders-light")
             click(label(R.string.album_anniversary))
-            await("2023-10-05 · ${label(R.string.album_date_folder)}")
+            await("5 de octubre")
+            awaitImage("cover:2023/2023-10-05_excursion")
             capture("anniversary-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("anniversary-dark")
@@ -380,7 +454,15 @@ class FamilyComposeTest {
             click("Excursion")
             await("2023/2023-10-05_excursion")
             click(label(R.string.album_anniversary))
-            await("2023-10-05 · ${label(R.string.album_date_folder)}")
+            await("5 de octubre")
+            click(label(R.string.anniversary_change_date))
+            compose.onNodeWithTag("anniversary-month-picker").performClick()
+            click("febrero")
+            compose.onNodeWithTag("anniversary-day-picker").performClick()
+            compose.onNodeWithText("29").performScrollTo().performClick()
+            click(label(R.string.anniversary_show_albums))
+            await("29 de febrero")
+            await(label(R.string.anniversary_empty))
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             await("2023")
             val client = compose.runOnIdle { api.value!! }
@@ -419,9 +501,10 @@ class FamilyComposeTest {
             compose.onNodeWithText(folderName).performTextReplacement("Excursión")
             click(label(R.string.apply_folder_name))
             await(albumDisplayTitle(album.title))
+            click(label(R.string.folder_order_index))
             click(label(R.string.folder_order_name))
             await(albumDisplayTitle(album.title))
-            compose.onNodeWithText(label(R.string.folder_order_name)).assertIsSelected()
+            compose.onNodeWithText(label(R.string.folder_order_name)).assertIsDisplayed()
             capture("folder-name-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("folder-name-dark")
@@ -431,17 +514,21 @@ class FamilyComposeTest {
             click("2023")
             await(albumDisplayTitle(album.title))
             compose.onNodeWithText("Excursión").assertIsDisplayed()
-            compose.onNodeWithText(label(R.string.folder_order_name)).assertIsSelected()
+            click(label(R.string.folder_order_name))
             click(label(R.string.folder_order_date))
-            await("2023-10-05 · ${label(R.string.album_date_folder)}")
+            await("${readableDate("2023-10-05")} · ${label(R.string.album_date_folder)}")
+            click(label(R.string.folder_order_date))
             click(label(R.string.folder_order_index))
             await(albumDisplayTitle(album.title))
             click(label(R.string.clear_folder_name))
             await(albumDisplayTitle(album.title))
             capture("albums-light")
             click(albumDisplayTitle(album.title))
-            await(label(R.string.review_album))
+            await(label(R.string.select_photos))
             val visiblePhotos = runBlocking { client.photos(album.path, 0).entries }
+            val rotated = runBlocking { client.photo(visiblePhotos.last().path) }
+            assertEquals(640, rotated.width)
+            assertEquals(480, rotated.height)
             compose.waitUntil(15000) {
                 visiblePhotos.all { photo ->
                     compose
@@ -471,7 +558,6 @@ class FamilyComposeTest {
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             await(context.getString(R.string.exact_tag_results, "excursion"))
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
-            await(label(R.string.review_album))
             await(label(R.string.select_photos))
             compose
                 .onNodeWithText(label(R.string.select_photos))
@@ -508,8 +594,15 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("original-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
-            click(album.title)
-            await(label(R.string.review_album))
+            compose.onNodeWithTag("family-pager").performTouchInput { swipeLeft() }
+            await(visiblePhotos.last().title)
+            await(label(R.string.save_original))
+            compose.onNodeWithContentDescription(label(R.string.gallery_zoom)).performClick()
+            compose.onNodeWithContentDescription(label(R.string.gallery_fit)).performClick()
+            compose.onNodeWithContentDescription(label(R.string.gallery_previous)).performClick()
+            await(visiblePhotos.first().title)
+            click(albumDisplayTitle(album.title))
+            await(label(R.string.select_photos))
             click(label(R.string.folders))
             await("2023")
             click(label(R.string.organize))
@@ -557,6 +650,7 @@ class FamilyComposeTest {
                     .tags
                     .contains("recuerdo")
             )
+            compose.onNodeWithContentDescription(label(R.string.gallery_more)).performClick()
             click(label(R.string.review_photos))
             await(label(R.string.people_filter))
             compose.onNodeWithText(label(R.string.people_filter)).performTextInput("Anita")
@@ -621,10 +715,60 @@ class FamilyComposeTest {
             click(label(R.string.settings))
             click(label(R.string.theme_dark))
             click(label(R.string.done))
+            for (year in 2023..2025) awaitImage("year-cover:$year")
             capture("folders-dark")
             click(label(R.string.search))
-            compose.onNodeWithText(label(R.string.search_hint)).performTextInput("Anita")
+            val beach = runBlocking { client.albums("", 0, tag = "playa") }.entries.single()
+            val beachPhotos = runBlocking { client.photos(beach.path, 0).entries }
+            awaitImage("place-cover:${beach.path}")
+            awaitImage("place-cover:${album.path}")
+            capture("discover-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("discover-light")
+            click(label(R.string.places))
+            awaitImage("place-cover:${beach.path}")
+            awaitImage("place-cover:${album.path}")
+            capture("places-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("places-dark")
+            val filter = compose.onNodeWithText(label(R.string.place_filter_name))
+            filter.performTextInput("MALA")
+            filter.performImeAction()
+            compose.waitUntil(15000) {
+                compose.onAllNodesWithText("El Retiro").fetchSemanticsNodes().isEmpty()
+            }
+            click("Málaga")
+            await(albumDisplayTitle(beach.title))
+            click(albumDisplayTitle(beach.title))
+            await(beach.path)
+            back()
+            await(albumDisplayTitle(beach.title))
+            back()
+            await("MALA")
+            back()
+            val searchField = compose.onNodeWithText(label(R.string.search_hint))
+            searchField.performTextInput("barcos en malaga")
+            searchField.performImeAction()
+            awaitImage("thumbnail:${beachPhotos[0].path}")
+            awaitImage("thumbnail:${beachPhotos[1].path}")
+            compose.onNodeWithText(label(R.string.search_photos)).assertIsSelected()
+            capture("words-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            capture("words-light")
+            compose
+                .onNodeWithTag("thumbnail:${beachPhotos.first().path}", useUnmergedTree = true)
+                .performTouchInput { click() }
+            await(beachPhotos.first().title)
+            await(label(R.string.save_original))
+            compose
+                .onNodeWithText(label(R.string.search_by_visual_tag), substring = true)
+                .assertIsDisplayed()
+            back()
+            awaitImage("thumbnail:${beachPhotos.first().path}")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            searchField.performTextReplacement("Anita")
             compose.onNodeWithContentDescription(label(R.string.search)).performClick()
+            click(label(R.string.album_tag_catalog))
             await(albumDisplayTitle(album.title))
             compose.onNodeWithText(albumDisplayTitle(album.title)).assertIsDisplayed()
             capture("search-dark")
@@ -640,8 +784,6 @@ class FamilyComposeTest {
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             await(albumDisplayTitle(album.title))
             val photo = visiblePhotos.first()
-            val beach = runBlocking { client.albums("", 0, tag = "playa") }.entries.single()
-            val beachPhotos = runBlocking { client.photos(beach.path, 0).entries }
             val otherPhoto = beachPhotos[2]
             val extraPhoto = beachPhotos[3]
             val unavailablePhoto = beachPhotos[4]
@@ -663,6 +805,7 @@ class FamilyComposeTest {
                 )
             }
             Log.i("ChromantisFixture", "Open tag catalog")
+            compose.onNodeWithContentDescription(label(R.string.new_search)).performClick()
             click(label(R.string.search_tags))
             await(label(R.string.tag_name_filter))
             await(label(R.string.visual_tag_catalog))
@@ -761,21 +904,31 @@ class FamilyComposeTest {
                     unavailablePhoto.path.substringAfterLast('/'),
                     beach.path.substringAfterLast('/'),
                 )
-            compose.onNodeWithContentDescription(removeUnavailable).performScrollTo().performClick()
+            compose
+                .onNodeWithContentDescription(removeUnavailable)
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            compose.onNodeWithContentDescription(removeUnavailable).assertDoesNotExist()
             val removeExtra =
                 context.getString(
                     R.string.collage_remove_photo,
                     extraPhoto.path.substringAfterLast('/'),
                     beach.path.substringAfterLast('/'),
                 )
-            compose.onNodeWithContentDescription(removeExtra).performScrollTo().performClick()
+            compose
+                .onNodeWithContentDescription(removeExtra)
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
             val moveFirst =
                 context.getString(
                     R.string.collage_move_photo,
                     photo.path.substringAfterLast('/'),
                     album.path.substringAfterLast('/'),
                 )
-            compose.onNodeWithContentDescription(moveFirst).performScrollTo().performClick()
+            compose
+                .onNodeWithContentDescription(moveFirst)
+                .performScrollTo()
+                .performSemanticsAction(SemanticsActions.OnClick)
             compose.onNodeWithContentDescription(removeExtra).assertDoesNotExist()
             compose.waitUntil(15000) {
                 compose
@@ -898,7 +1051,13 @@ class FamilyComposeTest {
             click(label(R.string.apply_photo_year))
             await("Año: 2024")
             await(label(R.string.next))
-            click(label(R.string.next))
+            val edge = beachPhotos.last()
+            compose.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(edge.title))
+            click(edge.title)
+            await(label(R.string.save_original))
+            compose.onNodeWithContentDescription(label(R.string.gallery_next)).performClick()
+            await("Photo_31.jpg")
+            back()
             await(label(R.string.previous))
             compose
                 .onNode(hasScrollToIndexAction())
@@ -952,7 +1111,7 @@ class FamilyComposeTest {
             capture("album-search-return-dark")
             click(label(R.string.back))
             click(label(R.string.back))
-            click(label(R.string.new_search))
+            click(label(R.string.people_directory))
             click(label(R.string.confirmed_photo_search))
             click(label(R.string.choose_search_person))
             await("Ana · Anita")
@@ -987,6 +1146,8 @@ class FamilyComposeTest {
             await("Año: 2023")
             await(photo.title)
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+            await("Ana")
+            back()
             click(label(R.string.search_tags))
             click("Reabrir búsqueda: Anita")
             await("Año: 2023")
@@ -994,7 +1155,6 @@ class FamilyComposeTest {
             await(photo.title)
             click(label(R.string.back))
             click(label(R.string.back))
-            click(label(R.string.settings))
             click(label(R.string.people_directory))
             await("Ana")
             compose.onNodeWithText(label(R.string.people_filter)).performTextInput("ANÍTA")

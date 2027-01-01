@@ -30,6 +30,16 @@ Use `Authorization: Bearer <token>` or `X-API-Token: <token>` on the private API
 
 Family sessions can use `/api/v1/years`, `/api/v1/folders` and `/api/v1/album-images` to browse the index. The album-images route takes the exact, URL-encoded path returned by folder search and returns `{"items": [...], "next_offset": ...}` in file-path order. The page size is capped at 50, and `next_offset` is null on the last page. These requests read SQLite metadata only. A client can request thumbnails separately when needed.
 
+### Photo search and browsing by place
+
+Use an active family session or API read credential. Album links only grant access to the shared album.
+
+- `GET /api/v1/years?covers=1` adds `cover_path` and `cover_identity` when thumbnails are enabled and the year has a nonempty album. Request `/api/v1/thumbnail?path=…` as cards become visible.
+- `GET /api/v1/album-places?name=malaga&limit=30&offset=0` matches place names regardless of case and accents. Each item includes `name`, `place_id`, `album_count`, `photo_count`, `cover_path` (an album path), `first_year` and `last_year`. The response contains `items` and `next_offset`. Omit `name` to start with places from the most recent albums.
+- Use `/api/v1/folders?place_id=1&sort=timeline` for a registered place. For a null `place_id`, use `place_label` with the URL-encoded **exact name**. Each filter echoes the applied selector. Provide only one selector. Unlinked labels remain separate from registered places even when their names match.
+- `GET /api/v1/photo-search?q=barcos%20en%20M%C3%A1laga` returns `items`, `filters` and `next_offset`. It accepts `limit` (default 30, maximum 50) and `offset`. Use up to 32 words and people. Searches handle Spanish accents, common plurals, dates, seasons, aliases and places. All terms missing from album context must occur on the same photo. Photo-specific matches come first.
+- `match_sources` distinguishes `album` (album context), `person` (confirmed on the photo), `manual` (manual tag), `visual` (enabled, current classifier suggestion) and `filename`. Family discovery excludes machine captions and OCR. Use `/api/v1/confirmed-images` to require photo-level confirmation.
+
 Image results also include an opaque `identity` for the indexed revision. Use `(path, identity)` for private, session-scoped thumbnail reuse; never treat it as authorization. A replaced photo receives a new identity after indexing. If an older server omits the field, fetch the preview again. See [preview configuration and cache limits](../operate/configuration.md#missing-photo-previews).
 
 To configure an owner token, set `TELEGRAM_ADMIN_CHAT_ALLOWLIST` to the owner chat ID and put a separate token for that ID in `API_CHAT_TOKENS`. Generate one token per chat with `python -c 'import secrets; print(secrets.token_urlsafe(32))'` and restart the API after changing the configuration.

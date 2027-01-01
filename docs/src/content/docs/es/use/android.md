@@ -3,7 +3,7 @@ title: Android · versión preliminar
 description: Compila el APK nativo en Kotlin y Compose y pruébalo a través de HTTPS privado.
 ---
 
-**¿Te enviaron un álbum?** Toca el enlace **Sin VPN** en tu mensaje. El álbum se abre en el navegador sin instalar nada. En la pantalla de bienvenida de la app también puedes copiar el enlace y pulsar **Pegar y continuar → Ver álbum**. Toca una foto para ampliarla, desliza para pasar a la siguiente o pulsa **Guardar copia** (Android 10 o posterior).
+**¿Te enviaron un álbum?** Toca el enlace **Navegador sin VPN** del mensaje. Puedes ver el álbum y pulsar **Descargar foto** sin instalar nada. Si ya tienes la app, copia el enlace completo y pulsa **Pegar y continuar → Ver álbum** en la bienvenida. Toca una foto para ampliarla, desliza para pasar a la siguiente o pulsa **Guardar copia** (Android 10 o posterior).
 
 **¿Te invitaron a toda la biblioteca?** Instala la app en Android 8.0 o posterior, conéctate a la red privada si es necesario y copia la [invitación familiar](../start/private-access.md#invita-a-un-familiar-sin-telegram). Pulsa **Pegar y continuar**, comprueba la dirección y pulsa **Entrar**.
 
@@ -11,9 +11,10 @@ description: Compila el APK nativo en Kotlin y Compose y pruébalo a través de 
 
 ## Qué puedes hacer
 
-- **Carpetas** muestra años, álbumes y una galería paginada. Si el servidor tiene miniaturas activadas, la app carga las visibles. Toca una foto para abrir el original. Toca **Carpetas**, el año o el álbum en la ruta para volver a ese nivel. **Continuar en…** abre la última galería visitada desde Carpetas en la última página que se cargó. El acceso directo se guarda en el dispositivo y se borra cuando termina la sesión familiar.
-- **Clasificar** muestra una tarjeta por álbum. Desliza a la derecha para aceptar la etiqueta que ves o a la izquierda para dejar el álbum pendiente. También puedes pulsar los botones. En **Personas, fotos y etiquetas** puedes buscar personas por nombre o alias, ver algunas fotos bajo demanda o corregir decisiones. Para editar un álbum ya revisado, abre **Etiquetar este álbum** en la galería.
-- **Buscar** empieza con palabras del álbum o el nombre de una persona. Escribe después `antes de 2020` o `con Ana` para acotar esos resultados. Si el nombre del álbum es ambiguo, elige uno de los candidatos. Se usan las reglas de búsqueda locales. Para combinar tema, persona y fecha en la primera consulta, prueba `fotos de la playa con Ana antes de 2020`. Esta forma busca personas vinculadas al álbum y admite sus alias. Pulsa **×** en un filtro de persona, año o álbum para quitarlo y conservar el resto.
+- **Carpetas** muestra años y álbumes con portada. Abre una foto y desliza para avanzar, incluso al cambiar de página. Toca dos veces o usa la lupa para ampliar. La flecha vuelve a la cuadrícula junto a la última foto que viste. **Continuar en…** recupera la última página del álbum visitado desde un año. El acceso se guarda en el dispositivo y se borra al salir de la sesión.
+- **Buscar** admite frases como `barcos en Málaga`, `cumple de Ana` o `fotos de la playa con Ana antes de 2020`. Prueba también sin tildes o con un alias familiar. Para buscar por fecha, escribe `16 de marzo` o `16/03/2024`. Cambia entre **Fotos** y **Álbumes**. Puedes editar la frase, pulsar **Afinar** para añadir `solo 2024` o `con Ana`, y quitar un filtro con **×**.
+- **Buscar → Lugares** reúne las ubicaciones guardadas en los álbumes. Filtra por parte del nombre y toca una portada para ver los álbumes por fecha. Funcionan también los nombres que no tienen coordenadas. Dos lugares con el mismo nombre pueden aparecer por separado si la familia no ha confirmado que sean el mismo sitio.
+- **Clasificar** muestra una tarjeta por álbum. Desliza a la derecha para aceptar la etiqueta o a la izquierda para dejar el álbum pendiente. También puedes pulsar los botones. En **Personas, fotos y etiquetas** puedes buscar por nombre o alias y corregir decisiones. Desde la galería de un año, pulsa **Más opciones del álbum → Etiquetar este álbum**.
 - En **Buscar → Etiquetas**, elige **Álbumes** o **Manuales** para buscar etiquetas guardadas por la familia. Escribe parte de un nombre, pulsa **Filtrar etiquetas** y toca una etiqueta para abrir sus resultados. El número indica cuántas coincidencias hay. En álbumes puedes afinar con `solo 2024` o `con Ana`. En etiquetas manuales de foto puedes filtrar por persona confirmada o **Año del álbum**. Pulsa **×** para quitar cada filtro por separado. También puedes tocar una etiqueta dentro de un álbum o una foto para buscar otras coincidencias.
 - Si el servidor ofrece **Automáticas**, elige una escena u objeto como `barco`. Estas etiquetas son sugerencias del clasificador local. Pueden contener errores y se mantienen separadas de lo que ha confirmado la familia.
 
@@ -25,11 +26,11 @@ En un álbum o en la página actual de una búsqueda por etiqueta manual de foto
 
 En una búsqueda por etiqueta manual de foto o en **Fotos por persona**, pulsa **Guardar búsqueda** para guardar hasta tres accesos distintos en este dispositivo. **Reabrir búsqueda**, en el catálogo de etiquetas, recupera la etiqueta y los filtros de año y persona. Las últimas búsquedas guardadas aparecen primero. Pulsa **Quitar acceso** en el catálogo para borrarlo, o cierra sesión para limpiarlo.
 
-En **Carpetas**, **Tal día como hoy** encuentra álbumes de este día y mes en distintos años. Cada resultado indica la fecha y su origen. Abre un álbum y pulsa **Tal día como hoy** en la ruta de la galería para volver. Esta vista requiere un servidor compatible con el filtro de día y mes.
+En **Carpetas → Tal día como hoy**, desliza entre las portadas de distintos años. Pulsa **Cambiar fecha** para elegir otro día y mes, incluso el 29 de febrero. Toca la portada para abrir el álbum y **Tal día como hoy** en la ruta de la galería para volver.
 
 Dentro de un año en **Carpetas**, escribe parte del título y pulsa **Filtrar por nombre**. **Borrar filtro** vuelve a mostrar todos los álbumes del año. El filtro sigue activo al volver de una galería.
 
-Pulsa **Por nombre** para ordenar alfabéticamente o **Por fecha** para ver primero las fechas más recientes. **Por carpeta** recupera el orden original. Puedes combinar el orden con el filtro por nombre.
+Abre el menú **Por carpeta**. Elige **Por nombre** para ordenar alfabéticamente o **Por fecha** para ver primero las fechas más recientes. También puedes combinar el orden con el filtro por nombre.
 
 En **Clasificar**, pulsa **Elegir álbum** para editar un álbum existente. Filtra por título y usa la ruta de carpeta para distinguir álbumes con el mismo nombre. Al guardar vuelves al selector con el filtro aplicado.
 
@@ -45,11 +46,11 @@ Estas capturas muestran las pantallas Compose rediseñadas en una actividad de p
 
 ![Entrada de Android en modo claro con la acción Pegar y continuar.](../../../../assets/screenshots/android-sign-in-light.png)
 
-Si recibiste un enlace **Sin VPN**, verás solo ese álbum. Pulsa **Ver más fotos** al final de la cuadrícula. Si falta una miniatura, puedes seguir viendo las demás.
+Si recibiste un enlace para invitados, verás solo ese álbum. Pulsa **Ver más fotos** al final de la cuadrícula. Si falta una miniatura, puedes seguir viendo las demás.
 
 ![Álbum de invitados en Android con vistas previas de barcos y una foto sin miniatura.](../../../../assets/screenshots/android-guest-grid-light.png)
 
-2. **Abre Carpetas.** La biblioteca muestra los años en tarjetas con su número de álbumes indexados. Elige un año y después un álbum. Las tres secciones principales están abajo, al alcance del pulgar. La biblioteca por años no abre fotos.
+2. **Abre Carpetas.** Elige un año por su portada o pulsa **Tal día como hoy**. También puedes tocar **Buscar fotos y álbumes** para escribir directamente.
 
 ![Carpetas de Android en modo claro con los años sintéticos indexados.](../../../../assets/screenshots/android-folders-light.png)
 
@@ -63,11 +64,11 @@ Esta primera pasada usa solo el índice y el nombre de la carpeta. Las fotos se 
 
 ![Álbum con portada, nombre legible y fecha.](../../../../assets/screenshots/android-albums-light.png)
 
-Las portadas se cargan solo para los álbumes visibles al abrir un año o un resultado de búsqueda. Reutilizan la caché de miniaturas; si no están disponibles, aparece una carpeta.
+La app pide miniaturas para las portadas visibles. Si falta una, aparece una carpeta. Los originales se solicitan al abrir las fotos.
 
 ![Galería con miniaturas redondeadas y controles de selección.](../../../../assets/screenshots/android-gallery-light.png)
 
-5. **Etiqueta un álbum.** Abre **Etiquetar este álbum**, selecciona a una persona por su nombre o alias y guarda. La selección se confirma visualmente y el botón Guardar sigue visible mientras recorres el formulario. Busca `Anita` desde **Buscar** para encontrarlo. El vínculo se refiere al álbum, no confirma la presencia en cada foto. Las fotos siguen bajo demanda.
+5. **Etiqueta un álbum.** En el menú de tres puntos, abre **Etiquetar este álbum**, selecciona a una persona por su nombre o alias y guarda. Busca `Anita` en **Buscar → Álbumes** para encontrarlo. El vínculo se refiere al álbum. Para confirmar en qué fotos aparece, usa **Seleccionar fotos**.
 
 ![Revisión de un álbum con la persona sintética Ana seleccionada.](../../../../assets/screenshots/android-review-light.png)
 
@@ -75,11 +76,17 @@ Las portadas se cargan solo para los álbumes visibles al abrir un año o un res
 
 ![La misma lista de carpetas de Android en modo oscuro.](../../../../assets/screenshots/android-folders-dark.png)
 
-7. **Pide un recuerdo.** **Buscar** comienza con ejemplos que puedes usar o sustituir. Tu petición permanece visible sobre los resultados. Añade un detalle en el mismo campo o quita un filtro de persona, año o álbum sin empezar de nuevo.
+7. **Encuentra una foto.** Si recuerdas dónde fue, elige **Buscar → Lugares**. También puedes escribir `barcos en malaga` para combinar una etiqueta de foto con el lugar del álbum.
 
-![Búsqueda conversacional de álbumes en modo oscuro con la petición y el resultado visibles.](../../../../assets/screenshots/android-search-dark.png)
+![Buscar con ejemplos y acceso a lugares, personas y etiquetas.](../../../../assets/screenshots/android-discover-light.png)
 
-Esta pantalla usa las reglas locales deterministas existentes. No indica que un modelo haya interpretado la petición. **Fotos por persona** sigue siendo una búsqueda exacta y separada por vínculos a fotos, disponible desde la pantalla inicial de Buscar.
+![Lugares con portadas, recuentos y años en modo oscuro.](../../../../assets/screenshots/android-places-dark.png)
+
+![Dos fotos de barcos encontradas por palabras y lugar.](../../../../assets/screenshots/android-words-light.png)
+
+Toca una foto para ver de dónde viene la coincidencia y abrir su álbum. Una etiqueta automática es una sugerencia. Para ver solo las fotos donde la familia ha confirmado una persona, abre **Buscar → Personas → Fotos por persona**.
+
+![Búsqueda de álbumes por el alias Anita en modo oscuro.](../../../../assets/screenshots/android-search-dark.png)
 
 8. **Busca por lo que aparece en la foto.** En **Buscar → Etiquetas → Automáticas**, prueba `barco`. El número junto a la etiqueta indica cuántas fotos sugiere el clasificador. Tócala para verlas.
 
@@ -105,17 +112,23 @@ Abre **Ajustes → Estado del índice**. Muestra si la última indexación está
 
 Abre **Otras opciones → Administrar biblioteca** en la pantalla de entrada o **Ajustes → Administrar biblioteca** dentro de la biblioteca. Conéctate a la red privada o a la VPN, introduce la **Dirección HTTPS privada** de administración y la **Clave del propietario**. La app recuerda la dirección y descarta la clave al cerrar el panel o cambiar de aplicación.
 
-El panel muestra el estado del servidor y del índice. **Buscar carpetas nuevas** inicia una indexación tras confirmarla. Pulsa **Actualizar estado** para ver el progreso. En **Dispositivos e invitaciones**, puedes crear una invitación familiar de un solo uso, válida durante 15 minutos, o revocar una invitación pendiente o el acceso de un dispositivo. En **Enlaces de álbumes**, puedes crear o revocar un enlace a un solo álbum. Elige **Red privada** o, si has configurado una dirección para invitados en el servidor, **Sin VPN**.
+El panel muestra el estado del servidor y del índice. **Buscar carpetas nuevas** inicia una indexación tras confirmarla. Pulsa **Actualizar estado** para ver el progreso. En **Dispositivos e invitaciones** puedes crear una invitación familiar de un solo uso, válida durante 15 minutos, o revocar una invitación pendiente o el acceso de un dispositivo.
+
+Para compartir un álbum, pulsa **Crear enlace de álbum**. Elige el álbum y **Navegador sin VPN** si el servidor tiene [visor de invitados](../reference/api.md#panel-privado-y-enlaces-para-invitados). **Solo red privada** requiere acceso a la red familiar. Escribe en **Para quién** una etiqueta que reconozcas, elige la duración y crea el enlace. Pulsa **Compartir enlace**. Cualquiera que reciba una copia podrá usarla dentro de esas condiciones. En **Enlaces de álbumes** puedes consultar el último uso aproximado y pulsar **Revocar**. Las copias ya descargadas se conservan.
+
+![Creación de un enlace de álbum para una invitada de ejemplo, sin VPN y durante siete días.](../../../../assets/screenshots/android-owner-link-light.png)
 
 ## Etiqueta fotos individuales
 
 1. Abre una galería y pulsa **Seleccionar fotos** o mantén pulsada una foto. Marca las fotos de la página actual.
 2. Pulsa **Etiquetar fotos**. Elige **Añadir** o **Quitar** y selecciona una persona existente por su nombre o alias, escribe una etiqueta de una sola palabra o haz ambas cosas. Confirma para aplicar el cambio a la selección. Puedes salir con Atrás antes de guardar.
-3. En **Buscar → Fotos por persona**, escribe un nombre o alias. Aparecerán las fotos en las que se haya confirmado esa persona. La búsqueda de álbumes sigue incluyendo los vínculos al álbum.
+3. En **Buscar → Personas → Fotos por persona**, escribe un nombre o alias. Aparecerán las fotos en las que se haya confirmado esa persona. La búsqueda de álbumes sigue incluyendo los vínculos al álbum.
 
 Si no recuerdas el nombre guardado, pulsa **Elegir persona** antes de buscar y consulta los nombres y alias del directorio.
 
-Abre **Ajustes → Personas** para recorrer el directorio por páginas. Busca por nombre o alias y pulsa una persona para ver sus alias guardados y elige **Fotos por persona** para abrir sus fotos confirmadas. **Álbumes vinculados** abre los álbumes asociados a esa persona, incluidos los que aún no tienen confirmaciones por foto. Al volver se conservan la persona y el filtro del directorio. Pulsa **Borrar filtro** para volver a la primera página del directorio completo. Esta pantalla requiere el servicio local actualizado. Un administrador puede pulsar **Añadir alias**, verificar su token de chat administrativo y guardar un alias. La credencial permanece en memoria mientras la ventana está abierta. Al cerrarla hay que verificarla de nuevo. Pulsa **Corregir** junto al alias para sustituirlo. Tras verificar el acceso administrativo, escribe el alias corregido y confirma el cambio mostrado. En ese editor, **Retirar alias** pide una confirmación específica. Cancelar conserva el alias. Si otra sesión cambia el alias durante la edición, pulsa **Recargar alias** para ver la lista actual antes de volver a intentarlo.
+Abre **Buscar → Personas** para recorrer el directorio por páginas. Busca por nombre o alias y pulsa una persona para ver sus alias guardados y sus fotos confirmadas. **Álbumes vinculados** abre los álbumes asociados a esa persona, incluidos los que aún no tienen confirmaciones por foto. Al volver se conservan la persona y el filtro del directorio. Pulsa **Borrar filtro** para volver a la primera página del directorio completo.
+
+Un administrador puede pulsar **Añadir alias**, verificar su token de chat administrativo y guardar un alias. La credencial permanece en memoria mientras la ventana está abierta. Al cerrarla hay que verificarla de nuevo. Pulsa **Corregir** junto al alias para sustituirlo. Tras verificar el acceso administrativo, escribe el alias corregido y confirma el cambio mostrado. **Retirar alias** pide una confirmación específica. Si otra sesión cambia el alias durante la edición, pulsa **Recargar alias** para ver la lista actual antes de volver a intentarlo.
 
 Para acotar las fotos confirmadas, escribe una etiqueta manual de una palabra en **Etiqueta manual opcional** y busca. Por ejemplo, usa `Anita` y `romería`. Borra la etiqueta y vuelve a buscar para ver todas las fotos confirmadas de esa persona. Al cambiar la persona o la etiqueta se empieza por la primera página de resultados. Este filtro requiere el servicio local actualizado que admite `person` junto con `tag`.
 

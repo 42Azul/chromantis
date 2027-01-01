@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="anniversary_change_date">Cambiar fecha</string>
+    <string name="anniversary_choose_date">Elegir fecha</string>
+    <string name="anniversary_day">Día: %1$d</string>
+    <string name="anniversary_month">Mes: %1$s</string>
+    <string name="anniversary_show_albums">Ver álbumes</string>
+    <string name="anniversary_empty">No hay álbumes para esta fecha.</string>
+    <string name="anniversary_open">Abrir álbum</string>
+    <string name="anniversary_previous">Álbum anterior</string>
+    <string name="anniversary_next">Álbum siguiente</string>
+    <string name="anniversary_position">Álbum %1$d</string>
+    <string name="anniversary_position_total">%1$d de %2$d</string>
+</resources>

@@ -1,4 +1,4 @@
-"""Curated places and private, metadata-only map queries."""
+"""Curated places and private, metadata-only place queries."""
 
 from __future__ import annotations
 
@@ -75,6 +75,49 @@ def list_places(
         ).fetchall()
     items = [dict(row) for row in rows[:limit]]
     return {"items": items, "next_after": items[-1]["id"] if len(rows) > limit else None}
+
+
+def list_album_places(
+    repository: Repository, *, name: str = "", offset: int = 0, limit: int = 30,
+) -> dict:
+    if not isinstance(name, str) or len(name) > 120:
+        raise ValueError("Place name filter is limited to 120 characters.")
+    if type(offset) is not int or type(limit) is not int or not 0 <= offset < 2**63 or not 1 <= limit <= 50:
+        raise ValueError("Invalid place page.")
+
+    with closing(repository.connect()) as connection:
+        connection.create_function("normalize_place_name", 1, normalize_text, deterministic=True)
+        rows = connection.execute(
+            """WITH albums AS (
+                   SELECT f.place AS name, f.place_id, f.folder_path, f.year,
+                          COALESCE(f.event_date, printf('%04d-00-00', f.year)) AS recency,
+                          COUNT(i.id) AS photo_count
+                   FROM album_metadata f
+                   JOIN images i ON i.folder_id = f.id
+                   WHERE f.place IS NOT NULL AND trim(f.place) <> ''
+                     AND instr(normalize_place_name(COALESCE(f.place, '')), ?) > 0
+                   GROUP BY f.id
+               ), ranked AS (
+                   SELECT name, place_id, folder_path AS cover_path, recency,
+                          COUNT(*) OVER place_group AS album_count,
+                          SUM(photo_count) OVER place_group AS photo_count,
+                          MIN(year) OVER place_group AS first_year,
+                          MAX(year) OVER place_group AS last_year,
+                          ROW_NUMBER() OVER (place_group ORDER BY recency DESC, folder_path) AS cover_rank
+                   FROM albums
+                   WINDOW place_group AS (PARTITION BY place_id, CASE WHEN place_id IS NULL THEN name END)
+               )
+               SELECT name, place_id, album_count, photo_count, cover_path, first_year, last_year
+               FROM ranked
+               WHERE cover_rank = 1
+               ORDER BY recency DESC, cover_path
+               LIMIT ? OFFSET ?""",
+            (normalize_text(name), limit + 1, offset),
+        ).fetchall()
+    return {
+        "items": [dict(row) for row in rows[:limit]],
+        "next_offset": offset + limit if len(rows) > limit else None,
+    }
 
 
 def _coordinates(latitude: float | None, longitude: float | None) -> tuple:

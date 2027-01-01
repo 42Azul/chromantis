@@ -91,7 +91,7 @@ class LauncherLifecycleTest {
             compose.waitUntil(15000) { settings.contains("session_encrypted") }
             assertFalse(settings.contains("session"))
 
-            click(label(R.string.settings))
+            click(label(R.string.search))
             click(label(R.string.people_directory))
             await("Ana")
             click("Ana")
@@ -114,24 +114,34 @@ class LauncherLifecycleTest {
                     .onNodeWithContentDescription(label(R.string.back))
                     .performSemanticsAction(SemanticsActions.OnClick)
             }
+            click(label(R.string.folders))
             await("2023")
 
             click("2023")
             await("Excursion")
             click("Excursion")
-            await(label(R.string.review_album))
+            await(label(R.string.select_photos))
             compose.waitUntil(15000) { settings.getString("resume_album", null) != null }
 
             requireNotNull(scenario).recreate()
-            await(label(R.string.review_album))
+            await(label(R.string.select_photos))
             compose
-                .onNodeWithText(label(R.string.review_album))
+                .onNodeWithText(label(R.string.select_photos))
                 .performScrollTo()
                 .assertIsDisplayed()
 
             val origin = config.getString("ui_origin")
             val client =
                 ChromantisApi(origin, checkNotNull(familySessionStore(settings).restore(origin)))
+            click("Photo_02.jpg")
+            await(label(R.string.save_original))
+            requireNotNull(scenario).recreate()
+            await(label(R.string.save_original))
+            compose.onNodeWithText("Photo_02.jpg").assertIsDisplayed()
+            compose
+                .onNodeWithContentDescription(label(R.string.back))
+                .performSemanticsAction(SemanticsActions.OnClick)
+            await(label(R.string.select_photos))
             val title = runBlocking {
                 val photo = client.photos("2023/2023-10-05_excursion", 0).entries.first()
                 val ana = client.people().single { it.name == "Ana" }
@@ -170,9 +180,9 @@ class LauncherLifecycleTest {
             val resume = context.getString(R.string.resume_album, "Excursion")
             await(resume)
             click(resume)
-            await(label(R.string.review_album))
+            await(label(R.string.select_photos))
             compose
-                .onNodeWithText(label(R.string.review_album))
+                .onNodeWithText(label(R.string.select_photos))
                 .performScrollTo()
                 .assertIsDisplayed()
 
@@ -192,6 +202,7 @@ class LauncherLifecycleTest {
             compose.onNodeWithText(reopen).assertDoesNotExist()
             assertFalse(settings.contains("photo_search_bookmark"))
             click(label(R.string.back))
+            click(label(R.string.people_directory))
             click(label(R.string.confirmed_photo_search))
             compose.onNodeWithText(label(R.string.people_filter)).performTextInput("Anita")
             compose

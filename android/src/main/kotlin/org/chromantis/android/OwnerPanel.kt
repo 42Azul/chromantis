@@ -36,6 +36,8 @@ private enum class OwnerPage {
     DELIVER,
 }
 
+private class OwnerResult(val payload: OwnerDelivery, val publicAlbum: Boolean)
+
 @Composable
 internal fun OwnerAlbumButton(album: Entry) {
     // Hide the shortcut until this phone has successfully opened the owner panel.
@@ -86,7 +88,7 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
     var client by remember { mutableStateOf<ChromantisApi?>(null) }
     var data by remember { mutableStateOf<OwnerDashboard?>(null) }
     var page by remember { mutableStateOf(OwnerPage.HOME) }
-    var delivery by remember { mutableStateOf<OwnerDelivery?>(null) }
+    var delivery by remember { mutableStateOf<OwnerResult?>(null) }
     var revoking by remember { mutableStateOf<OwnerGrant?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -135,9 +137,9 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
         show(OwnerPage.HOME)
         client?.let { api -> runRequest { data = api.ownerDashboard() } }
     }
-    fun deliver(create: suspend () -> OwnerDelivery) {
+    fun deliver(publicAlbum: Boolean = false, create: suspend () -> OwnerDelivery) {
         runRequest(write = true) {
-            delivery = create()
+            delivery = OwnerResult(create(), publicAlbum)
             show(OwnerPage.DELIVER)
         }
     }
@@ -204,8 +206,10 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
                             album,
                             label,
                             days,
-                            origin ->
-                            deliver { api.shareAlbum(album, label, days, origin) }
+                            publicOrigin ->
+                            deliver(publicAlbum = publicOrigin != null) {
+                                api.shareAlbum(album, label, days, publicOrigin)
+                            }
                         }
                     OwnerPage.DELIVER -> Delivery(requireNotNull(delivery), ::home)
                     OwnerPage.SCAN -> {
@@ -344,7 +348,8 @@ internal fun OwnerOverview(
     }
     OwnerTitle(stringResource(R.string.owner_links))
     Text(
-        dashboard.publicOrigin ?: stringResource(R.string.owner_no_public),
+        dashboard.publicOrigin?.let { stringResource(R.string.owner_link_browser_address, it) }
+            ?: stringResource(R.string.owner_no_public),
         style = MaterialTheme.typography.bodyMedium,
     )
     Button(onClick = onLink, enabled = !busy) { Text(stringResource(R.string.owner_create_link)) }
@@ -385,7 +390,8 @@ private fun GrantList(grants: List<OwnerGrant>, busy: Boolean, onRevoke: (OwnerG
                 grant.album?.let {
                     val access =
                         stringResource(
-                            if (grant.public) R.string.owner_public else R.string.owner_private
+                            if (grant.public) R.string.owner_link_browser
+                            else R.string.owner_link_private_network
                         )
                     Text("$it · $access")
                 }
@@ -393,7 +399,11 @@ private fun GrantList(grants: List<OwnerGrant>, busy: Boolean, onRevoke: (OwnerG
                     when {
                         grant.kind == GrantKind.INVITATION -> stringResource(R.string.owner_waiting)
                         grant.lastSeen != null ->
-                            stringResource(R.string.owner_today, indexDate(grant.lastSeen))
+                            stringResource(
+                                if (grant.kind == GrantKind.ALBUM) R.string.owner_link_last_use
+                                else R.string.owner_today,
+                                indexDate(grant.lastSeen),
+                            )
                         else -> stringResource(R.string.owner_never)
                     }
                 Text(activity, style = MaterialTheme.typography.bodyMedium)
@@ -407,14 +417,25 @@ private fun GrantList(grants: List<OwnerGrant>, busy: Boolean, onRevoke: (OwnerG
 }
 
 @Composable
-private fun Delivery(result: OwnerDelivery, done: () -> Unit) {
+private fun Delivery(delivery: OwnerResult, done: () -> Unit) {
     val context = LocalContext.current
-    OwnerTitle(
-        stringResource(
-            if (result.invitation) R.string.owner_invite_ready else R.string.owner_link_ready
-        )
-    )
+    val result = delivery.payload
+    val title =
+        when {
+            result.invitation -> R.string.owner_invite_ready
+            delivery.publicAlbum -> R.string.owner_link_browser_ready
+            else -> R.string.owner_link_private_ready
+        }
+    OwnerTitle(stringResource(title))
     Text(stringResource(R.string.owner_until, indexDate(result.expiresAt)))
+    if (!result.invitation) {
+        Text(
+            stringResource(
+                if (delivery.publicAlbum) R.string.owner_link_browser_delivery
+                else R.string.owner_link_private_requirement
+            )
+        )
+    }
     Text(stringResource(R.string.owner_deliver))
     SelectionContainer { Text(result.text, style = MaterialTheme.typography.bodyMedium) }
     Button(
@@ -426,7 +447,11 @@ private fun Delivery(result: OwnerDelivery, done: () -> Unit) {
             context.startActivity(Intent.createChooser(send, null))
         }
     ) {
-        Text(stringResource(R.string.share_original))
+        Text(
+            stringResource(
+                if (result.invitation) R.string.share_original else R.string.owner_link_share
+            )
+        )
     }
     TextButton(onClick = done) { Text(stringResource(R.string.done)) }
 }

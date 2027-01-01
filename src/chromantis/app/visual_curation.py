@@ -172,6 +172,10 @@ class VisualCurationTools:
     def _index(self, *, write: bool = False):
         repository = self.writer if write else self.repository
         with closing(repository.connect()) as connection, connection:
+            if write:
+                # With rollback journaling a photo search can hold a shared lock through
+                # ranking. Wait for that reader to finish before failing the whole batch.
+                connection.execute("PRAGMA busy_timeout = 10000")
             connection.execute("BEGIN IMMEDIATE" if write else "BEGIN")
             row = connection.execute(
                 "SELECT id, started_at FROM sync_runs WHERE status = 'succeeded' ORDER BY id DESC LIMIT 1"

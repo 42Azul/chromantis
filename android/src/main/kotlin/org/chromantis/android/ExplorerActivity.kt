@@ -26,7 +26,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -49,10 +48,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilledTonalIconButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -63,6 +64,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -92,6 +94,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -240,6 +243,8 @@ internal enum class Level {
     PEOPLE,
     PERSON,
     PERSON_ALBUMS,
+    PLACES,
+    PLACE_ALBUMS,
     PHOTOS,
     ORIGINAL,
     REVIEW,
@@ -247,14 +252,28 @@ internal enum class Level {
     CLASSIFY_PHOTOS,
 }
 
-internal data class Page(val level: Level, val title: String, val path: String? = null)
+internal data class Page(
+    val level: Level,
+    val title: String,
+    val path: String? = null,
+    val photo: PhotoPosition? = null,
+)
 
 internal val explorerPagesSaver =
     listSaver<List<Page>, String>(
-        save = { pages -> pages.flatMap { listOf(it.level.name, it.title, it.path.orEmpty()) } },
+        save = { pages ->
+            pages.flatMap {
+                listOf(it.level.name, it.title, it.path.orEmpty(), it.photo?.encode().orEmpty())
+            }
+        },
         restore = { fields ->
-            fields.chunked(3).map { (level, title, path) ->
-                Page(Level.valueOf(level), title, path.ifEmpty { null })
+            fields.chunked(4).map { (level, title, path, photo) ->
+                Page(
+                    Level.valueOf(level),
+                    title,
+                    path.ifEmpty { null },
+                    PhotoPosition.decode(photo),
+                )
             }
         },
     )
@@ -279,6 +298,7 @@ internal fun Explorer(
     val confirmedTitle = stringResource(R.string.confirmed_photo_search)
     val indexTitle = stringResource(R.string.index_title)
     val peopleTitle = stringResource(R.string.people_directory)
+    val placesTitle = stringResource(R.string.places)
     val reviewTitle = stringResource(R.string.review_albums)
     val pickAlbum = stringResource(R.string.pick_album_for_review)
     val classifyPhotos = stringResource(R.string.classify_album_photos)
@@ -290,6 +310,9 @@ internal fun Explorer(
         }
     val savedScreens = rememberSaveableStateHolder()
     var galleryStartOffset by rememberSaveable { mutableIntStateOf(0) }
+    var focusSearch by rememberSaveable { mutableStateOf(false) }
+    var lastGridPage by remember(api) { mutableStateOf<EntryPage?>(null) }
+    var returnToPhoto by remember { mutableStateOf<PhotoPosition?>(null) }
     val page = pages.last()
     val depth = pages.lastIndex
     val workspace = pages.first()
@@ -300,6 +323,7 @@ internal fun Explorer(
     var signOutError by remember { mutableStateOf<Throwable?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     fun goToAncestor(index: Int) {
+        returnToPhoto = page.photo?.takeIf { index == depth - 1 }
         for (removed in depth downTo index + 1) {
             savedScreens.removeState("${workspace.level.name}:$removed")
         }
@@ -307,6 +331,17 @@ internal fun Explorer(
     }
     fun goBack() {
         if (depth > 0) goToAncestor(depth - 1) else pages = listOf(workspaces.first())
+    }
+    fun openAlbum(entry: Entry) {
+        galleryStartOffset = 0
+        pages = pages + Page(Level.PHOTOS, entry.title, entry.path)
+    }
+    fun openPlace(place: PlaceEntry) {
+        pages = pages + Page(Level.PLACE_ALBUMS, place.name, place.placeId?.toString())
+    }
+    fun openPhoto(photo: Page, grid: EntryPage) {
+        lastGridPage = grid
+        pages = pages + photo
     }
     val expire = { endSession(true) }
     BackHandler(enabled = depth > 0 || workspace.level != Level.YEARS) { goBack() }
@@ -358,7 +393,7 @@ internal fun Explorer(
             }
             if (signingOut) Text(stringResource(R.string.closing_session))
             signOutError?.let { Text(stringResource(errorLabel(it))) }
-        } else {
+        } else if (page.level != Level.ORIGINAL) {
             val ancestors = folderAncestors(pages)
             if (ancestors.isEmpty()) {
                 Heading(page.title, ::goBack)
@@ -387,10 +422,6 @@ internal fun Explorer(
                     showSettings = false
                     pages = pages + Page(Level.INDEX, indexTitle)
                 },
-                onPeople = {
-                    showSettings = false
-                    pages = pages + Page(Level.PEOPLE, peopleTitle)
-                },
                 onSignOut = {
                     showSettings = false
                     signingOut = true
@@ -409,259 +440,283 @@ internal fun Explorer(
             )
         }
         Column(Modifier.weight(1f)) {
-            savedScreens.SaveableStateProvider(screenKey) {
-                when (page.level) {
-                    Level.INDEX -> IndexStatusScreen(api, expire)
-                    Level.PEOPLE ->
-                        PeopleDirectory(api, expire) { person ->
-                            val id = requireNotNull(person.identity)
-                            pages = pages + Page(Level.PERSON, person.title, id)
-                        }
-                    Level.PERSON ->
-                        PersonDirectoryDetail(
-                            api,
-                            requireNotNull(page.path),
-                            expire,
-                            onPhotos = {
-                                pages = pages + Page(Level.CONFIRMED, confirmedTitle, page.title)
-                            },
-                            onAlbums = {
-                                pages = pages + Page(Level.PERSON_ALBUMS, page.title, page.path)
-                            },
-                        )
-                    Level.PERSON_ALBUMS ->
-                        EntryScreen(
-                            load = { api.albums("person:${requireNotNull(page.path)}", it) },
-                            onExpired = expire,
-                            folderApi = api,
-                            showFolderPath = true,
-                            onOpen = {
-                                galleryStartOffset = 0
-                                pages = pages + Page(Level.PHOTOS, it.title, it.path)
-                            },
-                        )
-                    Level.ASK -> {
-                        AlbumSearch(
-                            api,
-                            expire,
-                            photoSearchBookmarks = photoSearchBookmarks,
-                            onSavePhotoSearch = onSavePhotoSearch,
-                            onConfirmedPhotos = {
-                                focus.clearFocus()
-                                pages = pages + Page(Level.CONFIRMED, confirmedTitle)
-                            },
-                            onOpenPhoto = {
-                                pages = pages + Page(Level.ORIGINAL, it.title, it.path)
-                            },
-                            onOpen = {
-                                galleryStartOffset = 0
-                                pages = pages + Page(Level.PHOTOS, it.title, it.path)
-                            },
-                        )
-                    }
-                    Level.ALBUM_TAG ->
-                        AlbumSearch(
-                            api,
-                            expire,
-                            onConfirmedPhotos = {},
-                            onOpenPhoto = {},
-                            onOpen = {
-                                galleryStartOffset = 0
-                                pages = pages + Page(Level.PHOTOS, it.title, it.path)
-                            },
-                            tag = requireNotNull(page.path),
-                        )
-                    Level.PHOTO_TAG -> {
-                        val tag = requireNotNull(page.path)
-                        ConfirmedPhotoSearch(
-                            api,
-                            expire,
-                            exactTag = tag,
-                            onSaveBookmark =
-                                onSavePhotoSearch?.let { save ->
-                                    { bookmark -> save(bookmark, false) }
-                                },
-                        ) {
-                            pages = pages + Page(Level.ORIGINAL, it.title, it.path)
-                        }
-                    }
-                    Level.CONFIRMED ->
-                        ConfirmedPhotoSearch(
-                            api,
-                            expire,
-                            initialBookmark =
-                                page.path?.let {
-                                    PhotoSearchBookmark("", it, null, personFirst = true)
-                                },
-                            onSaveBookmark =
-                                onSavePhotoSearch?.let { save ->
-                                    { bookmark -> save(bookmark, false) }
-                                },
-                        ) {
-                            pages = pages + Page(Level.ORIGINAL, it.title, it.path)
-                        }
-                    Level.YEARS -> {
-                        val libraryHeader: @Composable () -> Unit = {
-                            LibraryYearsHeader(
-                                onAnniversary = {
-                                    val monthDay = today().toString().takeLast(5)
-                                    pages =
-                                        pages + Page(Level.ANNIVERSARY, anniversaryTitle, monthDay)
-                                },
-                                resumeTitle = resumeAlbum?.album?.title,
-                                onResume = {
-                                    resumeAlbum?.let {
-                                        galleryStartOffset = it.offset
-                                        pages = listOf(workspaces.first(), it.year, it.album)
-                                    }
-                                },
-                            )
-                        }
-                        LoadContent(
-                            expire,
-                            load = { api.years() },
-                            fallbackHeader = libraryHeader,
-                        ) { years ->
-                            LibraryYears(
-                                years,
-                                onOpen = { pages = pages + Page(Level.ALBUMS, it.title, it.path) },
-                                header = libraryHeader,
-                            )
-                        }
-                    }
-                    Level.ANNIVERSARY,
-                    Level.PICK_ALBUM,
-                    Level.ALBUMS,
-                    Level.SEARCH -> {
-                        val picking = page.level == Level.PICK_ALBUM
-                        var folderName by rememberSaveable { mutableStateOf("") }
-                        var folderOrder by rememberSaveable { mutableStateOf("") }
-                        if (page.level == Level.ALBUMS || picking) {
-                            AlbumListControls(
-                                name = folderName,
-                                order = folderOrder,
-                                onName = {
-                                    folderName = it
-                                    focus.clearFocus()
-                                },
-                                onOrder = { folderOrder = it },
-                            )
-                        }
-                        key(folderName, folderOrder) {
+            CompositionLocalProvider(LocalPhotoReturn provides returnToPhoto) {
+                LaunchedEffect(screenKey) { returnToPhoto = null }
+                savedScreens.SaveableStateProvider(screenKey) {
+                    when (page.level) {
+                        Level.INDEX -> IndexStatusScreen(api, expire)
+                        Level.PLACES -> PlaceDirectory(api, expire, ::openPlace)
+                        Level.PLACE_ALBUMS ->
                             EntryScreen(
-                                folderApi = api,
-                                showFolderPath = picking,
                                 load = { offset ->
-                                    if (page.level == Level.ANNIVERSARY)
-                                        api.albums("", offset, monthDay = requireNotNull(page.path))
-                                    else
+                                    api.albums(
+                                        "",
+                                        offset,
+                                        order = "timeline",
+                                        placeId = page.path?.toLong(),
+                                        placeLabel = page.title.takeIf { page.path == null },
+                                    )
+                                },
+                                onExpired = expire,
+                                folderApi = api,
+                                onOpen = ::openAlbum,
+                            )
+                        Level.PEOPLE ->
+                            PeopleDirectory(
+                                api,
+                                expire,
+                                onConfirmed = {
+                                    pages = pages + Page(Level.CONFIRMED, confirmedTitle)
+                                },
+                            ) { person ->
+                                val id = requireNotNull(person.identity)
+                                pages = pages + Page(Level.PERSON, person.title, id)
+                            }
+                        Level.PERSON ->
+                            PersonDirectoryDetail(
+                                api,
+                                requireNotNull(page.path),
+                                expire,
+                                onPhotos = {
+                                    pages =
+                                        pages + Page(Level.CONFIRMED, confirmedTitle, page.title)
+                                },
+                                onAlbums = {
+                                    pages = pages + Page(Level.PERSON_ALBUMS, page.title, page.path)
+                                },
+                            )
+                        Level.PERSON_ALBUMS ->
+                            EntryScreen(
+                                load = { api.albums("person:${requireNotNull(page.path)}", it) },
+                                onExpired = expire,
+                                folderApi = api,
+                                showFolderPath = true,
+                                onOpen = ::openAlbum,
+                            )
+                        Level.ASK -> {
+                            AlbumSearch(
+                                api,
+                                expire,
+                                photoSearchBookmarks = photoSearchBookmarks,
+                                onSavePhotoSearch = onSavePhotoSearch,
+                                onPeople = { pages = pages + Page(Level.PEOPLE, peopleTitle) },
+                                onPlaces = { pages = pages + Page(Level.PLACES, placesTitle) },
+                                onPlace = ::openPlace,
+                                focusSearch = focusSearch,
+                                onFocused = { focusSearch = false },
+                                onOpenPhoto = ::openPhoto,
+                                onOpen = ::openAlbum,
+                            )
+                        }
+                        Level.ALBUM_TAG ->
+                            AlbumSearch(
+                                api,
+                                expire,
+                                onOpenPhoto = ::openPhoto,
+                                onOpen = ::openAlbum,
+                                tag = requireNotNull(page.path),
+                            )
+                        Level.PHOTO_TAG -> {
+                            val tag = requireNotNull(page.path)
+                            ConfirmedPhotoSearch(
+                                api,
+                                expire,
+                                exactTag = tag,
+                                onSaveBookmark =
+                                    onSavePhotoSearch?.let { save ->
+                                        { bookmark -> save(bookmark, false) }
+                                    },
+                                onOpen = ::openPhoto,
+                            )
+                        }
+                        Level.CONFIRMED ->
+                            ConfirmedPhotoSearch(
+                                api,
+                                expire,
+                                initialBookmark =
+                                    page.path?.let {
+                                        PhotoSearchBookmark("", it, null, personFirst = true)
+                                    },
+                                onSaveBookmark =
+                                    onSavePhotoSearch?.let { save ->
+                                        { bookmark -> save(bookmark, false) }
+                                    },
+                                onOpen = ::openPhoto,
+                            )
+                        Level.YEARS -> {
+                            val libraryHeader: @Composable () -> Unit = {
+                                LibraryYearsHeader(
+                                    today = today(),
+                                    onSearch = {
+                                        savedScreens.removeState("${Level.ASK.name}:0")
+                                        focusSearch = true
+                                        pages = listOf(workspaces.last())
+                                    },
+                                    onAnniversary = {
+                                        val monthDay = today().toString().takeLast(5)
+                                        pages =
+                                            pages +
+                                                Page(Level.ANNIVERSARY, anniversaryTitle, monthDay)
+                                    },
+                                    resumeTitle = resumeAlbum?.album?.title,
+                                    onResume = {
+                                        resumeAlbum?.let {
+                                            galleryStartOffset = it.offset
+                                            pages = listOf(workspaces.first(), it.year, it.album)
+                                        }
+                                    },
+                                )
+                            }
+                            LoadContent(
+                                expire,
+                                load = { api.years() },
+                                fallbackHeader = libraryHeader,
+                            ) { years ->
+                                LibraryYears(
+                                    api,
+                                    years,
+                                    expire,
+                                    onOpen = {
+                                        pages = pages + Page(Level.ALBUMS, it.title, it.path)
+                                    },
+                                    header = libraryHeader,
+                                )
+                            }
+                        }
+                        Level.ANNIVERSARY ->
+                            AnniversaryBrowser(api, requireNotNull(page.path), expire, ::openAlbum)
+                        Level.PICK_ALBUM,
+                        Level.ALBUMS,
+                        Level.SEARCH -> {
+                            val picking = page.level == Level.PICK_ALBUM
+                            var folderName by rememberSaveable { mutableStateOf("") }
+                            var folderOrder by rememberSaveable { mutableStateOf("") }
+                            if (page.level == Level.ALBUMS || picking) {
+                                AlbumListControls(
+                                    name = folderName,
+                                    order = folderOrder,
+                                    onName = {
+                                        folderName = it
+                                        focus.clearFocus()
+                                    },
+                                    onOrder = { folderOrder = it },
+                                )
+                            }
+                            key(folderName, folderOrder) {
+                                EntryScreen(
+                                    folderApi = api,
+                                    showFolderPath = picking,
+                                    load = { offset ->
                                         api.albums(
                                             page.path.orEmpty(),
                                             offset,
                                             name = folderName,
                                             order = folderOrder,
                                         )
-                                },
+                                    },
+                                    onExpired = expire,
+                                    onOpen = { entry ->
+                                        galleryStartOffset = 0
+                                        pages =
+                                            pages +
+                                                if (picking)
+                                                    Page(Level.REVIEW, reviewTitle, entry.path)
+                                                else Page(Level.PHOTOS, entry.title, entry.path)
+                                    },
+                                )
+                            }
+                        }
+                        Level.PHOTOS -> {
+                            val browsingFromSearch =
+                                workspace.level == Level.ASK ||
+                                    pages.any {
+                                        it.level == Level.ALBUM_TAG ||
+                                            it.level == Level.PERSON_ALBUMS
+                                    }
+                            val path = requireNotNull(page.path)
+                            val albumTags = rememberTags(api, path, expire) { api.albumTags(path) }
+                            EntryScreen(
+                                photos =
+                                    PhotoGrid(api, PhotoFeed(FeedKind.ALBUM, path), ::openPhoto),
                                 onExpired = expire,
-                                onOpen = { entry ->
-                                    galleryStartOffset = 0
-                                    pages =
-                                        pages +
-                                            if (picking) Page(Level.REVIEW, reviewTitle, entry.path)
-                                            else Page(Level.PHOTOS, entry.title, entry.path)
+                                allowPhotoEdits = !browsingFromSearch,
+                                allowExportSelection = true,
+                                initialOffset = galleryStartOffset,
+                                onPageLoaded = { offset ->
+                                    albumResume(pages, offset)?.let(onAlbumVisited)
                                 },
+                                galleryDetails = {
+                                    GalleryPath(path)
+                                    TagShortcuts(albumTags, R.string.search_album_by_tag) {
+                                        pages = pages + Page(Level.ALBUM_TAG, search, it)
+                                    }
+                                },
+                                onReviewAlbum =
+                                    if (browsingFromSearch) null
+                                    else
+                                        ({ pages = pages + Page(Level.REVIEW, reviewTitle, path) }),
+                                galleryActions = { OwnerAlbumButton(Entry(page.title, path)) },
                             )
                         }
-                    }
-                    Level.PHOTOS -> {
-                        val browsingFromSearch =
-                            workspace.level == Level.ASK ||
-                                pages.any {
-                                    it.level == Level.ALBUM_TAG || it.level == Level.PERSON_ALBUMS
-                                }
-                        val path = requireNotNull(page.path)
-                        val albumTags = rememberTags(api, path, expire) { api.albumTags(path) }
-                        EntryScreen(
-                            load = { api.photos(path, it) },
-                            onExpired = expire,
-                            onOpen = { pages = pages + Page(Level.ORIGINAL, it.title, it.path) },
-                            photoApi = api,
-                            allowPhotoEdits = !browsingFromSearch,
-                            allowExportSelection = true,
-                            initialOffset = galleryStartOffset,
-                            onPageLoaded = { offset ->
-                                albumResume(pages, offset)?.let(onAlbumVisited)
-                            },
-                            galleryDetails = {
-                                GalleryPath(path)
-                                TagShortcuts(albumTags, R.string.search_album_by_tag) {
-                                    pages = pages + Page(Level.ALBUM_TAG, search, it)
-                                }
-                            },
-                            galleryActions = {
-                                if (!browsingFromSearch) {
-                                    TextButton(
-                                        onClick = {
-                                            pages = pages + Page(Level.REVIEW, reviewTitle, path)
-                                        }
-                                    ) {
-                                        Text(stringResource(R.string.review_album))
-                                    }
-                                }
-                                OwnerAlbumButton(Entry(page.title, path))
-                            },
-                        )
-                    }
-                    Level.ORIGINAL -> {
-                        val path = requireNotNull(page.path)
-                        val photoTags =
-                            rememberTags(api, path, expire) {
-                                api.photoTags(listOf(path)).singleOrNull()?.tags.orEmpty().sorted()
-                            }
-                        TagShortcuts(photoTags, R.string.search_photo_by_tag) {
-                            pages = pages + Page(Level.PHOTO_TAG, search, it)
+                        Level.ORIGINAL -> {
+                            FamilyViewer(
+                                api,
+                                page,
+                                lastGridPage,
+                                expire,
+                                onClose = ::goBack,
+                                albumTitle =
+                                    pages
+                                        .getOrNull(depth - 1)
+                                        ?.takeIf { it.level == Level.PHOTOS }
+                                        ?.title,
+                                onPhoto = { current, grid ->
+                                    lastGridPage = grid
+                                    pages = pages.dropLast(1) + current
+                                },
+                                onTag = { pages = pages + Page(Level.PHOTO_TAG, search, it) },
+                                onAlbum = ::openAlbum,
+                            )
                         }
-                        OriginalPhoto(api, path, page.title, expire, fillViewport = true)
-                    }
-                    Level.REVIEW -> {
-                        if (depth == 0) {
-                            TextButton(
-                                onClick = { pages = pages + Page(Level.PICK_ALBUM, pickAlbum) }
-                            ) {
-                                Text(pickAlbum)
+                        Level.REVIEW -> {
+                            if (depth == 0) {
+                                TextButton(
+                                    onClick = { pages = pages + Page(Level.PICK_ALBUM, pickAlbum) }
+                                ) {
+                                    Text(pickAlbum)
+                                }
                             }
+                            AlbumReview(
+                                api,
+                                page.path,
+                                expire,
+                                ::goBack,
+                                onClassifyPhotos =
+                                    page.path
+                                        ?.takeIf { workspace.level == Level.REVIEW }
+                                        ?.let { path ->
+                                            {
+                                                pages =
+                                                    pages +
+                                                        Page(
+                                                            Level.CLASSIFY_PHOTOS,
+                                                            classifyPhotos,
+                                                            path,
+                                                        )
+                                            }
+                                        },
+                            )
                         }
-                        AlbumReview(
-                            api,
-                            page.path,
-                            expire,
-                            ::goBack,
-                            onClassifyPhotos =
-                                page.path
-                                    ?.takeIf { workspace.level == Level.REVIEW }
-                                    ?.let { path ->
-                                        {
-                                            pages =
-                                                pages +
-                                                    Page(
-                                                        Level.CLASSIFY_PHOTOS,
-                                                        classifyPhotos,
-                                                        path,
-                                                    )
-                                        }
-                                    },
-                        )
-                    }
-                    Level.CLASSIFY_PHOTOS -> {
-                        val path = requireNotNull(page.path)
-                        EntryScreen(
-                            load = { api.photos(path, it) },
-                            onExpired = expire,
-                            onOpen = { pages = pages + Page(Level.ORIGINAL, it.title, it.path) },
-                            photoApi = api,
-                            allowPhotoEdits = true,
-                            galleryDetails = { GalleryPath(path) },
-                        )
+                        Level.CLASSIFY_PHOTOS -> {
+                            val path = requireNotNull(page.path)
+                            EntryScreen(
+                                photos =
+                                    PhotoGrid(api, PhotoFeed(FeedKind.ALBUM, path), ::openPhoto),
+                                onExpired = expire,
+                                allowPhotoEdits = true,
+                                galleryDetails = { GalleryPath(path) },
+                            )
+                        }
                     }
                 }
             }
@@ -723,17 +778,36 @@ private fun AlbumListControls(
                 }
             }
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                for ((value, title) in
-                    listOf(
+                var expanded by remember { mutableStateOf(false) }
+                val options =
+                    mapOf(
                         "" to R.string.folder_order_index,
                         "name" to R.string.folder_order_name,
                         "timeline" to R.string.folder_order_date,
-                    )) {
-                    FilterChip(
-                        selected = order == value,
-                        onClick = { onOrder(value) },
-                        label = { Text(stringResource(title)) },
                     )
+                Box {
+                    val label = stringResource(options.getValue(order))
+                    val description = stringResource(R.string.folder_order, label)
+                    TextButton(
+                        onClick = { expanded = true },
+                        modifier = Modifier.semantics { contentDescription = description },
+                    ) {
+                        LibraryIcon(R.drawable.ic_order, Modifier.size(20.dp))
+                        Spacer(Modifier.size(8.dp))
+                        Text(label)
+                    }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        options.forEach { (value, title) ->
+                            DropdownMenuItem(
+                                text = { Text(stringResource(title)) },
+                                modifier = Modifier.semantics { selected = order == value },
+                                onClick = {
+                                    expanded = false
+                                    onOrder(value)
+                                },
+                            )
+                        }
+                    }
                 }
                 if (inlineFilter) clearButton()
             }
@@ -745,13 +819,15 @@ private fun AlbumListControls(
 private fun GalleryPath(path: String) {
     Text(
         path,
-        style = MaterialTheme.typography.bodyMedium,
+        style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.horizontalScroll(rememberScrollState()),
+        maxLines = 1,
     )
 }
 
 @Composable
-private fun rememberTags(
+internal fun rememberTags(
     api: ChromantisApi,
     path: String,
     onExpired: () -> Unit,
@@ -765,7 +841,12 @@ private fun rememberTags(
 }
 
 @Composable
-private fun TagShortcuts(tags: List<String>, descriptionRes: Int, onOpen: (String) -> Unit) {
+internal fun TagShortcuts(
+    tags: List<String>,
+    descriptionRes: Int,
+    enabled: Boolean = true,
+    onOpen: (String) -> Unit,
+) {
     if (tags.isEmpty()) return
     Row(
         Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -777,6 +858,7 @@ private fun TagShortcuts(tags: List<String>, descriptionRes: Int, onOpen: (Strin
             val description = stringResource(descriptionRes, label)
             AssistChip(
                 onClick = { onOpen(tag) },
+                enabled = enabled,
                 label = { Text(label, Modifier.widthIn(max = 200.dp)) },
                 modifier = Modifier.semantics { contentDescription = description },
             )
@@ -797,6 +879,8 @@ private fun Heading(title: String, back: (() -> Unit)? = null) {
         Text(
             albumDisplayTitle(title),
             modifier = Modifier.padding(vertical = 4.dp).semantics { heading() },
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.SemiBold,
         )
@@ -816,10 +900,10 @@ internal fun BackButton(onClick: () -> Unit) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun EntryScreen(
-    load: suspend (Int) -> EntryPage,
+    load: (suspend (Int) -> EntryPage)? = null,
     onExpired: () -> Unit,
-    onOpen: (Entry) -> Unit,
-    photoApi: ChromantisApi? = null,
+    onOpen: ((Entry) -> Unit)? = null,
+    photos: PhotoGrid? = null,
     folderApi: ChromantisApi? = null,
     tagList: Boolean = false,
     showFolderPath: Boolean = false,
@@ -827,12 +911,26 @@ internal fun EntryScreen(
     allowExportSelection: Boolean = false,
     allowCollage: Boolean = allowExportSelection,
     initialOffset: Int = 0,
+    emptyMessage: String? = null,
     onPageLoaded: ((Int) -> Unit)? = null,
     galleryDetails: (@Composable () -> Unit)? = null,
+    onReviewAlbum: (() -> Unit)? = null,
     galleryActions: @Composable () -> Unit = {},
     header: @Composable (EntryPage) -> Unit = {},
 ) {
-    var offset by rememberSaveable { mutableIntStateOf(initialOffset) }
+    require(photos != null || load != null && onOpen != null)
+    val photoApi = photos?.api
+    val returned = LocalPhotoReturn.current
+    val resume = remember { returned?.takeIf { it.feed == photos?.feed } }
+    // Swiping may have crossed a page boundary. Load the new page directly on return.
+    var navigatedOffset by rememberSaveable { mutableIntStateOf(initialOffset) }
+    var resuming by remember { mutableStateOf(resume != null) }
+    val offset = if (resuming && resume != null) resume.offset else navigatedOffset
+    fun navigateTo(destination: Int) {
+        resuming = false
+        navigatedOffset = destination
+    }
+    LaunchedEffect(offset) { navigatedOffset = offset }
     var reload by remember { mutableIntStateOf(0) }
     key(offset, reload) {
         // Register scroll state before the asynchronous page load, including on Back.
@@ -840,16 +938,36 @@ internal fun EntryScreen(
         val gridState = rememberSaveable(saver = LazyGridState.Saver) { LazyGridState() }
         LoadContent(
             onExpired,
-            load = { load(offset) },
+            load = { photos?.load(offset) ?: requireNotNull(load)(offset) },
+            failureLabel = {
+                if (it.hasStatus(400) && emptyMessage != null) R.string.search_invalid
+                else errorLabel(it)
+            },
             fallbackHeader = { galleryDetails?.invoke() },
         ) { page ->
             val isGallery = galleryDetails != null
+            fun open(entry: Entry) {
+                if (photos == null) {
+                    requireNotNull(onOpen)(entry)
+                } else {
+                    val position = PhotoPosition(photos.feed, offset + page.entries.indexOf(entry))
+                    photos.onOpen(Page(Level.ORIGINAL, entry.title, entry.path, position), page)
+                }
+            }
+            if (resuming && resume != null && page.entries.isNotEmpty()) {
+                LaunchedEffect(gridState) {
+                    val position = (resume.index - offset).coerceIn(page.entries.indices)
+                    if (gridState.layoutInfo.visibleItemsInfo.none { it.index == position })
+                        gridState.scrollToItem(position)
+                    resuming = false
+                }
+            }
             val canCollage =
                 allowCollage && page.hasThumbnails && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
             val canSelect = allowPhotoEdits || allowExportSelection || canCollage
             if (onPageLoaded != null) {
                 LaunchedEffect(page) {
-                    if (page.entries.isEmpty() && offset > 0) offset = 0
+                    if (page.entries.isEmpty() && offset > 0) navigateTo(0)
                     else if (page.entries.isNotEmpty()) onPageLoaded(offset)
                 }
             }
@@ -872,7 +990,8 @@ internal fun EntryScreen(
                     header(page)
                     Column(controlArea) {
                         if (selection == null) galleryDetails?.invoke()
-                        if (page.entries.isEmpty()) Text(stringResource(R.string.no_results))
+                        if (page.entries.isEmpty())
+                            Text(emptyMessage ?: stringResource(R.string.no_results))
                         if (saved) {
                             Text(stringResource(R.string.photo_tags_saved))
                         }
@@ -892,13 +1011,50 @@ internal fun EntryScreen(
                                             Text(stringResource(R.string.select_photos))
                                         }
                                     }
-                                    if (allowPhotoEdits && page.hasThumbnails) {
-                                        TextButton(onClick = { review = true }) {
-                                            Text(stringResource(R.string.review_photos))
+                                }
+                                galleryActions()
+                                val canReview =
+                                    allowPhotoEdits &&
+                                        page.hasThumbnails &&
+                                        page.entries.isNotEmpty()
+                                if (canReview || onReviewAlbum != null) {
+                                    Box {
+                                        var expanded by remember { mutableStateOf(false) }
+                                        IconButton(onClick = { expanded = true }) {
+                                            Icon(
+                                                painterResource(R.drawable.ic_more),
+                                                stringResource(R.string.gallery_more),
+                                            )
+                                        }
+                                        DropdownMenu(
+                                            expanded,
+                                            onDismissRequest = { expanded = false },
+                                        ) {
+                                            if (onReviewAlbum != null) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(stringResource(R.string.review_album))
+                                                    },
+                                                    onClick = {
+                                                        expanded = false
+                                                        onReviewAlbum()
+                                                    },
+                                                )
+                                            }
+                                            if (canReview) {
+                                                DropdownMenuItem(
+                                                    text = {
+                                                        Text(stringResource(R.string.review_photos))
+                                                    },
+                                                    onClick = {
+                                                        expanded = false
+                                                        review = true
+                                                    },
+                                                )
+                                            }
                                         }
                                     }
                                 }
-                                galleryActions()
                             }
                         } else {
                             Text(
@@ -942,7 +1098,7 @@ internal fun EntryScreen(
                     }
                     if (photoApi != null) {
                         val minPhotoWidth =
-                            if (!isGallery) 110.dp
+                            if (!isGallery && LocalDensity.current.fontScale < 1.5f) 101.dp
                             else if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 140.dp
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minPhotoWidth),
@@ -951,7 +1107,8 @@ internal fun EntryScreen(
                             contentPadding = PaddingValues(bottom = 12.dp),
                             verticalArrangement =
                                 Arrangement.spacedBy(if (isGallery) 12.dp else 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement =
+                                Arrangement.spacedBy(if (isGallery) 8.dp else 5.dp),
                         ) {
                             items(page.entries, key = { it.path }) { entry ->
                                 val checked = selection?.contains(entry.path) == true
@@ -967,7 +1124,7 @@ internal fun EntryScreen(
                                         }
                                     } else if (canSelect) {
                                         Modifier.combinedClickable(
-                                            onClick = { onOpen(entry) },
+                                            onClick = { open(entry) },
                                             onLongClickLabel =
                                                 stringResource(R.string.select_photos),
                                             onLongClick = {
@@ -976,15 +1133,13 @@ internal fun EntryScreen(
                                             },
                                         )
                                     } else {
-                                        Modifier.clickable { onOpen(entry) }
+                                        Modifier.clickable { open(entry) }
                                     }
                                 Column(
-                                    tile
-                                        .heightIn(min = 48.dp)
-                                        .padding(if (isGallery) 0.dp else 4.dp),
+                                    tile.heightIn(min = 48.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp),
                                 ) {
-                                    if (isGallery && page.hasThumbnails) {
+                                    if (page.hasThumbnails) {
                                         Box {
                                             Thumbnail(
                                                 photoApi,
@@ -992,8 +1147,12 @@ internal fun EntryScreen(
                                                 onExpired,
                                                 modifier =
                                                     Modifier.fillMaxWidth()
-                                                        .aspectRatio(4f / 3)
-                                                        .clip(RoundedCornerShape(12.dp)),
+                                                        .aspectRatio(if (isGallery) 4f / 3 else 1f)
+                                                        .clip(
+                                                            RoundedCornerShape(
+                                                                if (isGallery) 9.dp else 5.dp
+                                                            )
+                                                        ),
                                             )
                                             if (selection != null) {
                                                 Surface(
@@ -1012,11 +1171,12 @@ internal fun EntryScreen(
                                     } else {
                                         if (selection != null)
                                             Checkbox(checked, onCheckedChange = null)
-                                        if (page.hasThumbnails)
-                                            Thumbnail(photoApi, entry, onExpired)
                                     }
                                     Text(
-                                        entry.title,
+                                        if (entry.matchSources.isEmpty()) entry.title
+                                        else
+                                            entry.albumTitle?.let(::albumDisplayTitle)
+                                                ?: entry.title,
                                         modifier =
                                             Modifier.padding(
                                                 horizontal = if (isGallery) 4.dp else 0.dp
@@ -1025,7 +1185,7 @@ internal fun EntryScreen(
                                             if (isGallery) MaterialTheme.typography.bodyMedium
                                             else MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
+                                        maxLines = if (isGallery) 2 else 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
                                 }
@@ -1040,7 +1200,7 @@ internal fun EntryScreen(
                             items(page.entries, key = { it.path }) { entry ->
                                 if (tagList) {
                                     Surface(
-                                        onClick = { onOpen(entry) },
+                                        onClick = { open(entry) },
                                         shape = MaterialTheme.shapes.medium,
                                         color = MaterialTheme.colorScheme.surfaceContainer,
                                     ) {
@@ -1057,7 +1217,7 @@ internal fun EntryScreen(
                                         onExpired,
                                         showPath = showFolderPath,
                                     ) {
-                                        onOpen(entry)
+                                        open(entry)
                                     }
                             }
                         }
@@ -1065,11 +1225,13 @@ internal fun EntryScreen(
                     if (selection == null && (offset > 0 || page.nextOffset != null)) {
                         FlowRow {
                             if (offset > 0)
-                                TextButton(onClick = { offset -= ChromantisApi.pageSize }) {
+                                TextButton(
+                                    onClick = { navigateTo(offset - ChromantisApi.pageSize) }
+                                ) {
                                     Text(stringResource(R.string.previous))
                                 }
                             page.nextOffset?.let { next ->
-                                TextButton(onClick = { offset = next }) {
+                                TextButton(onClick = { navigateTo(next) }) {
                                     Text(stringResource(R.string.next))
                                 }
                             }
@@ -1117,7 +1279,7 @@ internal fun Thumbnail(
     api: ChromantisApi,
     entry: Entry,
     onExpired: () -> Unit,
-    modifier: Modifier = Modifier.fillMaxWidth().height(100.dp).clip(RoundedCornerShape(16.dp)),
+    modifier: Modifier,
     contentScale: ContentScale = ContentScale.Crop,
     identity: String? = entry.identity,
     onReady: () -> Unit = {},
@@ -1235,15 +1397,31 @@ private fun ExportSelection(api: ChromantisApi, paths: List<String>, onExpired: 
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun OriginalPhoto(
-    api: ChromantisApi,
-    path: String,
-    title: String,
-    onExpired: () -> Unit,
-    fillViewport: Boolean = false,
-) {
+internal fun OriginalPhoto(api: ChromantisApi, path: String, title: String, onExpired: () -> Unit) {
     LoadContent(onExpired, load = { api.photo(path) }, failureLabel = ::originalErrorLabel) { bitmap
         ->
+        Column {
+            Image(
+                bitmap.asImageBitmap(),
+                title,
+                Modifier.fillMaxWidth(),
+                contentScale = ContentScale.Fit,
+            )
+            OriginalActions(api, path, onExpired)
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun OriginalActions(
+    api: ChromantisApi,
+    path: String,
+    onExpired: () -> Unit,
+    enabled: Boolean = true,
+    onTransfer: (Boolean) -> Unit = {},
+) {
+    key(path) {
         val context = LocalContext.current
         val scope = rememberCoroutineScope()
         var working by remember(path) { mutableStateOf(false) }
@@ -1251,36 +1429,24 @@ internal fun OriginalPhoto(
         var status by remember(path) { mutableIntStateOf(0) }
         fun transfer(success: Int = 0, action: suspend (ByteArray) -> Unit) {
             working = true
+            onTransfer(true)
             status = R.string.loading
             scope.launch {
                 val error = attempt { action(api.originalBytes(path)) }.exceptionOrNull()
                 working = false
+                onTransfer(false)
                 if (error?.hasStatus(401) == true) onExpired()
                 else status = if (error == null) success else originalErrorLabel(error)
             }
         }
-        Column(if (fillViewport) Modifier.fillMaxSize() else Modifier) {
-            if (fillViewport) {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(14.dp),
-                ) {
-                    Image(
-                        bitmap.asImageBitmap(),
-                        title,
-                        Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Fit,
-                    )
-                }
-            }
+        Column {
             FlowRow(
-                Modifier.padding(vertical = if (fillViewport) 8.dp else 0.dp),
+                Modifier.padding(vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     Button(
-                        enabled = !working && !saved,
+                        enabled = enabled && !working && !saved,
                         onClick = {
                             transfer(R.string.original_saved) { bytes ->
                                 saveOriginal(context.contentResolver, path, bytes)
@@ -1292,7 +1458,7 @@ internal fun OriginalPhoto(
                     }
                 }
                 OutlinedButton(
-                    enabled = !working,
+                    enabled = enabled && !working,
                     onClick = {
                         transfer { bytes ->
                             val send = prepareOriginalShare(context, path, bytes)
@@ -1307,14 +1473,6 @@ internal fun OriginalPhoto(
                 Text(
                     stringResource(status),
                     modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-                )
-            }
-            if (!fillViewport) {
-                Image(
-                    bitmap.asImageBitmap(),
-                    title,
-                    Modifier.fillMaxWidth(),
-                    contentScale = ContentScale.Fit,
                 )
             }
         }
@@ -1363,7 +1521,7 @@ internal suspend fun <T> attempt(action: suspend () -> T): Result<T> =
 internal fun Throwable.hasStatus(status: Int) =
     this is ChromantisApi.HttpFailure && this.status == status
 
-private fun originalErrorLabel(error: Throwable) =
+internal fun originalErrorLabel(error: Throwable) =
     if (error.hasStatus(413) || error is ResponseTooLarge) R.string.original_size_limit
     else errorLabel(error)
 
@@ -1372,6 +1530,7 @@ internal fun errorLabel(error: Throwable) =
         error is FolderOrderUnsupported -> R.string.folder_order_unsupported
         error is FolderNameUnsupported -> R.string.folder_name_unsupported
         error is AnniversaryUnsupported -> R.string.album_anniversary_unsupported
+        error is PlaceDirectoryUnsupported -> R.string.places_unsupported
         error is SSLException -> R.string.untrusted_certificate
         error is java.net.UnknownHostException ||
             error is java.net.ConnectException ||

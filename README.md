@@ -6,7 +6,9 @@ Turn an existing photo archive into a searchable family library. Chromantis inde
 
 **[Primeros pasos en español](EMPEZAR.md)** · **[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk)**
 
-Guests can tap a public album link directly in their browser. In Android, copy a public link or a family invitation and tap **Pegar y continuar**. The private owner panel is under **Otras opciones → Administrar biblioteca** at startup or **Ajustes → Administrar biblioteca** inside the library.
+Guests can open a public album in a browser without an app, account or VPN. On Android, copy a public link or a family invitation and tap **Pegar y continuar**. The private owner panel is under **Otras opciones → Administrar biblioteca** at startup or **Ajustes → Administrar biblioteca** inside the library.
+
+Try **Buscar** with `playa 2024` or `barcos en Málaga`. Switch between photos and albums, browse **Lugares**, or open **Tal día como hoy** from the year covers. The [Android walkthrough](docs/src/content/docs/use/android.md#a-short-walkthrough) uses synthetic photos.
 
 The Android release workflow publishes `Chromantis.apk`, the signed, non-debuggable release APK, from a successful verification run on `main`. Open it on Android to install or update. Builds signed with the existing CI certificate can update in place.
 

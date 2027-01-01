@@ -33,7 +33,7 @@ internal fun TagSearch(
     api: ChromantisApi,
     onExpired: () -> Unit,
     onOpenAlbum: (Entry) -> Unit,
-    onOpenPhoto: (Entry) -> Unit,
+    onOpenPhoto: (Page, EntryPage) -> Unit,
     bookmarks: List<PhotoSearchBookmark>,
     onSaveBookmark: ((PhotoSearchBookmark, Boolean) -> Unit)?,
     onExit: () -> Unit,
@@ -156,10 +156,10 @@ internal fun TagSearch(
                             style = MaterialTheme.typography.titleLarge,
                         )
                         EntryScreen(
-                            load = { api.visualPhotos(tag, it) },
+                            photos =
+                                PhotoGrid(api, PhotoFeed(FeedKind.AUTOMATIC, tag), onOpenPhoto),
                             onExpired = onExpired,
-                            onOpen = onOpenPhoto,
-                            photoApi = api,
+                            allowExportSelection = true,
                         )
                     }
                 } else if (source == TagSource.MANUAL) {
@@ -181,7 +181,6 @@ internal fun TagSearch(
                     AlbumSearch(
                         api = api,
                         onExpired = onExpired,
-                        onConfirmedPhotos = {},
                         onOpenPhoto = onOpenPhoto,
                         onOpen = onOpenAlbum,
                         tag = tag,

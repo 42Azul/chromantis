@@ -19,6 +19,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,7 +81,10 @@ internal fun GuestAlbum(link: GuestLink, onClose: () -> Unit) {
     }
     if (index != null) {
         val pager = rememberPagerState(initialPage = index) { photos.size }
-        val current = pager.currentPage
+        val current = pager.settledPage
+        var zoom by remember(current) { mutableFloatStateOf(1f) }
+        var saving by remember(current) { mutableStateOf(false) }
+        val canNavigate = !pager.isScrollInProgress && !saving
         LaunchedEffect(current) { if (current >= photos.lastIndex - 1 && !failed) more() }
         fun backToGrid() {
             open = null
@@ -89,8 +93,21 @@ internal fun GuestAlbum(link: GuestLink, onClose: () -> Unit) {
         BackHandler(onBack = ::backToGrid)
         Column(Modifier.fillMaxSize()) {
             GuestHeading(stringResource(R.string.guest_position, current + 1, total), ::backToGrid)
-            HorizontalPager(pager, Modifier.fillMaxWidth().weight(1f)) { page ->
-                GuestPhoto(link, photos[page], page, onDenied = { revoked = true })
+            HorizontalPager(
+                pager,
+                Modifier.fillMaxWidth().weight(1f),
+                userScrollEnabled = zoom <= 1f && !saving,
+            ) { page ->
+                GuestPhoto(
+                    link,
+                    photos[page],
+                    page,
+                    onDenied = { revoked = true },
+                    zoom = if (page == current) zoom else 1f,
+                    onZoom = { if (page == current) zoom = it },
+                    active = page == current && !pager.isScrollInProgress,
+                    onSaving = { saving = it },
+                )
             }
             Row(
                 Modifier.fillMaxWidth(),
@@ -99,7 +116,7 @@ internal fun GuestAlbum(link: GuestLink, onClose: () -> Unit) {
             ) {
                 TextButton(
                     onClick = { scope.launch { pager.animateScrollToPage(current - 1) } },
-                    enabled = current > 0,
+                    enabled = canNavigate && current > 0,
                 ) {
                     Text(stringResource(R.string.previous))
                 }
@@ -110,7 +127,7 @@ internal fun GuestAlbum(link: GuestLink, onClose: () -> Unit) {
                 } else {
                     TextButton(
                         onClick = { scope.launch { pager.animateScrollToPage(current + 1) } },
-                        enabled = current < photos.lastIndex,
+                        enabled = canNavigate && current < photos.lastIndex,
                     ) {
                         Text(stringResource(R.string.next))
                     }
@@ -220,7 +237,16 @@ private fun GuestTile(
 }
 
 @Composable
-private fun GuestPhoto(link: GuestLink, id: String, position: Int, onDenied: () -> Unit) {
+private fun GuestPhoto(
+    link: GuestLink,
+    id: String,
+    position: Int,
+    onDenied: () -> Unit,
+    zoom: Float,
+    onZoom: (Float) -> Unit,
+    active: Boolean,
+    onSaving: (Boolean) -> Unit,
+) {
     var retry by remember(id) { mutableIntStateOf(0) }
     var failed by remember(id) { mutableStateOf(false) }
     var bitmap by remember(id) { mutableStateOf<Bitmap?>(null) }
@@ -243,51 +269,60 @@ private fun GuestPhoto(link: GuestLink, id: String, position: Int, onDenied: () 
             }
             photo == null -> CircularProgressIndicator()
             else -> {
-                Image(
-                    photo.asImageBitmap(),
-                    null,
-                    Modifier.fillMaxWidth().weight(1f),
-                    contentScale = ContentScale.Fit,
-                )
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    val context = LocalContext.current
-                    val scope = rememberCoroutineScope()
-                    var saving by remember(id) { mutableStateOf(false) }
-                    var feedback by remember(id) { mutableIntStateOf(0) }
-                    Button(
-                        enabled = !saving && feedback != R.string.guest_saved,
-                        onClick = {
-                            saving = true
-                            scope.launch {
-                                feedback =
-                                    attempt {
-                                            val jpeg =
-                                                withContext(Dispatchers.Default) {
-                                                    val out = ByteArrayOutputStream()
-                                                    check(
-                                                        photo.compress(
-                                                            Bitmap.CompressFormat.JPEG,
-                                                            92,
-                                                            out,
+                Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
+                    ZoomablePhoto(
+                        photo,
+                        stringResource(R.string.guest_photo, position + 1),
+                        zoom,
+                        onZoom,
+                    )
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PhotoZoomControl(zoom, active, onZoom)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val context = LocalContext.current
+                        val scope = rememberCoroutineScope()
+                        var saving by remember(id) { mutableStateOf(false) }
+                        var feedback by remember(id) { mutableIntStateOf(0) }
+                        Button(
+                            enabled = active && !saving && feedback != R.string.guest_saved,
+                            onClick = {
+                                saving = true
+                                onSaving(true)
+                                scope.launch {
+                                    feedback =
+                                        attempt {
+                                                val jpeg =
+                                                    withContext(Dispatchers.Default) {
+                                                        val out = ByteArrayOutputStream()
+                                                        check(
+                                                            photo.compress(
+                                                                Bitmap.CompressFormat.JPEG,
+                                                                92,
+                                                                out,
+                                                            )
                                                         )
-                                                    )
-                                                    out.toByteArray()
-                                                }
-                                            saveOriginal(
-                                                context.contentResolver,
-                                                "foto-${position + 1}.jpg",
-                                                jpeg,
+                                                        out.toByteArray()
+                                                    }
+                                                saveOriginal(
+                                                    context.contentResolver,
+                                                    "foto-${position + 1}.jpg",
+                                                    jpeg,
+                                                )
+                                            }
+                                            .fold(
+                                                onSuccess = { R.string.guest_saved },
+                                                onFailure = { R.string.guest_save_failed },
                                             )
-                                        }
-                                        .fold(
-                                            onSuccess = { R.string.guest_saved },
-                                            onFailure = { R.string.guest_save_failed },
-                                        )
-                                saving = false
-                            }
-                        },
-                    ) {
-                        Text(stringResource(if (feedback == 0) R.string.guest_save else feedback))
+                                    saving = false
+                                    onSaving(false)
+                                }
+                            },
+                        ) {
+                            Text(
+                                stringResource(if (feedback == 0) R.string.guest_save else feedback)
+                            )
+                        }
                     }
                 }
             }

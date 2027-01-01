@@ -27,7 +27,12 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun PeopleDirectory(api: ChromantisApi, onExpired: () -> Unit, onOpen: (Entry) -> Unit) {
+internal fun PeopleDirectory(
+    api: ChromantisApi,
+    onExpired: () -> Unit,
+    onConfirmed: () -> Unit,
+    onOpen: (Entry) -> Unit,
+) {
     var draft by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     val focus = LocalFocusManager.current
@@ -47,15 +52,18 @@ internal fun PeopleDirectory(api: ChromantisApi, onExpired: () -> Unit, onOpen: 
         )
         TextButton(onClick = ::filter) { Text(stringResource(R.string.search)) }
     }
-    if (name.isNotEmpty()) {
-        TextButton(
-            onClick = {
-                draft = ""
-                name = ""
-                focus.clearFocus()
+    Row(Modifier.fillMaxWidth()) {
+        TextButton(onClick = onConfirmed) { Text(stringResource(R.string.confirmed_photo_search)) }
+        if (name.isNotEmpty()) {
+            TextButton(
+                onClick = {
+                    draft = ""
+                    name = ""
+                    focus.clearFocus()
+                }
+            ) {
+                Text(stringResource(R.string.clear_folder_name))
             }
-        ) {
-            Text(stringResource(R.string.clear_folder_name))
         }
     }
     key(name) {

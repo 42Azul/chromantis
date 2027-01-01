@@ -7,6 +7,7 @@ import android.graphics.Paint
 import android.graphics.RectF
 import androidx.annotation.RequiresApi
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -106,7 +107,7 @@ internal fun PhotoCollage(
     val scope = rememberCoroutineScope()
     var ordered by remember(paths) { mutableStateOf(paths) }
     var preview by remember(ordered) { mutableStateOf<Bitmap?>(null) }
-    var message by remember(ordered) { mutableStateOf(R.string.collage_loading) }
+    var message by remember(ordered) { mutableIntStateOf(R.string.collage_loading) }
     var exporting by remember { mutableStateOf(false) }
     var saved by remember(ordered) { mutableStateOf(false) }
     var retry by remember(ordered) { mutableIntStateOf(0) }
@@ -163,22 +164,28 @@ internal fun PhotoCollage(
         title = { Text(stringResource(R.string.make_collage)) },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
-                if (image != null) {
-                    Image(
-                        image.asImageBitmap(),
-                        contentDescription = stringResource(R.string.collage_preview),
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-                if (message != 0) Text(stringResource(message))
-                if (image == null && message != R.string.collage_loading) {
-                    TextButton(
-                        onClick = {
-                            message = R.string.collage_loading
-                            retry++
+                // Reserve the preview area so a finishing request doesn't move the editing buttons.
+                Column(
+                    Modifier.fillMaxWidth().heightIn(min = 144.dp),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    if (image != null) {
+                        Image(
+                            image.asImageBitmap(),
+                            contentDescription = stringResource(R.string.collage_preview),
+                            modifier = Modifier.fillMaxWidth().heightIn(max = 144.dp),
+                        )
+                    }
+                    if (message != 0) Text(stringResource(message))
+                    if (image == null && message != R.string.collage_loading) {
+                        TextButton(
+                            onClick = {
+                                message = R.string.collage_loading
+                                retry++
+                            }
+                        ) {
+                            Text(stringResource(R.string.retry))
                         }
-                    ) {
-                        Text(stringResource(R.string.retry))
                     }
                 }
                 ordered.forEachIndexed { index, path ->

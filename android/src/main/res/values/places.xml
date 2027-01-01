@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="places">Lugares</string>
+    <string name="places_show_all">Ver todos</string>
+    <string name="places_unsupported">Actualiza el servidor para explorar lugares.</string>
+    <string name="place_filter_name">Buscar lugares</string>
+    <string name="place_filter_empty">No se encontraron lugares.</string>
+    <string name="place_directory_empty">Aún no hay lugares en los álbumes.</string>
+    <string name="place_counts">%1$s · %2$s</string>
+    <string name="place_year_range">%1$d–%2$d</string>
+    <plurals name="place_photo_count">
+        <item quantity="one">%d foto</item>
+        <item quantity="other">%d fotos</item>
+    </plurals>
+</resources>

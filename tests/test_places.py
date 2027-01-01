@@ -8,7 +8,15 @@ from chromantis.api.server import _dispatch
 from chromantis.app import ApplicationService
 from chromantis.app.folder_curation import FolderCuration
 from chromantis.app.mcp_curation import FolderCurationTools
-from chromantis.app.places import create_place, link_album, list_places, parse_bbox, place_candidates, set_pin
+from chromantis.app.places import (
+    create_place,
+    link_album,
+    list_album_places,
+    list_places,
+    parse_bbox,
+    place_candidates,
+    set_pin,
+)
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.source import ArchiveScanner, LocalArchiveSource
@@ -42,6 +50,46 @@ class PlacesTests(unittest.TestCase):
     def request(self, path, *, token="Bearer fixture", family_secret=None):
         return _dispatch("GET", path, self.app, "fixture", (), token, None, family_secret=family_secret)
 
+    def test_album_places_use_effective_metadata_and_page_exact_groups(self):
+        self.assertEqual(list_album_places(self.repository), {"items": [], "next_offset": None})
+        variant = "2024/Paseo por el centro"
+        variant_folder = self.root / "archive" / variant
+        variant_folder.mkdir()
+        (variant_folder / "fixture.jpg").touch()
+        (self.root / "archive" / FIRST / "extra.jpg").touch()
+        self.scanner.scan(incremental=True)
+
+        place = create_place(self.repository, "MÁDRID")
+        create_place(self.repository, "Unused place")
+        self.edit(FIRST, {"place": "Old label", "event_date": "2025-01-03"})
+        link_album(self.repository, FIRST, place)
+        link_album(self.repository, SECOND, place)
+        self.edit(LEGACY, {"place": "MÁDRID"})
+        self.edit(variant, {"place": "madrid"})
+        self.root.joinpath("archive").rename(self.root / "disconnected")
+
+        self.assertEqual(list_album_places(self.repository, name="mAdRiD", limit=1), {
+            "items": [{
+                "name": "MÁDRID", "place_id": place, "album_count": 2, "photo_count": 3,
+                "cover_path": FIRST, "first_year": 2021, "last_year": 2025,
+            }],
+            "next_offset": 1,
+        })
+        self.assertEqual(list_album_places(self.repository, name="ÁDR", offset=1), {
+            "items": [
+                {"name": "MÁDRID", "place_id": None, "album_count": 1, "photo_count": 1,
+                 "cover_path": LEGACY, "first_year": 2024, "last_year": 2024},
+                {"name": "madrid", "place_id": None, "album_count": 1, "photo_count": 1,
+                 "cover_path": variant, "first_year": 2024, "last_year": 2024},
+            ],
+            "next_offset": None,
+        })
+        for filters in ({"offset": 3}, {"name": "Unused"}, {"name": "Old label"}):
+            self.assertEqual(list_album_places(self.repository, **filters), {"items": [], "next_offset": None})
+        for filters in ({"name": "a" * 121}, {"limit": 0}, {"limit": 51}, {"offset": -1}, {"offset": 2**63}):
+            with self.subTest(filters=filters), self.assertRaises(ValueError):
+                list_album_places(self.repository, **filters)
+
     def test_map_lookup_and_album_search_share_a_place_id_without_migrating_ambiguous_text(self):
         place = create_place(self.repository, "Madrid", 40.4168, -3.7038)
         other = create_place(self.repository, "Madrid, Iowa", 41.8775, -93.8233)
@@ -56,9 +104,21 @@ class PlacesTests(unittest.TestCase):
 
         route = "/api/v1/places?bbox=-5,39,-2,42"
         self.assertEqual(self.request(route, token=None)[0], 401)
+        directory = "/api/v1/album-places?name=madrid"
+        self.assertEqual(self.request(directory, token=None)[0], 401)
         code = self.app.family_access.invite("Synthetic")[1]
         code_secret = self.app.family_access.redeem(code)
         self.assertIsNotNone(code_secret)
+        status, places = self.request(directory, token=None, family_secret=code_secret)
+        self.assertEqual((status, [item["album_count"] for item in places["items"]]), (200, [1, 2]))
+        self.assertTrue(all("latitude" not in item for item in places["items"]))
+        status, labelled = self.request("/api/v1/folders?place_label=Madrid", token=None, family_secret=code_secret)
+        self.assertEqual((status, labelled["place_label"], [i["path"] for i in labelled["items"]]),
+                         (200, "Madrid", [LEGACY]))
+        self.assertEqual(self.request("/api/v1/folders?place_label=madrid")[1]["items"], [])
+        for invalid in (directory + "&name=Madrid", "/api/v1/folders?place_label=",
+                        f"/api/v1/folders?place_label=Madrid&place_id={place}"):
+            self.assertEqual(self.request(invalid)[0], 400)
         status, pins = self.request(route, token=None, family_secret=code_secret)
         self.assertEqual(status, 200)
         self.assertEqual(pins["items"], [{
@@ -77,6 +137,7 @@ class PlacesTests(unittest.TestCase):
 
         status, albums = self.request(f"/api/v1/folders?place_id={place}")
         self.assertEqual(status, 200)
+        self.assertEqual(albums["place_id"], place)
         self.assertEqual({item["path"] for item in albums["items"]}, {FIRST, SECOND})
         self.assertEqual(self.request(f"/api/v1/folders?place_id={other}")[1]["items"], [])
         text = self.request("/api/v1/folders?place=Madrid")[1]["items"]

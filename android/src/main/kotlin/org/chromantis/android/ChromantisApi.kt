@@ -2,7 +2,9 @@ package org.chromantis.android
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
 import android.util.LruCache
+import androidx.exifinterface.media.ExifInterface
 import java.io.IOException
 import java.io.InputStream
 import java.net.URI
@@ -23,6 +25,8 @@ internal class FolderNameUnsupported : IOException()
 
 internal class FolderOrderUnsupported : IOException()
 
+internal class PlaceDirectoryUnsupported : IOException()
+
 internal class GuestOffline : IOException()
 
 internal enum class FamilyAddressStatus {
@@ -38,6 +42,11 @@ internal data class Entry(
     val identity: String? = null,
     val eventDate: String? = null,
     val dateSource: String? = null,
+    val coverPath: String? = null,
+    val albumTitle: String? = null,
+    val albumPath: String? = null,
+    val matchSources: Set<String> = emptySet(),
+    val place: String? = null,
 )
 
 internal data class EntryPage(
@@ -48,6 +57,18 @@ internal data class EntryPage(
 )
 
 internal data class Person(val id: Long, val name: String, val aliases: List<String>)
+
+internal data class PlaceEntry(
+    val name: String,
+    val placeId: Long?,
+    val albumCount: Int,
+    val photoCount: Int,
+    val coverPath: String,
+    val firstYear: Int,
+    val lastYear: Int,
+)
+
+internal data class PlacePage(val items: List<PlaceEntry>, val nextOffset: Int?)
 
 internal data class TaggedPhoto(
     val path: String,
@@ -87,6 +108,7 @@ internal class ChromantisApi(
 ) {
     val origin = parseOrigin(address)
     private val thumbnailRequests = Semaphore(2)
+    private val viewerRequests = Semaphore(1)
     private val thumbnails =
         object : LruCache<Pair<String, String?>, Bitmap>(4 * 1024 * 1024) {
             override fun sizeOf(key: Pair<String, String?>, value: Bitmap) =
@@ -255,7 +277,32 @@ internal class ChromantisApi(
         }
     }
 
-    suspend fun years() = EntryPage(json("/years").getJSONArray("items").mapObjects(::yearEntry))
+    suspend fun years() =
+        EntryPage(json("/years?covers=1").getJSONArray("items").mapObjects(::yearEntry))
+
+    suspend fun places(name: String, offset: Int): PlacePage {
+        val response =
+            try {
+                json("/album-places?name=${encode(name)}&limit=$pageSize&offset=$offset")
+            } catch (failure: HttpFailure) {
+                if (failure.status in setOf(403, 404)) throw PlaceDirectoryUnsupported()
+                throw failure
+            }
+        return PlacePage(
+            response.getJSONArray("items").mapObjects {
+                PlaceEntry(
+                    it.getString("name"),
+                    if (it.isNull("place_id")) null else it.getLong("place_id"),
+                    it.getInt("album_count"),
+                    it.getInt("photo_count"),
+                    it.getString("cover_path"),
+                    it.getInt("first_year"),
+                    it.getInt("last_year"),
+                )
+            },
+            response.optInt("next_offset", -1).takeIf { it > offset },
+        )
+    }
 
     suspend fun refineAlbums(query: String, text: String, tag: String? = null): AlbumRefinement =
         withContext(Dispatchers.IO) {
@@ -273,16 +320,25 @@ internal class ChromantisApi(
         monthDay: String? = null,
         name: String = "",
         order: String = "",
+        placeId: Long? = null,
+        placeLabel: String? = null,
     ): EntryPage {
+        require(placeId == null || placeLabel == null)
         val filters = if (includeFilters) "&filters=1" else ""
         val tagFilter = if (tag.isBlank()) "" else "&tag=${encode(tag)}"
         val nameFilter = if (name.isBlank()) "" else "&name=${encode(name)}"
         val sort = if (order.isEmpty()) "" else "&sort=${encode(order)}"
         val showDate = monthDay != null || order == "timeline"
         val anniversary = monthDay?.let { "&sort=timeline&month_day=${encode(it)}" }.orEmpty()
+        val place =
+            when {
+                placeId != null -> "&place_id=$placeId"
+                placeLabel != null -> "&place_label=${encode(placeLabel)}"
+                else -> ""
+            }
         val response =
             json(
-                "/folders?q=${encode(query)}&limit=${pageSize + 1}&offset=$offset$filters$tagFilter$anniversary$nameFilter$sort"
+                "/folders?q=${encode(query)}&limit=${pageSize + 1}&offset=$offset$filters$tagFilter$anniversary$nameFilter$sort$place"
             )
         if (monthDay != null && response.optionalString("month_day") != monthDay)
             throw AnniversaryUnsupported()
@@ -290,13 +346,19 @@ internal class ChromantisApi(
             throw FolderNameUnsupported()
         if (order.isNotEmpty() && response.optionalString("sort") != order)
             throw FolderOrderUnsupported()
+        if (
+            placeId != null && response.optLong("place_id", -1L) != placeId ||
+                placeLabel != null && response.optionalString("place_label") != placeLabel
+        )
+            throw PlaceDirectoryUnsupported()
         val entries =
             response.getJSONArray("items").mapObjects {
                 Entry(
                     it.getString("title"),
                     it.getString("path"),
-                    eventDate = if (showDate) it.optionalString("event_date") else null,
+                    eventDate = it.optionalString("event_date"),
                     dateSource = if (showDate) it.optionalString("event_date_source") else null,
+                    place = it.optionalString("place"),
                 )
             }
         return EntryPage(
@@ -327,6 +389,9 @@ internal class ChromantisApi(
     suspend fun visualPhotos(tag: String, offset: Int): EntryPage =
         imagePage("/visual-images?tag=${encode(tag)}", offset)
 
+    suspend fun searchPhotos(query: String, offset: Int): EntryPage =
+        imagePage("/photo-search?q=${encode(query)}", offset)
+
     suspend fun photos(path: String, offset: Int): EntryPage {
         return imagePage("/album-images?path=${encode(path)}", offset)
     }
@@ -352,6 +417,7 @@ internal class ChromantisApi(
             response.getJSONArray("items").mapObjects(::photoEntry),
             if (response.isNull("next_offset")) null else response.getInt("next_offset"),
             thumbnailsEnabled(),
+            searchFilters = albumSearchFilters(response),
         )
     }
 
@@ -476,8 +542,12 @@ internal class ChromantisApi(
         return page.entries.firstOrNull()?.let { thumbnail(it.path, it.identity) }
     }
 
+    fun cachedThumbnail(entry: Entry): Bitmap? =
+        entry.identity?.let { thumbnails.get(entry.path to it) }
+
     suspend fun photo(path: String, preview: Boolean = false): Bitmap =
-        readPhoto(if (preview) "/thumbnail" else "/image", path, preview)
+        if (preview) readPhoto("/thumbnail", path, true)
+        else viewerRequests.withPermit { readPhoto("/image", path, false) }
 
     suspend fun originalBytes(path: String, limit: Int = 32 shl 20): ByteArray =
         withContext(Dispatchers.IO) {
@@ -496,8 +566,11 @@ internal class ChromantisApi(
                     options.inSampleSize *= 2
                 }
                 options.inJustDecodeBounds = false
-                BitmapFactory.decodeByteArray(data, 0, data.size, options)
-                    ?: throw IOException("Invalid image data.")
+                val bitmap =
+                    BitmapFactory.decodeByteArray(data, 0, data.size, options)
+                        ?: throw IOException("Invalid image data.")
+                // Server previews are already upright. Original bytes stay unchanged for export.
+                if (preview) bitmap else uprightPhoto(bitmap, data)
             }
         }
 
@@ -650,9 +723,42 @@ internal fun albumRefinement(response: JSONObject) =
         },
     )
 
+private fun uprightPhoto(bitmap: Bitmap, data: ByteArray): Bitmap {
+    val orientation =
+        try {
+            ExifInterface(data.inputStream()).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)
+        } catch (_: IOException) {
+            return bitmap
+        }
+    val transform = Matrix()
+    when (orientation) {
+        ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> transform.setScale(-1f, 1f)
+        ExifInterface.ORIENTATION_ROTATE_180 -> transform.setRotate(180f)
+        ExifInterface.ORIENTATION_FLIP_VERTICAL -> transform.setScale(1f, -1f)
+        ExifInterface.ORIENTATION_TRANSPOSE -> {
+            transform.setRotate(90f)
+            transform.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_90 -> transform.setRotate(90f)
+        ExifInterface.ORIENTATION_TRANSVERSE -> {
+            transform.setRotate(-90f)
+            transform.postScale(-1f, 1f)
+        }
+        ExifInterface.ORIENTATION_ROTATE_270 -> transform.setRotate(-90f)
+        else -> return bitmap
+    }
+    return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, transform, true)
+}
+
 internal fun yearEntry(item: JSONObject): Entry {
     val year = item.getInt("year").toString()
-    return Entry(year, year, albumCount = item.getInt("folders"))
+    return Entry(
+        year,
+        year,
+        albumCount = item.getInt("folders"),
+        coverPath = item.optionalString("cover_path"),
+        identity = item.optionalString("cover_identity"),
+    )
 }
 
 internal fun albumDate(item: JSONObject): String? =
@@ -661,7 +767,21 @@ internal fun albumDate(item: JSONObject): String? =
 
 internal fun photoEntry(item: JSONObject): Entry {
     val path = item.getString("path")
-    return Entry(path.substringAfterLast('/'), path, identity = item.optionalString("identity"))
+    val filename = path.substringAfterLast('/')
+    val matched = item.optJSONArray("match_sources")
+    val sources =
+        if (matched == null) emptySet()
+        else (0 until matched.length()).map(matched::getString).toSet()
+    return Entry(
+        filename,
+        path,
+        identity = item.optionalString("identity"),
+        matchSources = sources,
+        albumTitle = item.optionalString("title")?.removeSuffix(" / $filename"),
+        albumPath = item.optionalString("folder_path"),
+        eventDate = albumDate(item),
+        place = item.optionalString("place"),
+    )
 }
 
 internal fun taggedPhoto(item: JSONObject) =

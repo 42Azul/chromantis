@@ -36,7 +36,7 @@ internal fun ConfirmedPhotoSearch(
     exactTag: String? = null,
     initialBookmark: PhotoSearchBookmark? = null,
     onSaveBookmark: ((PhotoSearchBookmark) -> Unit)? = null,
-    onOpen: (Entry) -> Unit,
+    onOpen: (Page, EntryPage) -> Unit,
 ) {
     val savedPersonSearch = initialBookmark?.takeIf { it.personFirst }
     var draft by rememberSaveable { mutableStateOf(savedPersonSearch?.person.orEmpty()) }
@@ -186,14 +186,10 @@ internal fun ConfirmedPhotoSearch(
         val activeTag = exactTag ?: tag
         key(person, activeTag, year) {
             EntryScreen(
-                load = {
-                    if (person.isEmpty()) api.taggedPhotos(activeTag, it, year)
-                    else api.confirmedPhotos(person, it, activeTag, year)
-                },
+                photos =
+                    PhotoGrid(api, PhotoFeed(FeedKind.CONFIRMED, activeTag, person, year), onOpen),
                 onExpired = onExpired,
-                onOpen = onOpen,
-                photoApi = api,
-                allowCollage = activeTag.isNotBlank(),
+                allowExportSelection = true,
             )
         }
     }

@@ -3,6 +3,7 @@ package org.chromantis.android
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -24,6 +25,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
@@ -72,13 +74,20 @@ internal fun albumDisplayDate(path: String): String? {
         .getOrNull()
 }
 
+internal fun readableDate(date: String): String =
+    runCatching {
+            LocalDate.parse(date)
+                .format(DateTimeFormatter.ofPattern("d MMM uuuu", Locale.forLanguageTag("es")))
+        }
+        .getOrDefault(date)
+
 @Composable
-internal fun LibraryIcon(id: Int, modifier: Modifier = Modifier.size(24.dp)) {
-    Icon(painterResource(id), contentDescription = null, modifier = modifier)
+internal fun LibraryIcon(id: Int, modifier: Modifier = Modifier) {
+    Icon(painterResource(id), contentDescription = null, modifier = modifier.size(24.dp))
 }
 
 @Composable
-internal fun ChromantisMark(size: Dp = 56.dp, modifier: Modifier = Modifier) {
+internal fun ChromantisMark(modifier: Modifier = Modifier, size: Dp = 56.dp) {
     Surface(
         modifier = modifier.size(size),
         shape = RoundedCornerShape(size / 3),
@@ -98,14 +107,16 @@ internal fun ChromantisMark(size: Dp = 56.dp, modifier: Modifier = Modifier) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun LibraryYearsHeader(
+    today: LocalDate,
+    onSearch: () -> Unit,
     onAnniversary: () -> Unit,
     resumeTitle: String?,
     onResume: () -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        Modifier.fillMaxWidth().padding(top = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
             stringResource(R.string.library_title),
@@ -113,13 +124,28 @@ internal fun LibraryYearsHeader(
             style = MaterialTheme.typography.displaySmall,
             fontFamily = FontFamily.Serif,
         )
-        Text(
-            stringResource(R.string.library_by_year),
-            color = colors.onSurfaceVariant,
-            style = MaterialTheme.typography.bodyLarge,
-        )
+        Surface(
+            onClick = onSearch,
+            shape = RoundedCornerShape(28.dp),
+            color = colors.surfaceContainerHigh,
+            contentColor = colors.onSurfaceVariant,
+        ) {
+            Row(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                LibraryIcon(R.drawable.ic_search, Modifier.size(22.dp))
+                Text(
+                    stringResource(R.string.library_search),
+                    style = MaterialTheme.typography.bodyLarge,
+                )
+            }
+        }
         FlowRow(
-            modifier = Modifier.padding(top = 8.dp),
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             if (resumeTitle != null) {
@@ -127,8 +153,19 @@ internal fun LibraryYearsHeader(
                     Text(stringResource(R.string.resume_album, albumDisplayTitle(resumeTitle)))
                 }
             }
-            OutlinedButton(onClick = onAnniversary) {
+            TextButton(onClick = onAnniversary) {
+                LibraryIcon(R.drawable.ic_day, Modifier.size(20.dp))
+                Spacer(Modifier.size(8.dp))
                 Text(stringResource(R.string.album_anniversary))
+                if (resumeTitle == null) {
+                    Spacer(Modifier.size(10.dp))
+                    Text(
+                        today.format(
+                            DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es"))
+                        ),
+                        color = colors.onSurfaceVariant,
+                    )
+                }
             }
         }
     }
@@ -136,7 +173,9 @@ internal fun LibraryYearsHeader(
 
 @Composable
 internal fun LibraryYears(
+    api: ChromantisApi,
     page: EntryPage,
+    onExpired: () -> Unit,
     onOpen: (Entry) -> Unit,
     header: @Composable () -> Unit,
 ) {
@@ -144,41 +183,68 @@ internal fun LibraryYears(
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minYearWidth),
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { header() }
         items(page.entries.sortedByDescending { it.title }, key = { it.path }) { entry ->
             val colors = MaterialTheme.colorScheme
-            OutlinedCard(
-                onClick = { onOpen(entry) },
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.outlinedCardColors(containerColor = colors.surfaceContainer),
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+            Column(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(
+                    role = Role.Button
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(8.dp),
-                        color = colors.primaryContainer,
-                        contentColor = colors.onPrimaryContainer,
-                    ) {
-                        Box(Modifier.padding(6.dp)) {
-                            LibraryIcon(R.drawable.ic_folder, Modifier.size(18.dp))
+                    onOpen(entry)
+                },
+                verticalArrangement = Arrangement.spacedBy(5.dp),
+            ) {
+                var cover by
+                    remember(api, entry.coverPath, entry.identity) { mutableStateOf<Bitmap?>(null) }
+                LaunchedEffect(api, entry.coverPath, entry.identity) {
+                    val path = entry.coverPath ?: return@LaunchedEffect
+                    attempt { api.thumbnail(path, entry.identity) }
+                        .onSuccess { cover = it }
+                        .onFailure { if (it.hasStatus(401)) onExpired() }
+                }
+                Box(
+                    Modifier.fillMaxWidth()
+                        .aspectRatio(1.55f)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(colors.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    val bitmap = cover
+                    if (bitmap != null) {
+                        Image(
+                            bitmap.asImageBitmap(),
+                            null,
+                            Modifier.fillMaxSize().testTag("year-cover:${entry.title}"),
+                            contentScale = ContentScale.Crop,
+                        )
+                    } else
+                        CompositionLocalProvider(
+                            LocalContentColor provides colors.onPrimaryContainer
+                        ) {
+                            LibraryIcon(R.drawable.ic_folder, Modifier.size(32.dp))
                         }
-                    }
+                }
+                FlowRow(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
                     Text(
                         entry.title,
-                        style = MaterialTheme.typography.headlineLarge,
+                        style = MaterialTheme.typography.headlineSmall,
                         fontFamily = FontFamily.Serif,
                     )
                     entry.albumCount?.let { count ->
                         Text(
                             pluralStringResource(R.plurals.album_count, count, count),
+                            modifier =
+                                Modifier.align(Alignment.CenterVertically).padding(start = 4.dp),
                             color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodySmall,
                         )
                     }
                 }
@@ -203,19 +269,14 @@ internal fun AlbumFolderCard(
                 .onFailure { if (it.hasStatus(401)) onExpired() }
         }
     }
-    Card(
-        onClick = onOpen,
-        shape = RoundedCornerShape(16.dp),
-        colors =
-            CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-    ) {
+    Surface(onClick = onOpen, shape = RoundedCornerShape(10.dp), color = Color.Transparent) {
         Row(
-            Modifier.fillMaxWidth().padding(10.dp),
+            Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                (if (api != null) Modifier.size(width = 108.dp, height = 88.dp)
+                (if (api != null) Modifier.size(width = 116.dp, height = 92.dp)
                     else Modifier.size(60.dp))
                     .clip(RoundedCornerShape(10.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
@@ -254,13 +315,22 @@ internal fun AlbumFolderCard(
                                         stringResource(R.string.album_date_corrected)
                                     else -> null
                                 }
-                            listOfNotNull(date, source).joinToString(" · ")
+                            listOfNotNull(readableDate(date), source).joinToString(" · ")
                         } ?: albumDisplayDate(entry.path) ?: entry.path,
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!showPath && entry.place != null) {
+                    Text(
+                        entry.place,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
     }

@@ -70,6 +70,7 @@ class AndroidFixtureTests(unittest.TestCase):
                 connection.close()
 
         request("GET", "/years", 401)
+        request("GET", "/years?covers=1", 401)
         request("GET", "/album-tags", 401)
         request("GET", "/photo-tag-catalog", 401)
         with self.assertRaises(RemoteDisconnected):
@@ -88,6 +89,12 @@ class AndroidFixtureTests(unittest.TestCase):
 
         years, _ = request("GET", "/years")
         self.assertIn(2024, [item["year"] for item in years["items"]])
+        self.assertTrue(all("cover_path" not in item for item in years["items"]))
+        illustrated, _ = request("GET", "/years?covers=1")
+        covers = {item["year"]: item for item in illustrated["items"]}
+        self.assertEqual(covers[2024]["cover_path"], "2024/2024-07-01_playa/Photo_01.jpg")
+        self.assertTrue(covers[2003]["cover_identity"])
+        self.assertEqual(covers[2003]["folders"], 31)
         folders, _ = request("GET", "/folders", params={"q": 2024})
         album = folders["items"][0]["path"]
         self.assertEqual(album, "2024/2024-07-01_playa")

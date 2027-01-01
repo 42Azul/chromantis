@@ -91,6 +91,67 @@ class PhotoTagTests(unittest.TestCase):
             contents[path.name] = (path.read_bytes(), stat.st_mtime_ns, stat.st_mode)
         return contents
 
+    def test_family_word_search_combines_place_date_person_and_current_photo_evidence(self):
+        self.app.search.include_enrichment = True
+        grant, code = self.app.family_access.invite("Biblioteca")
+        secret = self.app.family_access.redeem(code)
+        album = self.app.get_album_review(20, path=ALBUM)
+        self.app.edit_album_context(20, ALBUM, album["id"], album["context_revision"],
+                                    {"place": "Málaga", "title": "Ventana al puerto"})
+        first, second = self.tags(PHOTO_PATH, SECOND_PATH)
+        self.assertEqual(self.edit([second], add_people=[self.ana.id], manual_add=["romería"])[0], 200)
+        self.assertEqual(self.edit([first], manual_add=["paseo"])[0], 200)
+        candidates = self.repository.list_enrichment_candidates(str(self.archive), siglip.MODEL, siglip.VERSION, 3)
+        for i, candidate in enumerate(candidates):
+            self.repository.save_image_enrichment(
+                candidate, siglip.MODEL, siglip.VERSION if i < 2 else "old", "perro", "", ("barco", "río"),
+            )
+        self.repository.save_image_enrichment(candidates[2], "other", "1", "", "", ("barco",))
+        self.archive.rename(self.archive.with_name("disconnected"))
+
+        def find(query, **params):
+            status, data = self.request("GET", "/photo-search?" + urlencode({"q": query, **params}), cookie=secret)
+            self.assertEqual(status, 200, data)
+            return [item["path"] for item in data["items"]]
+
+        route = "/photo-search?" + urlencode({"q": "fotos de barcos en Malaga, marzo de 2024", "limit": 1})
+        self.assertEqual(self.request("GET", route, token=None)[0], 401)
+        status, page = self.request("GET", route, cookie=secret)
+        self.assertEqual((status, page["next_offset"]), (200, 1))
+        self.assertEqual(page["items"][0]["place"], "Málaga")
+        self.assertEqual(page["items"][0]["match_sources"], ["album", "visual"])
+        self.assertEqual(find("BARCOS en Málaga 2024", offset=1), [SECOND_PATH])
+        self.assertEqual(find("barcos,Málaga;marzo 2024"), list(PHOTOS[:2]))
+        self.assertEqual(find("fotos del año 2024"), list(PHOTOS))
+        self.assertEqual(find("barcos el 16 de marzo de 2024"), list(PHOTOS[:2]))
+        self.assertEqual(find("fotos del 16 de marzo"), list(PHOTOS))
+        self.assertEqual(find("Málaga 16/03/2024"), list(PHOTOS))
+        self.assertEqual(find("2024-03-16"), list(PHOTOS))
+        self.assertEqual(find("barco 15 de marzo"), [])
+        self.assertEqual(find("romeria con Anita y rio"), [SECOND_PATH])
+        refined = self.app.refine_query("barcos", "con Anita").query
+        self.assertEqual(find(refined), [SECOND_PATH])
+        self.assertEqual(find("fotos de barcos con Anita antes de 2025"), [SECOND_PATH])
+        self.assertEqual(find("paseo con Anita"), [])
+        self.assertEqual(find("Ana"), [SECOND_PATH])  # No match inside «ventana».
+        self.assertEqual(find("paseo romería"), [])
+        self.assertEqual(find("barcos antes de 2024"), [])
+        self.assertEqual(find("barco después de 2023"), list(PHOTOS[:2]))
+        self.assertEqual(find("perro"), [])  # No caption or OCR in family discovery.
+        self.assertEqual(find("mar"), [])  # No substring match inside «marzo».
+        self.assertEqual(find("Ventana al puerto"), list(PHOTOS))
+        with self.repository.write_transaction() as connection:
+            connection.execute("UPDATE image_enrichment SET source_size=0 WHERE image_id=?", (candidates[0].image_id,))
+        self.assertEqual(find("barco"), [SECOND_PATH])
+        self.app.search.include_enrichment = False
+        self.assertEqual(find("barco"), [])
+        self.assertEqual(find("Romería en Málaga"), [SECOND_PATH])
+        for invalid in ("/photo-search", route + "&q=otra", route + "&offset=-1", route + "&foo=1"):
+            self.assertEqual(self.request("GET", invalid, cookie=secret)[0], 400)
+        self.app.family_access.revoke(grant)
+        self.assertEqual(self.request("GET", route, cookie=secret)[0], 401)
+        self.scanner.source.read_bytes.assert_not_called()
+
     def test_visual_catalog_is_opt_in_authenticated_current_and_separate_from_manual_tags(self):
         route = "/visual-tags?name=rio&limit=1"
         self.assertEqual(self.request("GET", route, token=None)[0], 401)

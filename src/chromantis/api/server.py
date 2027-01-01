@@ -28,7 +28,7 @@ from chromantis.api.thumbnails import SOURCE_BYTES, ThumbnailCache
 from chromantis.app import ApplicationService, AuthOperationError
 from chromantis.app.album_review import parse_tag
 from chromantis.app.browse import browse
-from chromantis.app.places import list_places, parse_bbox
+from chromantis.app.places import list_album_places, list_places, parse_bbox
 from chromantis.app.recall import RefinementError
 from chromantis.config import public_share_origin
 from chromantis.db.album_shares import AlbumShareStore
@@ -45,6 +45,8 @@ FAMILY_SESSION_RENEW_PATH = f"{FAMILY_SESSION_PATH}/renew"
 FAMILY_RENEWAL_HEADER = "X-Chromantis-Session-Renewal"
 ALBUM_REVIEW_PATH = "/api/v1/album-review"
 ALBUM_IMAGES_PATH = "/api/v1/album-images"
+ALBUM_PLACES_PATH = "/api/v1/album-places"
+PHOTO_SEARCH_PATH = "/api/v1/photo-search"
 CONFIRMED_IMAGES_PATH = "/api/v1/confirmed-images"
 VISUAL_TAGS_PATH = "/api/v1/visual-tags"
 VISUAL_IMAGES_PATH = "/api/v1/visual-images"
@@ -149,8 +151,12 @@ def _dispatch(
         params = parse_qs(
             parsed.query, keep_blank_values=path in {
                 PHOTO_TAGS_PATH, CONFIRMED_IMAGES_PATH, VISUAL_TAGS_PATH, VISUAL_IMAGES_PATH, "/api/v1/places",
+                ALBUM_PLACES_PATH, PHOTO_SEARCH_PATH, "/api/v1/folders",
             },
         )
+        if path == "/api/v1/folders":
+            # Existing timeline clients send empty optional fields. Exact selectors must fail closed.
+            params = {k: v for k, v in params.items() if k in {"place_label", "place_id"} or v != [""]}
         session = None
         if family_secret is not None:
             if api_token or api_chat_tokens:
@@ -160,6 +166,15 @@ def _dispatch(
             if session is None:
                 return 401, {"error": "La sesión familiar ha caducado."}
         if method == "GET":
+            if path == "/api/v1/years" and params.get("covers") == ["1"]:
+                if session is None and chat_id is None and not (api_token and accepts(api_token)):
+                    return 401, {"error": "Authentication is required for library covers."}
+                status, years = _query_route(path, params, app_service)
+                if thumbnails is not None:
+                    covers = app_service.search.year_covers()
+                    for year in years["items"]:
+                        year.update(covers.get(year["year"], {}))
+                return status, years
             if path in {VISUAL_TAGS_PATH, VISUAL_IMAGES_PATH}:
                 if session is None and chat_id is None and not (api_token and accepts(api_token)):
                     return 401, {"error": "Authentication is required for visual search."}
@@ -169,9 +184,30 @@ def _dispatch(
                 if set(params) - allowed or any(len(values) != 1 for values in params.values()):
                     raise ValueError("Invalid visual search filters.")
                 return _query_route(path, params, app_service)
-            if path == "/api/v1/places":
+            if path in {"/api/v1/places", ALBUM_PLACES_PATH, PHOTO_SEARCH_PATH}:
                 if session is None and chat_id is None and not (api_token and accepts(api_token)):
-                    return 401, {"error": "Authentication is required for the place directory."}
+                    return 401, {"error": "Authentication is required to search the library."}
+                if path == ALBUM_PLACES_PATH:
+                    if set(params) - {"name", "offset", "limit"} or any(len(v) != 1 for v in params.values()):
+                        raise ValueError("Invalid place directory filters.")
+                    return 200, list_album_places(
+                        app_service.repository, name=params.get("name", [""])[0],
+                        offset=int(params.get("offset", ["0"])[0]), limit=int(params.get("limit", ["30"])[0]),
+                    )
+                if path == PHOTO_SEARCH_PATH:
+                    if set(params) - {"q", "offset", "limit"} or any(len(v) != 1 for v in params.values()):
+                        raise ValueError("Invalid photo search filters.")
+                    query = params.get("q", [""])[0].strip()
+                    limit = _bounded_limit(params.get("limit", ["30"])[0], default=30)
+                    offset = int(params.get("offset", ["0"])[0])
+                    if not query or len(query) > 2000 or not 0 <= offset < 2**63 - limit - 1:
+                        raise ValueError("Provide a search and a valid page.")
+                    filters = app_service.album_search_filters(query)
+                    items = app_service.search_family_photos(filters["q"], limit=limit + 1, offset=offset)
+                    return 200, {
+                        "items": [asdict(item) for item in items[:limit]], "filters": filters,
+                        "next_offset": offset + limit if len(items) > limit else None,
+                    }
                 if set(params) - {"bbox", "after", "limit"} or any(len(value) != 1 for value in params.values()):
                     raise ValueError("Use one bbox, after and limit parameter at most.")
                 return 200, list_places(
@@ -291,7 +327,8 @@ def _dispatch(
         if method == "GET":
             result = _query_route(path, params, app_service)
             if (path == "/api/v1/folders" and chat_id is not None
-                    and not {"sort", "place", "date_from", "date_to", "month_day", "name", "offset"} & params.keys()):
+                    and not {"sort", "place", "place_id", "place_label", "date_from", "date_to", "month_day",
+                             "name", "offset"} & params.keys()):
                 q = params.get("q", [""])[0]
                 limit = _bounded_limit(params.get("limit", ["10"])[0], default=10)
                 app_service.remember_search(chat_id, "folders", q, limit)
@@ -947,8 +984,8 @@ def _query_route(
             result["visual_tags"] = True
         return 200, result
     if path == "/api/v1/folders":
-        if len(params.get("place_id", [])) > 1:
-            raise ValueError("Provide at most one place ID.")
+        if len(params.get("place_id", [])) + len(params.get("place_label", [])) > 1:
+            raise ValueError("Provide at most one exact place filter.")
         query = params.get("q", [""])[0]
         limit = _bounded_limit(params.get("limit", ["10"])[0], default=10)
         order = params.get("sort", ["default"])[0]
@@ -966,6 +1003,7 @@ def _query_route(
             month_day=params.get("month_day", [None])[0], name=params.get("name", [""])[0],
             alphabetical=order == "name",
             place_id=_positive_id(params["place_id"][0]) if "place_id" in params else None,
+            place_label=params.get("place_label", [None])[0],
         )
         payload = {"items": [asdict(item) for item in items]}
         if filters is not None:
@@ -976,6 +1014,10 @@ def _query_route(
             payload["month_day"] = params["month_day"][0]
         if "name" in params:
             payload["name"] = params["name"][0]
+        if "place_label" in params:
+            payload["place_label"] = params["place_label"][0]
+        if "place_id" in params:
+            payload["place_id"] = int(params["place_id"][0])
         return 200, payload
     if path == "/api/v1/images":
         query = params.get("q", [""])[0]

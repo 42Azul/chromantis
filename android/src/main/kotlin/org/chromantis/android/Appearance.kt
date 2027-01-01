@@ -88,32 +88,32 @@ internal fun SettingsDialog(
     onClose: () -> Unit,
     onSignOut: () -> Unit,
     onIndex: () -> Unit,
-    onPeople: () -> Unit,
 ) {
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.settings)) },
         text = {
-            Column(Modifier.selectableGroup().verticalScroll(rememberScrollState())) {
-                TextButton(onClick = onPeople) { Text(stringResource(R.string.people_directory)) }
-                TextButton(onClick = onIndex) { Text(stringResource(R.string.index_title)) }
-                OwnerButton()
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 Text(stringResource(R.string.appearance))
-                Appearance.entries.forEach { mode ->
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .selectable(
-                                selected = appearance == mode,
-                                onClick = { onAppearance(mode) },
-                                role = Role.RadioButton,
-                            )
-                            .padding(vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        RadioButton(selected = appearance == mode, onClick = null)
-                        Text(stringResource(mode.label), Modifier.padding(start = 12.dp))
+                Column(Modifier.selectableGroup()) {
+                    Appearance.entries.forEach { mode ->
+                        Row(
+                            Modifier.fillMaxWidth()
+                                .selectable(
+                                    selected = appearance == mode,
+                                    onClick = { onAppearance(mode) },
+                                    role = Role.RadioButton,
+                                )
+                                .padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(selected = appearance == mode, onClick = null)
+                            Text(stringResource(mode.label), Modifier.padding(start = 12.dp))
+                        }
                     }
                 }
+                TextButton(onClick = onIndex) { Text(stringResource(R.string.index_title)) }
+                OwnerButton()
             }
         },
         dismissButton = {

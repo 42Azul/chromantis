@@ -22,6 +22,16 @@ Usa `Authorization: Bearer <token>` o `X-API-Token: <token>` en la API privada. 
 
 Las sesiones familiares pueden explorar el índice mediante `/api/v1/years`, `/api/v1/folders` y `/api/v1/album-images`. Esta última ruta recibe la ruta exacta del álbum, codificada para URL, y devuelve `{"items": [...], "next_offset": ...}` ordenado por ruta de archivo. El máximo es de 50 elementos por página. `next_offset` vale `null` en la última. La consulta solo lee SQLite. El cliente puede solicitar las miniaturas por separado.
 
+### Buscar fotos y recorrer lugares
+
+Se necesita una sesión familiar activa o una credencial de lectura de la API. Un enlace de álbum solo permite abrir el álbum compartido.
+
+- `GET /api/v1/years?covers=1` añade `cover_path` y `cover_identity` si hay miniaturas y un álbum con fotos en ese año. Pide la imagen por `/api/v1/thumbnail?path=…` solo cuando vaya a mostrarse.
+- `GET /api/v1/album-places?name=malaga&limit=30&offset=0` busca nombres sin distinguir tildes ni mayúsculas. Cada lugar incluye `name`, `place_id`, `album_count`, `photo_count`, `cover_path` (ruta de álbum), `first_year` y `last_year`. Devuelve `items` y `next_offset`. Sin `name`, empieza por los lugares con los álbumes más recientes.
+- Para abrir un lugar, solicita `/api/v1/folders?place_id=1&sort=timeline`. Cuando `place_id` sea nulo usa `place_label` con el **nombre exacto** codificado en la URL. Cada opción devuelve el filtro aplicado. No las combines. El directorio mantiene separados los nombres sin vincular y los lugares registrados, aunque compartan nombre. `/api/v1/places` sigue disponible para lugares registrados y sus coordenadas opcionales.
+- `GET /api/v1/photo-search?q=barcos%20en%20M%C3%A1laga` devuelve `items`, `filters` y `next_offset`. Admite `limit` (30 por defecto, máximo 50) y `offset`. La consulta admite hasta 32 palabras y personas. Reconoce tildes, plurales habituales, fechas, estaciones, alias y lugares. Las palabras que no aporta el álbum tienen que coincidir en la misma foto. Los resultados con coincidencias propias de la foto aparecen primero.
+- `match_sources` distingue `album` (contexto del álbum), `person` (persona confirmada en la foto), `manual` (etiqueta manual), `visual` (sugerencia automática vigente y habilitada) y `filename` (nombre del archivo). La búsqueda familiar excluye pies de foto automáticos y OCR. Para consultar solo personas confirmadas usa `/api/v1/confirmed-images`.
+
 Los resultados de fotos también incluyen una `identity` opaca de la versión indexada. Usa `(path, identity)` para reutilizar miniaturas privadas dentro de la sesión; nunca equivale a una autorización. Una foto sustituida recibe otra identidad al indexar. Si un servidor antiguo no envía el campo, vuelve a solicitar la miniatura. Consulta [la configuración y los límites de caché](../operate/configuration.md#no-aparecen-las-miniaturas).
 
 Pon el ID del propietario en `TELEGRAM_ADMIN_CHAT_ALLOWLIST` y añade su token individual a `API_CHAT_TOKENS`. Genera un token por chat con `python -c 'import secrets; print(secrets.token_urlsafe(32))'` y reinicia la API tras cambiar la configuración.

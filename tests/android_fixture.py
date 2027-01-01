@@ -16,6 +16,7 @@ from chromantis.api.server import ApiServer, make_api_handler
 from chromantis.api.thumbnails import build_thumbnail_cache
 from chromantis.app import ApplicationService
 from chromantis.app import siglip
+from chromantis.app.places import create_place, link_album
 from chromantis.db.family_access import FamilyAccess
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
@@ -46,6 +47,49 @@ def draw_coast(image, number):
     draw.polygon([(x, 335), (x + 112, 335), (x + 93, 355), (x + 17, 355)], fill=coast)
     draw.polygon([(x + 48, 325), (x + 48, 251), (x + 5, 325)], fill=sun)
     draw.polygon([(x + 56, 325), (x + 56, 261), (x + 107, 325)], fill="white")
+
+
+def draw_lake(image, number):
+    """Leave the centre of the water clear for the collage's order check."""
+    draw = ImageDraw.Draw(image)
+    sky = "#f4d7b3" if number % 2 else "#b1d5e0"
+    draw.rectangle((0, 0, 640, 205), fill=sky)
+    x = 484 if number % 2 else 168
+    draw.ellipse((x - 46, 34, x + 46, 126), fill="#fff5bf")
+    draw.polygon([(0, 165), (190, 31), (405, 206), (0, 206)], fill="#87949e")
+    draw.polygon([(124, 77), (190, 31), (257, 85), (196, 67), (182, 88), (162, 65)], fill="#f3f6ed")
+    draw.polygon([(185, 206), (382, 83), (525, 162), (640, 90), (640, 206)], fill="#527e77")
+    for k in range(11):
+        x = (k * 73 + 12 * number) % 625
+        y = 273 + (k * 73) % 184
+        draw.line((x, y, x + 65, y), fill="#90cbd5", width=4)
+    draw.polygon([(0, 330), (485, 480), (0, 480)], fill="#52796a")
+    draw.polygon([(240, 480), (640, 327), (640, 480)], fill="#285346")
+    for x, y, height in ((71, 405, 280), (130, 427, 200), (585, 415, 180), (505, 451, 152)):
+        draw.rectangle((x - 5, y - 51, x + 5, y + 9), fill="#343a33")
+        for i in range(3):
+            top = y - height + height * i // 5
+            width = height // 6 + 8 * i
+            draw.polygon([(x, top), (x - width, top + height // 2),
+                          (x + width, top + height // 2)], fill="#193e39")
+
+
+def draw_picnic(image, number):
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((0, 0, 640, 480), fill="#d7ddba")
+    for x in range(-1, 7):
+        draw.ellipse((x * 100, -130, x * 100 + 180, 118 + (number + x) % 3 * 30), fill="#567359")
+    draw.rectangle((0, 270, 640, 480), fill="#ebd5ac")
+    for i in range(7):
+        draw.rectangle((0, 275 + i * 36, 640, 295 + i * 36), fill="#d99070")
+    for i in range(10):
+        draw.rectangle((28 + i * 76, 270, 52 + i * 76, 480), fill="#f6e8cd")
+    draw.ellipse((128, 274, 528, 426), fill="#a45b40")
+    draw.ellipse((126, 238, 520, 387), fill="#f4efdf")
+    for i in range(14):
+        x, y = 185 + (i * 71 + number) % 280, 251 + (i * 17) % 90
+        draw.ellipse((x - 28, y - 20, x + 28, y + 28), fill=["#98483f", "#e7a149", "#d05b3f"][i % 3])
+        draw.ellipse((x, y - 23, x + 19, y - 14), fill="#334e36")
 
 
 def drop_redemption_reply(server, invitation: str) -> None:
@@ -86,9 +130,20 @@ def open_fixture(
                 with Image.new("RGB", (640, 480), (number * 23 % 256, 112, 160)) as image:
                     if visual_tags and folder.endswith("_playa"):
                         draw_coast(image, number)
+                    elif visual_tags and folder.endswith("_excursion"):
+                        draw_lake(image, number)
+                    elif visual_tags and "merienda_" in folder:
+                        draw_picnic(image, int(folder[-2:]))
                     else:
                         ImageDraw.Draw(image).text((35, 35), f"Foto de prueba {number}", fill="white")
-                    image.save(album / f"Photo_{number:02d}.jpg")
+                    path = album / f"Photo_{number:02d}.jpg"
+                    if visual_tags and folder.endswith("_excursion") and number == 2:
+                        # Like a camera storing landscape pixels with a rotation instruction.
+                        exif = image.getexif()
+                        exif[274] = 6
+                        image.transpose(Image.Transpose.ROTATE_90).save(path, exif=exif)
+                    else:
+                        image.save(path)
 
         db = str(root / "index.db")
         repository = Repository(db)
@@ -110,6 +165,13 @@ def open_fixture(
             ):
                 repository.save_image_enrichment(candidate, siglip.MODEL, siglip.VERSION, "", "", ("barco", "mar"))
         app = ApplicationService(repository, include_enrichment=visual_tags)
+        if visual_tags:
+            link_album(repository, "2023/2023-10-05_excursion", create_place(repository, "Lago de Sanabria"))
+            if tagged_albums:
+                link_album(repository, "2025/2025-01-01_merienda_01", create_place(repository, "El Retiro"))
+            beach = "2024/2024-07-01_playa"
+            original = app.get_album_review(103, path=beach)
+            app.edit_album_context(103, beach, original["id"], original["context_revision"], {"place": "Málaga"})
         identity, invite = app.family_access.invite("Android fixture")
         first_scan_request = True
 

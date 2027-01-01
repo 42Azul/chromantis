@@ -2,14 +2,14 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
   <title>Álbum compartido · Chromantis</title>
   <link rel="stylesheet" href="/share/viewer.css">
   <script defer src="/share/viewer.js"></script>
 </head>
 <body>
-  <header>
+  <header class="brand">
     <svg aria-hidden="true" viewBox="-4 -4 56 56" width="36" height="36">
       <rect x="-4" y="-4" width="56" height="56" rx="17" fill="#16392f"/>
       <path d="M19 15Q18 9 13 6M29 15Q30 9 35 6M19 23L13 29 6 21 10 19M29 23L35 29 42 21 38 19"
@@ -17,29 +17,87 @@
       <path d="M11 15Q15 11 24 14Q33 11 37 15L31 21Q29 23 26 23Q31 32 24 42Q17 32 22 23Q19 23 17 21Z" fill="#e0efd9"/>
       <path d="M15 15L19 15.5 19 18Z" fill="#d98358"/><path d="M33 15L29 15.5 29 18Z" fill="#337d78"/>
     </svg>
-    Chromantis
+    <span>Chromantis</span>
   </header>
   <main>
-    <h1 id="title">Álbum compartido</h1>
-    <p id="status" role="status">Abriendo el álbum…</p>
-    <div id="grid" aria-label="Fotos del álbum"></div>
-    <button id="more" hidden>Ver más fotos</button>
-    <button id="retry" hidden>Reintentar</button>
+    <div class="opening">
+      <div class="inscription">
+        <p class="eyebrow">Álbum compartido</p>
+        <h1 id="title" tabindex="-1">Abre tu enlace</h1>
+        <p id="status" class="message" role="status">Vuelve a abrir el enlace completo desde el mensaje que recibiste.</p>
+        <div id="details" hidden>
+          <p id="count"></p>
+          <p class="expiry">Disponible hasta el <time id="expiry"></time></p>
+        </div>
+        <button id="retry" class="quiet-button" type="button" hidden>Reintentar</button>
+      </div>
+      <button id="cover" type="button" aria-label="Abrir primera foto" hidden>
+        <span class="print-image"></span>
+        <span class="print-label" aria-hidden="true">
+          Abrir primera foto
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+            stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M8 4H4v4m12-4h4v4M4 16v4h4m12-4v4h-4"/>
+          </svg>
+        </span>
+      </button>
+    </div>
+    <section id="gallery" aria-labelledby="gallery-title" hidden>
+      <h2 id="gallery-title">Fotos del álbum</h2>
+      <div id="grid"></div>
+      <div class="paging">
+        <p id="page-status" role="status"></p>
+        <button id="more" class="quiet-button" type="button" hidden>Ver más fotos</button>
+      </div>
+    </section>
   </main>
   <dialog aria-label="Foto ampliada">
-    <div class="top">
-      <span id="position" aria-live="polite"></span>
-      <button id="close" autofocus>Cerrar</button>
+    <div class="viewer-header">
+      <button id="close" type="button" autofocus>
+        <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+          stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="m14 5-7 7 7 7m-7-7h14"/>
+        </svg>
+        Volver al álbum
+      </button>
+      <span id="viewer-title" aria-hidden="true"></span>
     </div>
-    <div class="photo">
-      <img id="large" alt="" hidden>
-      <p id="loading" role="status"></p>
+    <div id="photo">
+      <img id="large" alt="" draggable="false" hidden>
+      <div class="photo-feedback">
+        <p id="loading" role="status"></p>
+        <button id="retry-photo" type="button" hidden>Reintentar</button>
+      </div>
     </div>
-    <nav aria-label="Ver fotos">
-      <button id="previous" aria-label="Foto anterior">Anterior</button>
-      <a id="save" download="foto.jpg" hidden>Guardar</a>
-      <button id="next" aria-label="Foto siguiente">Siguiente</button>
-    </nav>
+    <div class="viewer-footer">
+      <p id="navigation-note" role="status"></p>
+      <nav aria-label="Ver fotos">
+        <button id="previous" type="button" aria-label="Foto anterior">
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m15 6-6 6 6 6"/>
+          </svg>
+          Anterior
+        </button>
+        <span id="position" role="status"></span>
+        <button id="next" type="button" aria-label="Foto siguiente">
+          Siguiente
+          <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m9 6 6 6-6 6"/>
+          </svg>
+        </button>
+      </nav>
+      <div class="download">
+        <a id="save" download="foto.jpg" hidden>
+          <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none"
+            stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5"/>
+          </svg>
+          Descargar foto
+        </a>
+      </div>
+    </div>
   </dialog>
 </body>
 </html>

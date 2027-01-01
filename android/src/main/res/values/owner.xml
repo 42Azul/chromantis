@@ -24,7 +24,6 @@
     <string name="owner_invite_help">Da acceso a toda la biblioteca y permite etiquetar. El código se puede usar una vez en 15 minutos. Si solo quieres enseñar un álbum, crea un enlace.</string>
     <string name="owner_issue">Crear invitación</string>
     <string name="owner_invite_ready">Invitación lista</string>
-    <string name="owner_link_ready">Enlace listo</string>
     <string name="owner_deliver">Envía este acceso ahora. Por seguridad, solo se muestra una vez.</string>
     <string name="owner_until">Caduca el %s</string>
     <string name="owner_today">Último uso: %s</string>
@@ -35,11 +34,6 @@
     <string name="owner_revoke_help">Dejará de funcionar de inmediato. Las fotos que ya se hayan guardado seguirán en el dispositivo.</string>
     <string name="owner_revoked">Acceso revocado.</string>
     <string name="owner_legacy">Enlace sin nombre</string>
-    <string name="owner_private">Red privada</string>
-    <string name="owner_public">Sin VPN</string>
-    <string name="owner_guest_help">Quien reciba o reenvíe el enlace podrá ver las fotos de este álbum hasta que caduque. El nombre solo te sirve para identificar el enlace.</string>
-    <string name="owner_guest_privacy">Se comparten copias sin metadatos de cámara. El título del álbum también será visible.</string>
-    <string name="owner_private_help">Solo funcionará desde una red con acceso a la dirección privada. Permite abrir los originales y ver los detalles del álbum.</string>
     <string name="owner_album_label">Nombre del álbum</string>
     <string name="owner_change_album">Cambiar de álbum</string>
     <string name="owner_no_albums">No hay álbumes con ese nombre.</string>
@@ -48,9 +42,7 @@
     <string name="owner_more">Ver más álbumes</string>
     <string name="owner_one_day">1 día</string>
     <string name="owner_days">%d días</string>
-    <string name="owner_checking">Comprobando…</string>
     <string name="owner_empty">No hay accesos activos.</string>
     <string name="owner_vpn_only">Acceso privado</string>
     <string name="owner_guest_offline">La dirección de invitados no responde. Comprueba la ruta pública y vuelve a intentarlo.</string>
-    <string name="owner_link_title">Enlace para %s</string>
 </resources>
