@@ -1,168 +1,46 @@
-# Chromantis interface direction
+# Diseño de Chromantis
 
-Chromantis is a family photo library for finding and classifying an existing archive.
-The Android client uses Kotlin, Compose and Material 3. Code stays in English; the
-family interface is Spanish. Use the same service, people and permission model.
+Chromantis ayuda a una familia a encontrar y clasificar fotos de su archivo. Android usa Kotlin, Compose y Material 3; la web usa sus propios controles. Comparten vocabulario, marca, datos y permisos. La interfaz familiar está en español y el código, en inglés. Los catálogos español e inglés de Telegram se mantienen por separado de la app nativa.
 
-## Shared family identity
+## Identidad y navegación
 
-- Give Android and the family web one Chromantis identity. Use the same wordmark,
-  label vocabulary, icon family, spacing roles and semantic color roles. Use native
-  Compose and web implementations and document the light/dark palette together.
-- Explore an original mantis silhouette with a small spectrum accent around the
-  eyes or wings. It should read at launcher size and in one color. Use the mark
-  in the launcher and compact brand area. A larger illustration may help one
-  intentional empty state when it supports a real action.
-- Let photographs provide most of the color. Use the spectrum accent sparingly and
-  keep text, focus, selection and errors distinct in both themes. Pair color with
-  labels or shapes for state.
-- Give the start screen direct access to Folders, Search and Organize. Show a
-  resume action when there is a real last location. Use one primary action per
-  context. Keep collages in search results or selected photos, and tag discovery
-  within Search. Skip hero copy, ornamental cards, sticker-like mascots on every
-  screen and repeated shortcuts.
-- In **Buscar**, start with an editable query and shortcuts to **Lugares**,
-  **Personas** and **Etiquetas**. Show **Fotos** and **Álbumes** as distinct
-  results. Keep their return positions independently. Put **Afinar** beside
-  the active search and make each filter removable.
+- Las fotos aportan el color. Usa la paleta semántica actual: crema `#F8F7F3`, tinta `#19211D` y verde bosque `#315C4C`; en modo oscuro, carbón `#151A18`, blanco suave `#E6ECE7` y menta `#A5D4BF`. Mantén la jerarquía, el contraste de la barra del sistema y los estados de foco, selección y error en ambos temas. Acompaña el color con texto o forma. La ventana inicial toma el tema del sistema; la actividad aplica la preferencia de **Ajustes** al abrirse y al cambiarla.
+- La mantis vectorial original tiene antenas anguladas, patas delanteras plegadas y cuerpo estrecho. Los acentos arcilla y verde azulado de los ojos se limitan a la marca, que debe leerse también en monocromo y a tamaño de icono. Reutiliza el dibujo en el lanzador, en el acceso y junto al nombre de Chromantis.
+- La barra de Android tiene dos pestañas etiquetadas, **Carpetas** y **Buscar**, con indicador de selección. **Más opciones del álbum** reúne la edición del álbum abierto; **Ajustes → Clasificar álbumes**, la revisión de pendientes. Conserva los antecesores de la carpeta, el botón de regreso de 48 dp y la posición al volver. Agrupa por espacio; adapta columnas y controles a ventanas estrechas o texto grande.
+- **Tu biblioteca** y los años usan la serif nativa de Android; la marca escrita y los controles, la sans de Material. Cada año muestra su portada y recuento reales; si falla la miniatura, muestra la carpeta. **Tal día como hoy** permite elegir día y mes, incluido el 29 de febrero. **Continuar en…** aparece si se guardó una ubicación.
 
-## Visual and interaction rules
+## Buscar, ver y clasificar
 
-- Give the library a readable hierarchy: app identity, page title, content, then actions.
-- Show years as large, quiet tiles with real indexed album counts. Never fabricate totals.
-- Use compact, rounded Material icons from one family, always paired with labels for destinations.
-- Put the three phone destinations within thumb reach: Folders, Organize, Search.
-- Let lazy year, place and album cards request a small preview. The server
-  chooses a real indexed image for each year. Missing previews fall back to
-  the corresponding folder tile; never use an unrelated stock image.
-- Keep album names readable without changing their indexed names or paths. Show full
-  paths in the gallery, and retain stable identities for edits.
-- Treat people as selectable rows with initials, names and saved aliases. Do not
-  introduce face identification into manual tagging.
-- Present quick classification as one calm folder card. Explain the exact source
-  of a suggestion, keep swipe gestures optional, and provide equally clear buttons
-  for accepting, leaving pending and opening the full editor.
-- Use examples the local index can answer. Show where a match came from when
-  opening a result. An album link can explain a photo result without confirming
-  the presence of that person in the photo.
-- Keep Save visible outside the scrolling review form, including conflict feedback.
-- Use warm neutral surfaces, forest-green actions and restrained clay accents. Dark
-  mode must preserve the same hierarchy. Avoid gradients, arbitrary arrows, emoji
-  controls, decorative dashboards and promotional copy.
-- Prefer grouping and spacing over divider lines. Touch controls need meaningful
-  labels and adequate targets. Do not shrink text to squeeze in more controls.
+- **Buscar** abre el descubrimiento con el teclado cerrado; el acceso directo desde la biblioteca abre la consulta lista para escribir. Mantén accesibles **Lugares**, **Personas** y **Etiquetas**. **Fotos** y **Álbumes** conservan sus posiciones por separado; **Afinar** queda junto a la consulta editable y permite quitar cada filtro.
+- **Etiquetas** separa **Álbumes**, **Manuales** y **Automáticas**. Estas últimas aparecen solo si el servidor las habilita. Muestra el origen de cada coincidencia: un vínculo al álbum puede explicar el resultado de una foto sin confirmar que la persona salga en ella.
+- **Lugares** muestra portadas, recuentos y años. Distingue las etiquetas de texto de los lugares registrados, aunque compartan nombre. **Lista** incluye lugares sin coordenadas; **Mapa** dibuja contornos locales y marcadores confirmados, con **Elegir marcador** y controles visibles como alternativa a gestos. Al quitar un vínculo, conserva la etiqueta de texto. Sin geocodificación, coordenadas inferidas ni teselas externas.
+- En las listas, coloca filtros y orden justo encima de los álbumes. Usa portadas reales y una carpeta como alternativa; conserva la ruta completa y la identidad del archivo. En la galería deja las etiquetas en una fila desplazable y los nombres bajo las miniaturas 4:3. La selección muestra el recuento, las fotos marcadas y las acciones de edición y exportación. Sitúa los collages en los resultados o la selección.
+- En el visor, ajusta la foto entera sobre fondo neutro y deja **Guardar original** y **Compartir** al alcance. Pinza o doble toque para ampliar, arrastre de un dedo para mover la foto ampliada y deslizamiento a 1× para cambiar de foto, incluso entre páginas. Soltar un dedo tras la pinza no debe avanzar. Ofrece controles de zoom, encuadre y navegación; mantén las acciones ligadas a la foto visible y devuelve a la misma posición de la cuadrícula.
+- En la revisión, muestra una carpeta cada vez, explica la evidencia y ofrece botones para aceptar, dejar pendiente o abrir el editor. Selecciona personas existentes por nombre o alias, con iniciales; el etiquetado manual no identifica rostros. Mantén **Guardar** visible sin desplazar el formulario y muestra los conflictos.
 
-## Android family browsing
+## Acceso familiar y de invitados
 
-- At first launch, **Pegar y continuar** reads a single text item only when
-  tapped. The next screen shows the destination before any network request.
-  **Ver álbum** opens a guest gallery with no family or owner controls.
-  **Registrar dispositivo** pairs a named device with private library access;
-  **Entrar** redeems a one-time invitation. Keep manual entry, address checks
-  and owner access under **Otras opciones**. Authenticated family members
-  return to their library. The gallery shortcut for creating links appears
-  only after the owner has signed in on this device.
-- In **Buscar → Etiquetas**, keep **Álbumes**, **Manuales** and **Automáticas**
-  distinct. Automatic suggestions appear only when the server enables them.
-  Keep the source visible when opening a grid of suggested matches.
+- **Pegar y continuar** solo lee un texto del portapapeles al pulsarlo y muestra el destino antes de conectar. **Ver álbum** abre la galería de invitados; **Registrar dispositivo** vincula un acceso nominal; **Entrar** canjea un código. La entrada manual, la comprobación de dirección y la administración están en **Otras opciones**. El acceso directo para crear enlaces en la galería exige una sesión de propietario en ese dispositivo.
+- Al compartir, presenta **Navegador sin VPN** y **Solo red privada** cuando estén disponibles, junto con caducidad y aviso de reenvío. La etiqueta del destinatario es privada. En el navegador, muestra portada, título, caducidad, fotos y **Descargar foto**. Ofrece teclado, tacto y controles visibles, restaura el foco al cerrar y amplía con pinza, doble toque o rueda alrededor del puntero. Retira el fragmento del enlace de la barra de direcciones; para volver a abrirlo se usa el mensaje original. Los invitados no ven acciones de propietario.
+- Distingue **Compartir un álbum**, **Biblioteca completa** y **Dispositivos y códigos pendientes**. Muestra por separado plazo de alta, límite de dispositivos y vigencia de sesión. Antes de revocar, indica qué dispositivo o acceso se cierra y si se impiden nuevas altas. Deja el código opcional de 15 minutos después del acceso nominal. En el historial, muestra resultado, hora y etiquetas pertinentes sin incluir peticiones, credenciales, rutas de archivo ni coordenadas.
 
-- Set **Tu biblioteca** and the years in the Android system serif, with the
-  app name and all controls in native Material sans. Give each year a real
-  cover with its year and count below the image. **Tal día como hoy** and
-  **Continuar** belong with the library heading; show **Continuar** only
-  when there is a saved album. The date picker accepts 29 February and
-  compares the same month and day across years.
-- Use the library search shortcut to open **Buscar** ready for typing. The
-  bottom tab opens the discovery view with the keyboard closed. Show places
-  with covers, names, album and photo counts, and the year range. Keep exact
-  unlinked labels and registered places distinct even if their names match.
-  **Lista** includes locations without coordinates. **Mapa** draws bundled
-  outlines locally and shows only explicit pins. Offer **Elegir marcador**
-  as an alternative to touch. Preserve text labels when removing a link.
-  Never geocode, infer coordinates or load external map tiles.
-- Give each album a larger real cover beside its name and date, with a matching
-  folder fallback. Keep filtering and sorting immediately above the list.
-  At normal phone widths the name field and filter action share one row; they
-  wrap at compact widths or large type. Preserve the list, filter and page
-  position on return.
-- In the album, keep the full archive path and put tags on one swipeable row.
-  Put review tools in **Más opciones del álbum** beside **Seleccionar fotos**. In selection
-  mode, show the count, edit and export actions, and a check on each thumbnail.
-  Keep filenames under the 4:3 browse previews. Open the complete photo fit
-  inside a neutral canvas, with **Guardar original** and **Compartir** within
-  thumb reach. Swiping crosses page boundaries. Double-tap or pinch to zoom;
-  include visible controls for zooming, fitting and stepping between photos.
-  A one-finger drag pans an enlarged photo. At 1×, a left swipe advances
-  and a right swipe goes back. Lifting a finger after a pinch must never
-  advance the gallery. Apply the same rules in both guest viewers.
-  Keep the title, tags and transfer actions bound to the displayed file. Back
-  returns to its grid position. Cropping a thumbnail never changes the original.
-- Keep the labeled **Carpetas**, **Clasificar** and **Buscar** destinations in
-  the Material bar, with a shaped selection indicator. Nested screens use a
-  48 dp back button and retain the clickable folder ancestors. Use the same
-  action labels, path identities and photo selection semantics as before.
-  Year and gallery grids reduce columns at larger font scales; controls wrap
-  and the gallery toolbar can scroll independently when space runs short.
-- Keep the current semantic palette: cream `#F8F7F3`, ink `#19211D`, and
-  forest `#315C4C`; at night the corresponding colors are charcoal `#151A18`,
-  soft white `#E6ECE7`, and mint `#A5D4BF`. Use dark system icons on cream and
-  light icons on charcoal. Android's system appearance selects the starting
-  window theme; the activity applies the family's saved appearance as it opens
-  and after each change in **Ajustes**.
-- The original vector mantis uses angled antennae, folded forelegs and a
-  tapered body. Clay and teal eye accents are confined to the mark. The outline
-  reads without those colors, including in the monochrome adaptive launcher
-  layer. Reuse the same artwork at sign-in and beside the wordmark.
+## Próximos ajustes
 
-## One shared album
+- [ ] Dar más protagonismo y espacio a las fotos; mantener **Tu biblioteca** y los años en la serif nativa.
+- [ ] Colocar una variante original de la mantis a modo de marcapáginas junto a la fecha de la biblioteca.
+- [ ] Afinar el dibujo del mapa, el gesto de pinza y el zoom, y facilitar el acceso a **Etiquetas → Automáticas** conservando la distinción de origen.
 
-The owner chooses **Navegador sin VPN** or **Solo red privada** before creating
-a link when both are available. Explain forwarding and expiry next to this
-choice. The recipient label stays private. Keep owner actions out of guest
-screens. A browser link goes straight to the cover, title, expiry and photos.
-Use **Descargar foto** for a JPEG copy. Keep keyboard, touch and visible
-navigation controls available and restore focus after the viewer closes.
-Support pinch, double-tap and wheel zoom around the pointer. Scrub the
-link fragment from the address bar and use the original message to reopen.
+## Revisión de interfaz
 
-## Private access on the phone
+Usa el [recorrido de integración de Android](docs/src/content/docs/es/use/android.md#cliente-nativo-por-https) y revisa las capturas sintéticas de Compose y navegador en claro y oscuro. Revisa años, portadas, filtros, galería, selección, visor, clasificación, invitaciones y marca del lanzador. Comprueba que Ana se pueda seleccionar, guardar y encontrar por alias, que **Guardar** esté a la vista y que el regreso conserve la segunda página y su desplazamiento. Prueba ventanas estrechas, texto grande, TalkBack, vistas previas fallidas y resultados vacíos. Mantén separados el archivo sintético del cliente HTTP y el de las capturas.
 
-Separate **Compartir un álbum**, **Biblioteca completa** and **Dispositivos y
-códigos pendientes**. Show enrollment time, device limit and session lifetime
-separately. Before revocation, state whose device or grant will close and
-whether new registrations will stop. Put the optional 15-minute code after
-the named access action. In **Historial de accesos**, show the result in words,
-the time and available labels, including an album title where safe. Keep
-requests, credentials, file paths and coordinates out of the history.
+Las capturas de componentes no sustituyen el arranque en frío de la actividad real, la comprobación de la barra del sistema con temas de sistema y de app opuestos, ni la [prueba en un dispositivo físico](PLANNING.md#comprobaciones-y-próximos-trabajos). Publica solo capturas sintéticas.
 
-## References and tools reviewed
+## Referencias
 
-| Resource | Useful for | Boundary |
-| --- | --- | --- |
-| [Android layout and navigation patterns](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns) | Native navigation, hierarchy, reachable actions | Phone layout comes first; validate wider and larger-text layouts separately |
-| [Android UI kit and Theme Builder](https://developer.android.com/design/ui/mobile) | Type, spacing, palettes, Figma references | No runtime dependency on Figma or an online theme service |
-| [Compose navigation bar](https://developer.android.com/develop/ui/compose/components/navigation-bar) and [edge-to-edge setup](https://developer.android.com/develop/ui/compose/system/setup-e2e) | Labeled top-level targets, selection indicators and system-bar contrast | Keep existing Compose navigation state and inset handling |
-| [Compose accessibility defaults](https://developer.android.com/develop/ui/compose/accessibility/api-defaults) and [scalable content](https://developer.android.com/develop/ui/compose/accessibility/scalable-content) | 48 dp touch targets, accessible labels and layouts that reflow with font size | Check native TalkBack and large-text behavior; a static image cannot verify either |
-| [Android adaptive Compose skill](https://github.com/android/skills/blob/main/jetpack-compose/adaptive/SKILL.md) and [adaptive icons](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive) | Adapt the number of columns and preserve UI state; design the mark for launcher masking and theming | Use the applicable layout guidance with the existing Compose stack |
-| [Ente Photos](https://ente.io/) and [Immich](https://immich.app/) | Photo-first browsing, albums, people and search | Learn interaction patterns; do not add their backup or AI services |
-| [Google Fotos: búsqueda clásica](https://support.google.com/photos/answer/15235862?hl=es), [Ente places](https://ente.com/help/photos/features/search-and-discovery/map-and-location) and [Immich search](https://docs.immich.app/features/searching) | One phrase for a topic and a place, browsing by location and narrowing a search | Keep local matches explainable and automatic suggestions separate from family annotations |
-| [UI/UX Pro Max Compose checklist](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/src/ui-ux-pro-max/data/stacks/jetpack-compose.csv) | Review state restoration, accessible semantics and lazy layout | Reviewed as a resource, not installed as a project dependency |
-| [Android Studio MCP connections](https://developer.android.com/studio/gemini/add-mcp-server) and [Figma MCP Server Guide](https://github.com/figma/mcp-server-guide) | Options for working from a designed Figma file in an IDE | The current design source is the native UI and synthetic screenshots; no MCP server or external design-file access was needed |
-| [Impeccable](https://impeccable.style/designing/) | Critique, hierarchy, consistency and iteration | Primarily a frontend workflow; adapt principles to Compose rather than generating web UI |
-| [Mobbin](https://mobbin.com/) | References from shipped screens and flows | Optional research resource; no subscription required by Chromantis |
+- **Diseño Android:** [patrones de navegación y diseño](https://developer.android.com/design/ui/mobile/guides/layout-and-content/layout-and-nav-patterns), [kit de interfaz y Theme Builder](https://developer.android.com/design/ui/mobile), [barra de navegación en Compose](https://developer.android.com/develop/ui/compose/components/navigation-bar) y [contenido de borde a borde](https://developer.android.com/develop/ui/compose/system/setup-e2e).
+- **Accesibilidad y adaptación:** [accesibilidad en Compose](https://developer.android.com/develop/ui/compose/accessibility/api-defaults), [contenido escalable](https://developer.android.com/develop/ui/compose/accessibility/scalable-content), [diseño adaptable en Compose](https://github.com/android/skills/blob/main/jetpack-compose/adaptive/SKILL.md) e [iconos adaptables](https://developer.android.com/develop/ui/compose/system/icon_design_adaptive).
+- **Bibliotecas y búsqueda:** [Ente Photos](https://ente.io/), [Immich](https://immich.app/), [búsqueda de Google Fotos](https://support.google.com/photos/answer/15235862?hl=es), [lugares de Ente](https://ente.com/help/photos/features/search-and-discovery/map-and-location) y [búsqueda de Immich](https://docs.immich.app/features/searching). Sirven de referencia para la navegación y la búsqueda local explicable.
+- **Herramientas de consulta:** [lista de revisión de Compose de UI/UX Pro Max](https://github.com/nextlevelbuilder/ui-ux-pro-max-skill/blob/main/src/ui-ux-pro-max/data/stacks/jetpack-compose.csv), [MCP en Android Studio](https://developer.android.com/studio/gemini/add-mcp-server), [guía de MCP en Figma](https://github.com/figma/mcp-server-guide), [Impeccable](https://impeccable.style/designing/) y [Mobbin](https://mobbin.com/). La fuente de diseño del proyecto es la interfaz nativa y sus capturas sintéticas, sin dependencia de estas herramientas.
 
-## Review loop
-
-Run the existing synthetic Compose flow and inspect its exported light, dark,
-album-cover, gallery and curation screens. The integration fixture keeps its offline
-HTTP-client archive separate from its visual archive. Assert that Ana can still be
-selected, saved and found by alias, and that Save is visible without scrolling.
-Inspect the year grid, filtered album list, gallery, selection, original and
-centered launcher mark together. Compare a compact window and larger font scale,
-including action wrapping and returning to a scrolled second results page.
-
-Screenshots of production composables in a test host are not proof of launcher
-cold-start recovery, system-bar appearance or physical-device behavior. Check the
-real activity with opposite system and in-app appearance settings as well. Keep
-those checks explicit in PLANNING.md. Use synthetic content for all published
-screenshots and comparisons.
+El [registro histórico de diseño](https://github.com/42Azul/chromantis/blob/48c10f3352a4945259c020e9250dadec3cb86187/DESIGN.md) conserva el detalle de las decisiones y referencias revisadas.

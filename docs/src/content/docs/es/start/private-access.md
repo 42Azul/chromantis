@@ -35,7 +35,7 @@ En Android usa **Administrar biblioteca → Biblioteca completa → Crear acceso
 Como alternativa, con la autenticación de la API activada puedes crear un código de un solo uso desde el NAS:
 
 ```bash
-.venv/bin/python scripts/family_access.py invite "Family tablet"
+.venv/bin/python scripts/family_access.py invite "Tableta familiar"
 .venv/bin/python scripts/family_access.py list
 .venv/bin/python scripts/family_access.py revoke 1
 ```
@@ -60,8 +60,8 @@ Si el servidor no está disponible por el momento al salir desde Android o la we
 
 ## Comparte un solo álbum
 
-1. Entra como propietario y abre el álbum en **Archivo** (*Archive*).
-2. Pulsa **Share album**. Indica el destinatario, la duración y quién puede abrirlo. Si has configurado el [visor de invitados](../reference/api.md#panel-privado-y-enlaces-para-invitados), elige **Navegador sin VPN** para compartir copias sin metadatos de cámara. **Solo red privada** permite acceder a originales con sus metadatos.
+1. Entra como propietario, busca el álbum en el archivo y pulsa el botón para compartirlo.
+2. Indica el destinatario, la duración y quién puede abrirlo. Si has configurado el [visor de invitados](../reference/api.md#panel-privado-y-enlaces-para-invitados), elige **Navegador sin VPN** para compartir copias sin metadatos de cámara. **Solo red privada** permite acceder a originales con sus metadatos.
 3. Pulsa **Crear enlace → Copiar enlace**. Envíalo desde WhatsApp a una o varias personas. El nombre del destinatario solo sirve para identificar el enlace en tu panel.
 
 El enlace se puede reenviar y abrir varias veces hasta que caduque. Pulsa **Revocar** en ese panel para bloquear nuevas solicitudes de todos los que usaban ese enlace. Las copias ya descargadas se conservan.

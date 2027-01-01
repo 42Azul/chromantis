@@ -10,17 +10,19 @@ description: Instala Chromantis en el móvil, busca fotos y prueba una compilaci
 
 ## Qué puedes hacer
 
+La biblioteca tiene dos pestañas: **Carpetas** y **Buscar**.
+
 - **Carpetas**: abre un año y filtra por nombre o cambia el orden. **Continuar en…** vuelve a la última página visitada. En **Tal día como hoy**, usa **Cambiar fecha** para elegir otro día.
-- **Buscar**: escribe palabras, nombres, lugares o fechas. Filtra por **Fotos** o **Álbumes**. En **Lugares**, el **Mapa** solo muestra marcadores confirmados; **Lista** incluye también lugares sin coordenadas.
+- **Buscar**: escribe palabras, nombres, lugares o fechas y alterna entre **Fotos** y **Álbumes**. En **Lugares**, el **Mapa** solo muestra marcadores confirmados; **Lista** incluye también lugares sin coordenadas.
 - **Visor**: acerca con dos dedos o dos toques y arrastra para recorrer la imagen. A tamaño normal, desliza a los lados para cambiar de foto.
 - **Compartir** envía el original desde el visor. **Compartir selección** admite hasta 10 fotos y 32 MiB en total. En Android 10 o posterior, **Guardar original** y **Guardar selección** copian a `Pictures/Chromantis` con los mismos límites. Si se interrumpe el guardado, mantén la selección para reintentar los archivos que falten.
 - **Crear collage** combina de 2 a 4 fotos de la página actual. Requiere Android 10 o posterior y miniaturas activadas. Usa **Subir** o **Quitar** y luego **Guardar collage** o **Compartir**.
 
 ## Un recorrido breve
 
-1. En **Carpetas**, abre un año por su portada para ver sus álbumes. En el menú del álbum, **Etiquetar este álbum** abre la clasificación. Comprueba la ruta si hay títulos repetidos. En **Clasificar álbumes** también puedes aceptar la etiqueta sugerida por el nombre de la carpeta o dejar el álbum pendiente.
-2. En **Buscar**, escribe `barcos en malaga` para combinar el lugar del álbum con lo que aparece en la foto. Usa **Afinar** para añadir, por ejemplo, `solo 2024`; pulsa **×** para quitar ese filtro.
-3. En **Buscar → Etiquetas**, **Álbumes** y **Manuales** muestran lo guardado por la familia. **Automáticas**, si el servidor las ofrece, muestra sugerencias que pueden contener errores. Una búsqueda de fotos por etiqueta manual o persona permite **Guardar búsqueda** y reabrirla desde **Etiquetas** (hasta tres accesos por dispositivo, que se borran al cerrar sesión).
+1. En **Carpetas**, abre un año por su portada para ver sus álbumes. En **Más opciones del álbum → Etiquetar este álbum** puedes editar el álbum abierto. Si hay títulos repetidos, comprueba la ruta. Para revisar los pendientes, entra en **Ajustes → Clasificar álbumes**.
+2. En **Buscar**, escribe `playa 2024` o combina el lugar con una etiqueta de foto, como `barcos en malaga`. Usa **Afinar** para añadir, por ejemplo, `solo 2024`; pulsa **×** para quitar el filtro.
+3. En **Buscar → Etiquetas**, **Álbumes** reúne las etiquetas de álbum y **Manuales** las que la familia ha añadido a las fotos. **Automáticas** aparece si el servidor habilita las sugerencias de objetos y escenas, que pueden contener errores. Una búsqueda de fotos por etiqueta manual o persona permite **Guardar búsqueda** y reabrirla desde **Etiquetas** (hasta tres accesos por dispositivo, que se borran al cerrar sesión).
 
 ![Búsqueda de fotos sintéticas con la frase «barcos en malaga».](../../../../assets/screenshots/android-words-light.png)
 
@@ -91,7 +93,7 @@ PYTHONPATH=src python tests/android_instrumentation_fixture.py \
 
 En otra terminal, ejecuta `gradle -p android connectedDebugAndroidTest`. Reinicia el servidor de prueba entre ejecuciones para renovar el código. Ctrl+C elimina el recurso temporal. Sin ese recurso solo se ejecutan las pruebas de Keystore.
 
-Para exportar capturas sintéticas localmente en un emulador API 29+, añade `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` a Gradle. Se guardan en `Download/chromantis-compose/`. Tras pasar las pruebas de integración en [Android verification](https://github.com/42Azul/chromantis/actions/workflows/android.yml), descarga el artefacto `chromantis-compose-screenshots` en un plazo de tres días. Usa únicamente capturas sintéticas; no publiques capturas privadas.
+Para exportar capturas sintéticas localmente en un emulador API 29+, añade `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` a Gradle. Se guardan en `Download/chromantis-compose/`. Tras pasar las pruebas de integración en la [verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml), descarga el artefacto `chromantis-compose-screenshots` en un plazo de tres días. Usa únicamente capturas sintéticas; no publiques capturas privadas.
 
 ## Firma un APK para distribuirlo en privado
 

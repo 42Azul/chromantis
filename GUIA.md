@@ -15,10 +15,12 @@
 
 ## Buscar y ver fotos
 
-- En el visor, junta o separa dos dedos para ajustar el zoom; también puedes tocar dos veces. Con zoom, arrastra para recorrer la imagen. A tamaño normal, desliza a la izquierda para avanzar o a la derecha para volver. El navegador de invitados también admite la rueda del ratón y **Descargar foto**.
+- La biblioteca tiene dos pestañas: **Carpetas** y **Buscar**. En **Carpetas**, abre un año y elige un álbum, o usa **Tal día como hoy → Cambiar fecha** para buscar un día en todos los años.
 - En **Buscar**, escribe una frase como `playa 2024`, alterna entre **Fotos** y **Álbumes** y usa **Afinar** para añadir o quitar filtros.
-- En **Carpetas** abre un año y elige un álbum, o usa **Tal día como hoy → Cambiar fecha** para buscar un día en todos los años.
-- **Buscar → Lugares → Mapa** muestra los marcadores confirmados. Toca uno o usa **Elegir marcador → Ver álbumes vinculados**. Los lugares sin coordenadas siguen en **Lista** y en las búsquedas.
+- En **Buscar → Etiquetas**, **Álbumes** y **Manuales** separan las etiquetas de álbum de las que la familia añade a las fotos. Si el servidor las habilita, **Automáticas** muestra sugerencias que pueden contener errores.
+- En **Buscar → Lugares**, usa **Lista** para ver todos los lugares, tengan o no coordenadas. **Mapa** solo muestra marcadores confirmados. Toca uno o usa **Elegir marcador → Ver álbumes vinculados**.
+- Para revisar álbumes pendientes, abre **Ajustes → Clasificar álbumes**. Para revisar el álbum abierto, usa **Más opciones del álbum → Etiquetar este álbum**.
+- En el visor, junta o separa dos dedos para ajustar el zoom; también puedes tocar dos veces. Con zoom, arrastra para recorrer la imagen. A tamaño normal, desliza a la izquierda para avanzar o a la derecha para volver. El navegador de invitados también admite la rueda del ratón y **Descargar foto**.
 
 ## Soy quien administra la biblioteca
 
@@ -42,13 +44,15 @@ En el móvil autorizado, activa Tailscale. Abre **Ajustes → Administrar biblio
 
 ### Añadir un marcador
 
-Con la biblioteca familiar abierta, entra en el panel de propietario de esa misma dirección. En **Administrar lugares → Registrar lugar**, indica el nombre y las dos coordenadas confirmadas, o deja ambas vacías. Usa **Cambiar lugar de un álbum** para elegir el álbum y vincularlo. **Editar un marcador → Quitar marcador** conserva el lugar y sus vínculos. La familia verá las coordenadas que guardes. Chromantis no busca posiciones a partir de nombres ni envía ubicaciones a proveedores de mapas.
+Con la biblioteca familiar abierta, entra en el panel de propietario de esa misma dirección. En **Administrar lugares → Registrar lugar**, indica el nombre. Si quieres mostrarlo en el mapa, añade las dos coordenadas confirmadas; si no, déjalas vacías. Usa **Cambiar lugar de un álbum** para elegir el álbum y vincularlo. **Editar un marcador → Quitar marcador** conserva el lugar y sus vínculos. La familia verá las coordenadas que guardes. Chromantis no busca posiciones a partir de nombres ni envía ubicaciones a proveedores de mapas.
 
 ## Preparar otro servidor
 
 1. En el NAS ejecuta `bash scripts/setup_nas.sh --guided`. Elige **Preparar el archivo de fotos**, revisa la vista previa y completa el primer índice. Después elige **Iniciar la API y el panel privado**. Usa **Comprobar la instalación** en el menú.
 2. En el `.env.local` privado configura `OWNER_PRIVATE_ORIGIN`, `OWNER_MOBILE_TOKEN` y las restricciones por cuenta y dispositivo (`OWNER_VPN_LOGIN`, `OWNER_VPN_IPS`). Usa **Tailscale Serve** para la biblioteca y la administración. Comparte con cada familiar solo lo necesario para acceder a la biblioteca.
 3. Para enlaces públicos, configura `PUBLIC_SHARE_ORIGIN` y publica mediante **Funnel** únicamente el servicio de invitados en un puerto independiente. Tailscale proporciona el nombre HTTPS. Sigue los [pasos de configuración](docs/src/content/docs/es/reference/api.md#panel-privado-y-enlaces-para-invitados). Mantén los secretos y los datos de tu servidor fuera de esta guía.
+
+<a name="versiones-y-apk-firmado"></a>
 
 ## Comprobar el APK
 
