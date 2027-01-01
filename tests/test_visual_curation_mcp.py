@@ -148,6 +148,20 @@ class VisualCurationTests(unittest.TestCase):
         self.assertEqual(siglip.select_labels(logits, scores), ["playa"])
         self.assertEqual(siglip.select_labels(logits, scores, ["playa", "barco"]), ["playa", "barco"])
 
+    def test_phone_mpo_renders_only_the_primary_still_without_auxiliary_data(self) -> None:
+        from PIL import Image
+
+        with Image.new("RGB", (800, 600), "red") as primary, Image.new("RGB", (40, 30), "blue") as aux:
+            primary.save(self.first, "MPO", save_all=True, append_images=[aux])
+        self.scanner.scan(incremental=True)
+        tools = self.tools([SCOPE])
+        _, preview = tools.call(PREVIEW, {"image": self.handles(tools)[0]})
+        with Image.open(BytesIO(preview)) as result:
+            self.assertEqual((result.format, result.size), ("JPEG", (THUMBNAIL_EDGE, 360)))
+            self.assertGreater(result.getpixel((0, 0))[0], 240)
+            self.assertFalse(result.getexif())
+            self.assertNotIn("mp", result.info)
+
     def test_corrupt_animated_and_oversized_sources_stay_out_of_results(self) -> None:
         from PIL import Image
 

@@ -80,7 +80,13 @@ class VisualPreview:
                 if len(content) != size or self._stamp(source, size, modified_at) != stamp:
                     raise PreviewUnavailable("The source image changed during inspection.")
             with self.image.open(BytesIO(content), formats=("JPEG", "PNG", "GIF", "WEBP")) as image:
-                if image.width * image.height > MAX_PIXELS or getattr(image, "is_animated", False):
+                # Some phones pair a still JPEG with a gain map or depth image.
+                # Pillow flags the MPO pair as animated. Decode only the primary
+                # still, never the auxiliary image, with the same size limits.
+                primary_still = image.format == "MPO" and image.n_frames == 2 and image.tell() == 0
+                if image.width * image.height > MAX_PIXELS or (
+                    getattr(image, "is_animated", False) and not primary_still
+                ):
                     raise PreviewUnavailable("The image exceeds the preview limits or is animated.")
                 edge = 1920 if large else THUMBNAIL_EDGE
                 # Let libjpeg reduce the source before decoding a small preview.
