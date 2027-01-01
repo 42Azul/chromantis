@@ -15,6 +15,7 @@ from chromantis.source.adapters import LocalArchiveSource
 # Match the existing thumbnail bounds, with an additional cap on the MCP payload.
 SOURCE_BYTES = 32 * 1024 * 1024
 MAX_PIXELS = 30_000_000
+MAX_JPEG_PIXELS = 60_000_000
 THUMBNAIL_EDGE = 480
 PREVIEW_BYTES = 192 * 1024
 FileStamp = tuple[int, int, int, int, int]
@@ -22,6 +23,19 @@ FileStamp = tuple[int, int, int, int, int]
 
 class PreviewUnavailable(ValueError):
     pass
+
+
+def fits_preview(image, edge: int) -> bool:
+    """Request a reduced baseline JPEG from the decoder before allocating pixel storage."""
+    pixels = image.width * image.height
+    if pixels <= MAX_PIXELS:
+        return True
+    if (image.format != "JPEG" or pixels > MAX_JPEG_PIXELS or image.mode != "RGB"
+            or image.info.get("progressive") or image.info.get("progression")):
+        return False
+    # draft() is a hint. Only proceed if libjpeg actually selected a smaller raster.
+    image.draft("RGB", (edge, edge))
+    return image.width * image.height <= MAX_PIXELS
 
 
 class VisualPreview:
@@ -84,11 +98,11 @@ class VisualPreview:
                 # Pillow flags the MPO pair as animated. Decode only the primary
                 # still, never the auxiliary image, with the same size limits.
                 primary_still = image.format == "MPO" and image.n_frames == 2 and image.tell() == 0
-                if image.width * image.height > MAX_PIXELS or (
+                edge = 1920 if large else THUMBNAIL_EDGE
+                if not fits_preview(image, edge) or (
                     getattr(image, "is_animated", False) and not primary_still
                 ):
                     raise PreviewUnavailable("The image exceeds the preview limits or is animated.")
-                edge = 1920 if large else THUMBNAIL_EDGE
                 # Let libjpeg reduce the source before decoding a small preview.
                 image.thumbnail((edge, edge), reducing_gap=2.0 if large else 1.1)
                 upright = self.image_ops.exif_transpose(image).convert("RGB")

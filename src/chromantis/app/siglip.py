@@ -15,6 +15,9 @@ DETECTOR_REVISION = "f2bee7444f4c29003df7e9ef07c4c1c6632eca6f"
 CLIP = "Xenova/clip-vit-base-patch32"
 CLIP_REVISION = "6b7c523703ae26e39be4b03774966f8571c7f523"
 VERSION = f"{REVISION}+{DETECTOR}@{DETECTOR_REVISION}+{CLIP}@{CLIP_REVISION}-fp32-es-1"
+# The follow-up has its own row: the original reason for deferral remains reproducible.
+REVIEW_VERSION = f"{VERSION}+agreement-es-1"
+SEARCH_VERSIONS = (VERSION, REVIEW_VERSION)
 ASSETS = {
     "siglip-base/model.onnx": "c39b27cfce3c3076be799058e8b9a7c53b77991cb5658ad29caa30d766e3e103",
     "siglip-base/tokenizer.json": "4a17c975210be5ab4c36b47d8dae4eefb866dbfb1e676e394aad85dc30a3ae08",
@@ -140,6 +143,14 @@ CONTEXT = ("an indoor scene", "an outdoor scene")
 VOCABULARY = frozenset(label.lower() for label in PROMPTS) | set(OBJECTS.values()) | {
     "personas", "interior", "al aire libre",
 }
+REVIEW_LABELS = frozenset("""
+    playa mar costa barco piscina río lago puerto olas acantilado arena cascada montaña
+    bosque árboles flores jardín palmeras rocas camino parque nieve atardecer nubes
+    calle edificios torre fachada estatua iglesia plaza puente castillo monumento fuente
+    carretera coche tren avión bicicleta perro gato caballo pájaros peces globos tarta
+    velas comida mesa cocina dormitorio aula juguetes interior
+""".split()) | {"árbol de navidad", "fuegos artificiales", "parque infantil", "al aire libre"}
+_GRAPHICS = {"captura de pantalla", "dibujo", "documento", "pantalla"}
 
 
 def verify_assets(directory: Path) -> None:
@@ -200,7 +211,7 @@ def select_labels(logits, clip, objects=(), people=0, *, monochrome=False) -> li
             break
     tags = (["blanco y negro"] if monochrome else []) + scenes + list(objects)
     # A relative indoor/outdoor preference is only useful for photographic scenes.
-    if not set(scenes) & {"captura de pantalla", "dibujo", "documento", "pantalla"}:
+    if not set(scenes) & _GRAPHICS:
         margin = logits[-1] - logits[-2]
         clip_margin = clip[-1] - clip[-2]
         if margin >= 2.5 and clip_margin >= 0.025 and logits[-1] >= -7:
@@ -208,6 +219,33 @@ def select_labels(logits, clip, objects=(), people=0, *, monochrome=False) -> li
         elif margin <= -2.5 and clip_margin <= -0.025 and logits[-2] >= -7:
             tags.append("interior")
     return list(dict.fromkeys(tags))[:6]
+
+
+def review_label(scores, cosines) -> list[str]:
+    """Require independent agreement on the full frame and mirrored inset; otherwise abstain."""
+    labels = tuple(PROMPTS)
+    rankings = [
+        sorted(range(len(labels)), key=row.__getitem__, reverse=True)[:3]
+        for row in (*scores, *cosines)
+    ]
+    if any(labels[order[0]] in _GRAPHICS for order in rankings):
+        return []
+    best = rankings[0][0]
+    label = labels[best].lower()
+    if (label in REVIEW_LABELS and all(order[0] == best for order in rankings)
+            and all(row[best] >= -6 and row[best] - row[order[1]] >= 0.50
+                    for row, order in zip(scores, rankings[:2], strict=True))
+            and all(row[best] >= 0.230 and row[best] - row[order[1]] >= 0.006
+                    for row, order in zip(cosines, rankings[2:], strict=True))):
+        return [label]
+    # A relative preference alone is weak evidence, especially for documents and screenshots.
+    if any(labels[i] in _GRAPHICS for order in rankings for i in order):
+        return []
+    for candidate, rival, setting in ((-1, -2, "al aire libre"), (-2, -1, "interior")):
+        if (all(row[candidate] >= -9 and row[candidate] - row[rival] >= 3.5 for row in scores)
+                and all(row[candidate] >= 0.210 and row[candidate] - row[rival] >= 0.034 for row in cosines)):
+            return [setting]
+    return []
 
 
 class SiglipTagger:
@@ -283,21 +321,62 @@ class SiglipTagger:
             return ((color / 127.5 - 1).transpose(2, 0, 1), clip.transpose(2, 0, 1),
                     (np.asarray(detection, dtype=np.float32) / 255).transpose(2, 0, 1), monochrome)
 
+    def _scores(self, scenes, crops):
+        import numpy as np
+
+        vectors, = self.model.run(["image_embeds"], {"pixel_values": scenes, "input_ids": self.input_ids})
+        scores = (vectors @ self.text) * self.scale + self.bias
+        second, = self.clip.run(["image_embeds"], {"pixel_values": crops})
+        similarities = (second / np.linalg.norm(second, axis=1, keepdims=True)) @ self.clip_text
+        if (scores.shape != (len(scenes), len(PROMPTS) + 2) or similarities.shape != scores.shape
+                or not np.isfinite(scores).all() or not np.isfinite(similarities).all()):
+            raise ValueError("Respuesta inesperada de los modelos de escenas.")
+        return scores, similarities
+
+    def review(self, previews: list[bytes]) -> list[list[str]]:
+        import numpy as np
+        from PIL import Image, ImageOps
+
+        if not 1 <= len(previews) <= 8:
+            raise ValueError("El lote debe contener de una a ocho fotos.")
+        results = [[] for _ in previews]
+        accepted, views = [], []
+        for index, preview in enumerate(previews):
+            with Image.open(BytesIO(preview), formats=("JPEG",)) as image:
+                if max(image.size) > 480 or len(preview) > 192 * 1024:
+                    raise ValueError("La imagen recibida excede el límite de la vista previa.")
+                if min(image.size) < 96 or max(image.size) > 2 * min(image.size):
+                    continue
+                rgb = image.convert("RGB")
+                if np.std(np.asarray(rgb.convert("L"))) < 8:
+                    continue
+                dx, dy = int(0.09 * rgb.width), int(0.09 * rgb.height)
+                inset = rgb.crop((dx, dy, rgb.width - dx, rgb.height - dy))
+                for view in (rgb, ImageOps.mirror(inset)):
+                    views.append(np.asarray(view.resize((224, 224), Image.Resampling.BICUBIC), np.float32))
+                accepted.append(index)
+        if views:
+            # Compare exactly the same regions with both encoders.
+            pixels = np.stack(views)
+            clip = pixels / 255
+            clip -= [0.48145466, 0.4578275, 0.40821073]
+            clip /= [0.26862954, 0.26130258, 0.27577711]
+            scores, cosines = self._scores((pixels / 127.5 - 1).transpose(0, 3, 1, 2), clip.transpose(0, 3, 1, 2))
+            for start, index in zip(range(0, len(views), 2), accepted, strict=True):
+                results[index] = review_label(scores[start:start+2], cosines[start:start+2])
+        return results
+
     def classify(self, previews: list[bytes]) -> list[list[str]]:
         import numpy as np
 
         if not 1 <= len(previews) <= 8:
             raise ValueError("El lote debe contener de una a ocho fotos.")
         scenes, crops, objects, monochrome = zip(*(self._pixels(preview) for preview in previews))
-        vectors, = self.model.run(["image_embeds"], {"pixel_values": np.stack(scenes), "input_ids": self.input_ids})
-        scores = (vectors @ self.text) * self.scale + self.bias
-        second, = self.clip.run(["image_embeds"], {"pixel_values": np.stack(crops)})
-        similarities = (second / np.linalg.norm(second, axis=1, keepdims=True)) @ self.clip_text
+        scores, similarities = self._scores(np.stack(scenes), np.stack(crops))
         logits, boxes = self.detector.run(["logits", "pred_boxes"], {"pixel_values": np.stack(objects)})
-        if (scores.shape != (len(previews), len(PROMPTS) + 2) or similarities.shape != scores.shape
-                or logits.shape != (len(previews), 300, 80)
+        if (logits.shape != (len(previews), 300, 80)
                 or boxes.shape != (len(previews), 300, 4)
-                or not all(np.isfinite(values).all() for values in (scores, similarities, logits, boxes))):
+                or not all(np.isfinite(values).all() for values in (logits, boxes))):
             raise ValueError("Respuesta inesperada del modelo.")
         return [
             select_labels(row, cosines, *select_objects(detections, areas), monochrome=gray)

@@ -46,7 +46,7 @@ _VISUAL_TAGS_SQL = """
     JOIN images i ON i.id = e.image_id
     JOIN album_metadata f ON f.id = i.folder_id
     JOIN json_each(CASE WHEN json_valid(e.object_tags_json) THEN e.object_tags_json ELSE '[]' END) v
-    WHERE e.model = ? AND e.version = ? AND e.error IS NULL
+    WHERE e.model = ? AND e.version IN (SELECT value FROM json_each(?)) AND e.error IS NULL
       AND e.source_root = f.ftp_root_path AND e.source_modified_at IS i.ftp_modified_at
       AND e.source_size IS i.file_size AND v.type = 'text'
 """
@@ -180,17 +180,17 @@ class SearchService:
             ).fetchall()
         return [dict(row) for row in rows]
 
-    def visual_tag_counts(self, model: str, version: str) -> dict[str, int]:
+    def visual_tag_counts(self, classifier: VisualClassifier) -> dict[str, int]:
         if not self.include_enrichment:
             return {}
         with self.repository.session() as connection:
             return dict(connection.execute(
                 f"SELECT v.value, COUNT(DISTINCT i.id) {_VISUAL_TAGS_SQL} GROUP BY v.value",
-                (model, version),
+                classifier.sql_params,
             ))
 
     def search_visual_images(
-        self, model: str, version: str, tag: str, *, limit: int, offset: int,
+        self, classifier: VisualClassifier, tag: str, *, limit: int, offset: int,
     ) -> list[SearchResult]:
         if not self.include_enrichment:
             return []
@@ -199,7 +199,7 @@ class SearchService:
                 f"""SELECT i.file_path, i.filename, i.photo_identity, f.folder_path, f.title, f.year, f.event_date
                     {_VISUAL_TAGS_SQL} AND v.value = ?
                     GROUP BY i.id ORDER BY f.year DESC, i.file_path LIMIT ? OFFSET ?""",
-                (model, version, tag, limit, offset),
+                (*classifier.sql_params, tag, limit, offset),
             )
             return [self._row_to_image_result(row, f'visual_tag="{tag}"') for row in rows]
 

@@ -71,7 +71,7 @@ Instala el extra opcional de Pillow en el entorno de la API:
 .venv/bin/python -m pip install '.[thumbnails]'
 ```
 
-Pon `THUMBNAIL_CACHE_MIB=64` en `.env` y reinicia la API. La caché se guarda junto a SQLite y admite hasta 2.048 miniaturas JPEG dentro del límite configurado. Genera imágenes de hasta 480 px bajo demanda y elimina primero las entradas más antiguas. La generación admite originales de hasta 32 MiB y 30 megapíxeles.
+Pon `THUMBNAIL_CACHE_MIB=64` en `.env` y reinicia la API. La caché se guarda junto a SQLite y admite hasta 2.048 miniaturas JPEG dentro del límite configurado. Genera imágenes de hasta 480 px bajo demanda y elimina primero las entradas más antiguas. El límite es de 32 MiB por archivo y 30 megapíxeles al decodificar. Los JPEG RGB no progresivos de hasta 60 megapíxeles se admiten si el decodificador puede reducirlos antes de abrirlos en memoria.
 
 Puedes abrir las miniaturas guardadas con la fuente desconectada. Si el índice detecta que cambió el tamaño o la fecha de modificación de una foto, invalida su miniatura. Define el límite en `0` para desactivarlas.
 

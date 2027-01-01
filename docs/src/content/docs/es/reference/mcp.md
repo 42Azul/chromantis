@@ -154,6 +154,14 @@ python scripts/catalogue_images.py --server-argv-json PRIVADO/visual.json --appl
 
 `visual_curation_coverage` y `list_visual_images` admiten el identificador `album` de la misma conexión. Usa `--year` o `--album` para limitar el lote. SQLite conserva las versiones de los modelos y las etiquetas o el aplazamiento de cada foto. Al repetir la orden se reanudan las pendientes. Las ilegibles siguen pendientes y los archivos vacíos quedan fuera de los límites. Se respeta la revisión manual. Puedes revisar las aplazadas por el modelo con las herramientas visuales normales. `--coverage` suma los resultados de ambos procesos.
 
+Para revisar las fotos que el clasificador dejó como ambiguas, añade `--review-ambiguous` al servidor que ya usa `--local-tagger` y también al cliente:
+
+```bash
+python scripts/catalogue_images.py --server-argv-json PRIVADO/visual.json --review-ambiguous --album album-1
+```
+
+La orden simula la revisión. Para guardar, añade `--apply` al cliente y `--allow-visual-apply` al servidor. SigLIP y CLIP comparan la vista completa y un recorte reflejado. Si coinciden con suficiente margen, se guarda una sola sugerencia con su propia versión y se conserva el aplazamiento inicial. La cobertura cuenta la foto una vez. Si sigue habiendo dudas, se deja sin cambios. Se excluyen fotos con personas confirmadas, etiquetas manuales, revisiones en conflicto o aplazamientos por otros motivos. Al repetir el comando, las que siguen ambiguas vuelven a revisarse.
+
 La opción predeterminada usa la CPU. `--threads` limita los hilos. `--cuda` exige `onnxruntime-gpu` en lugar de `onnxruntime`, CUDA y cuDNN compatibles.
 
 ## Prueba anterior de solo lectura

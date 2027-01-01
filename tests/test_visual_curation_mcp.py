@@ -10,8 +10,10 @@ import unittest
 from contextlib import closing
 from io import BytesIO
 from pathlib import Path
+from unittest.mock import patch
 
 from chromantis.app import siglip
+from chromantis.app.service import ApplicationService
 from chromantis.app.visual_curation import APPLY, LIST, MODEL, PREVIEW, STATS, VERSION, VisualCurationTools
 from chromantis.app.visual_preview import PREVIEW_BYTES, SOURCE_BYTES, THUMBNAIL_EDGE, VisualPreview
 from chromantis.db.repository import Repository
@@ -148,6 +150,67 @@ class VisualCurationTests(unittest.TestCase):
         self.assertEqual(siglip.select_labels(logits, scores), ["playa"])
         self.assertEqual(siglip.select_labels(logits, scores, ["playa", "barco"]), ["playa", "barco"])
 
+    def test_second_pass_needs_both_views_and_both_encoders(self):
+        labels = list(siglip.PROMPTS)
+        self.assertLessEqual(siglip.REVIEW_LABELS, siglip.VOCABULARY)
+        scores = [[-12.0] * (len(labels) + 2) for _ in range(2)]
+        cosines = [[0.15] * (len(labels) + 2) for _ in range(2)]
+        for row in scores:
+            row[labels.index("playa")] = -5.5
+        for row in cosines:
+            row[labels.index("playa")] = 0.26
+        self.assertEqual(siglip.review_label(scores, cosines), ["playa"])
+        cosines[1][labels.index("río")] = 0.27
+        self.assertEqual(siglip.review_label(scores, cosines), [])
+        for row in scores:
+            row[-1] = -7.5
+        for row in cosines:
+            row[-1] = 0.22
+        self.assertEqual(siglip.review_label(scores, cosines), ["al aire libre"])
+        scores[0][labels.index("documento")] = -6
+        self.assertEqual(siglip.review_label(scores, cosines), [])
+
+    def test_follow_up_only_saves_untouched_automatic_ambiguity_and_keeps_provenance(self):
+        baseline = VisualCurationTools(
+            self.database, VisualPreview(self.archive), [SCOPE], allow_apply=True, local_tagger=True,
+        )
+        handles = self.handles(baseline)
+        for handle in handles:
+            baseline.call(PREVIEW, {"image": handle})
+        baseline.call(APPLY, {"entries": [{"image": h, "defer_reason": "ambiguous"} for h in handles]})
+        review = VisualCurationTools(
+            self.database, VisualPreview(self.archive), [SCOPE], allow_apply=True,
+            local_tagger=True, review_ambiguous=True,
+        )
+        filters = {"state": "deferred", "defer_reason": "ambiguous"}
+        with self.assertRaises(ValueError):
+            self.handles(review)
+        first, second = self.handles(review, **filters)
+        for handle in (first, second):
+            review.call(PREVIEW, {"image": handle})
+        for tags in (["persona"], ["río", "playa"]):
+            with self.assertRaises(ValueError):
+                review.call(APPLY, {"entries": [{"image": first, "tags": tags}]})
+        # A family edit while inference is running supersedes this client's entire batch.
+        with self.repository.write_transaction() as db:
+            db.execute("INSERT INTO photo_manual_tags SELECT id,'viaje','manual' FROM images WHERE file_path=?",
+                       (self.second.relative_to(self.archive).as_posix(),))
+        entry = {"image": first, "tags": ["río"]}
+        with self.assertRaises(ValueError):
+            review.call(APPLY, {"entries": [entry, {"image": second, "tags": ["barco"]}]})
+        self.assertEqual(len(self.handles(review, **filters)), 1)
+        self.assertEqual(review.call(APPLY, {"entries": [entry]})[0]["saved"], 1)
+        self.assertFalse(self.handles(review, **filters))
+        self.assertEqual(baseline.call(STATS, {})[0]["counts"]["described"], 1)
+        with self.repository.session() as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM image_enrichment WHERE error='ambiguous'").fetchone()[0], 2)
+        app = ApplicationService(self.repository, include_enrichment=True)
+        self.assertEqual(app.visual_tags(limit=10, offset=0), [{"tag": "río", "count": 1}])
+        tagged, = app.search_visual_images("rio", limit=1, offset=0)
+        hit, = app.search_family_photos("ríos", limit=1, offset=0)
+        self.assertEqual(tagged.path, hit.path)
+        self.assertEqual(hit.path, self.first.relative_to(self.archive).as_posix())
+
     def test_phone_mpo_renders_only_the_primary_still_without_auxiliary_data(self) -> None:
         from PIL import Image
 
@@ -161,6 +224,21 @@ class VisualCurationTests(unittest.TestCase):
             self.assertGreater(result.getpixel((0, 0))[0], 240)
             self.assertFalse(result.getexif())
             self.assertNotIn("mp", result.info)
+
+    def test_jpeg_over_pixel_budget_requires_decoder_downsampling(self):
+        from PIL import Image
+        from chromantis.app.visual_preview import fits_preview
+
+        with patch("chromantis.app.visual_preview.MAX_PIXELS", 200_000):
+            with Image.open(self.first) as original:
+                self.assertFalse(fits_preview(original, 480))  # Too short for a 2× downsample.
+            with Image.open(self.first) as original:
+                self.assertTrue(fits_preview(original, 240))
+                self.assertEqual(original.size, (550, 310))
+            with Image.new("RGB", (1100, 620)) as image:
+                image.save(self.first, progressive=True)
+            with Image.open(self.first) as original:
+                self.assertFalse(fits_preview(original, 240))
 
     def test_corrupt_animated_and_oversized_sources_stay_out_of_results(self) -> None:
         from PIL import Image

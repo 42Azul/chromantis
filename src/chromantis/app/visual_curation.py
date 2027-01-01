@@ -77,11 +77,29 @@ _SELECT = """
         (SELECT rowid FROM image_enrichment m
          WHERE m.image_id = i.id AND m.model = ? AND m.version = ? AND m.source_root = f.ftp_root_path
            AND m.source_modified_at IS i.ftp_modified_at AND m.source_size IS i.file_size),
+        (SELECT rowid FROM image_enrichment r
+         WHERE r.image_id = i.id AND r.model = ? AND r.version = ? AND r.source_root = f.ftp_root_path
+           AND r.source_modified_at IS i.ftp_modified_at AND r.source_size IS i.file_size AND r.error IS NULL),
         (SELECT rowid FROM image_enrichment a
          WHERE a.image_id = i.id AND a.model = ? AND a.version = ? AND a.source_root = f.ftp_root_path
            AND a.source_modified_at IS i.ftp_modified_at AND a.source_size IS i.file_size)
     )
     WHERE f.ftp_root_path = ?
+"""
+
+# Reused for listing, both sides of preview decoding and inside BEGIN IMMEDIATE on save.
+_AUTOMATIC_AMBIGUITY = """
+    AND e.model = ? AND e.version = ? AND e.error = 'ambiguous'
+    AND e.caption = '' AND e.ocr_text = '' AND e.object_tags_json = '[]' AND e.searchable_text = ''
+    AND i.file_size BETWEEN 1 AND ? AND i.ftp_modified_at IS NOT NULL
+    AND NOT EXISTS (
+        SELECT 1 FROM image_enrichment p WHERE p.image_id = i.id AND p.rowid <> e.rowid
+          AND (p.model = ? OR p.error = 'sensitive' OR
+               (p.source_root = f.ftp_root_path AND p.source_modified_at IS i.ftp_modified_at
+                AND p.source_size IS i.file_size))
+    )
+    AND NOT EXISTS (SELECT 1 FROM photo_manual_tags t WHERE t.image_id = i.id)
+    AND NOT EXISTS (SELECT 1 FROM photo_people h WHERE h.image_id = i.id)
 """
 
 _SAVE = """
@@ -144,7 +162,7 @@ def _annotation(entry: object) -> tuple[str, str, tuple[str, ...], str | None]:
 class VisualCurationTools:
     def __init__(
         self, database: Path, preview: VisualPreview, albums: list[str] | None, *, allow_apply: bool = False,
-        local_tagger: bool = False,
+        local_tagger: bool = False, review_ambiguous: bool = False,
     ):
         self.repository = Repository(str(database), read_only=True)
         self.writer = Repository(str(database), require_existing=True)
@@ -154,7 +172,12 @@ class VisualCurationTools:
         self.albums = tuple(albums or ())
         self.allow_apply = allow_apply
         self.local_tagger = local_tagger
+        self.review_ambiguous = review_ambiguous
         self.model, self.version = (siglip.MODEL, siglip.VERSION) if local_tagger else (MODEL, VERSION)
+        if review_ambiguous:
+            if not local_tagger:
+                raise ValueError("Automatic review requires the local tagger.")
+            self.version = siglip.REVIEW_VERSION
         self.handles: OrderedDict[str, IssuedImage] = OrderedDict()
         info = database.stat()
         self.scope = (str(database), info.st_dev, info.st_ino, self.root, self.albums, self.model, self.version)
@@ -184,9 +207,15 @@ class VisualCurationTools:
 
     def _selection(
         self, year: int | None = None, image_id: int | None = None, *, album: str | None = None,
+        coverage: bool = False,
     ) -> tuple[str, list]:
         sql = _SELECT
-        parameters = [SOURCE_BYTES, MODEL, VERSION, siglip.MODEL, siglip.VERSION, self.root]
+        parameters = [
+            SOURCE_BYTES, MODEL, VERSION, siglip.MODEL, siglip.REVIEW_VERSION, siglip.MODEL, siglip.VERSION, self.root,
+        ]
+        if self.review_ambiguous and not coverage:
+            sql += _AUTOMATIC_AMBIGUITY
+            parameters.extend([siglip.MODEL, siglip.VERSION, SOURCE_BYTES, MODEL])
         if album is not None:
             position = int(album[6:])
             if position >= 2**63 or (self.albums and position > len(self.albums)):
@@ -216,6 +245,8 @@ class VisualCurationTools:
     def _page(self, arguments: dict, year: int | None) -> dict:
         state = arguments.get("state", "missing")
         reason = arguments.get("defer_reason")
+        if self.review_ambiguous and (state != "deferred" or reason != "ambiguous"):
+            raise ValueError("Review only deferred photos marked ambiguous by the local tagger.")
         limit = arguments.get("limit", 10)
         if (state not in STATES or type(limit) is not int or not 1 <= limit <= MAX_PAGE
                 or "defer_reason" in arguments and (state != "deferred" or reason not in DEFER_REASONS)):
@@ -254,7 +285,7 @@ class VisualCurationTools:
         }
 
     def _coverage(self, year: int | None, album: str | None) -> dict:
-        sql, parameters = self._selection(year, album=album)
+        sql, parameters = self._selection(year, album=album, coverage=True)
         with self._index() as (connection, _):
             rows = connection.execute(
                 f"SELECT state, defer_reason, COUNT(*) AS count FROM ({sql}) GROUP BY state, defer_reason",
@@ -306,6 +337,8 @@ class VisualCurationTools:
                 issued, row = self._get(connection, revision, handle)
                 if self.local_tagger and (caption or set(tags) - siglip.VOCABULARY or row["model"] == MODEL):
                     raise ValueError("Local tagging accepts only its own vocabulary and cannot edit manual work.")
+                if self.review_ambiguous and (len(tags) != 1 or tags[0] not in siglip.REVIEW_LABELS):
+                    raise ValueError("Automatic review accepts just one supported scene or object label.")
                 if issued.image_id in seen:
                     raise ValueError("Use distinct photos in a batch.")
                 seen.add(issued.image_id)

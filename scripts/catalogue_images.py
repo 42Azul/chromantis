@@ -91,13 +91,13 @@ async def albums(client, selected: str | None):
         filters["after"] = page["next_after"]
 
 
-async def inspect_image(client, key: str) -> bytes | None:
+async def inspect_image(client, key: str, state: str = "missing") -> bytes | None:
     result = await client.call_tool(PREVIEW, {"image": key})
     if result.is_error:
         return None  # The source may have moved. Leave it missing for the operator.
     images = [item for item in result.content if item.type == "image"]
     if (len(images) != 1 or images[0].mime_type != "image/jpeg" or not result.structured_content
-            or result.structured_content.get("image") != key or result.structured_content.get("state") != "missing"
+            or result.structured_content.get("image") != key or result.structured_content.get("state") != state
             or len(images[0].data) > 4 * ((PREVIEW_BYTES + 2) // 3)):
         raise BatchError("El servidor devolvió una vista previa inesperada.")
     data = base64.b64decode(images[0].data, validate=True)
@@ -106,13 +106,13 @@ async def inspect_image(client, key: str) -> bytes | None:
     return data
 
 
-async def process_page(client, tagger, keys: list[str], apply: bool, totals: Counter) -> None:
+async def process_page(client, tagger, keys: list[str], apply: bool, totals: Counter, *, review: bool = False) -> None:
     """Only queue this album's bounded page. Overlap local inference with two remote decodes."""
     slots = asyncio.Semaphore(2)
 
     async def get(key):
         async with slots:
-            return await inspect_image(client, key)
+            return await inspect_image(client, key, "deferred" if review else "missing")
 
     async with asyncio.TaskGroup() as group:
         pending = [group.create_task(get(key)) for key in keys]
@@ -126,7 +126,7 @@ async def process_page(client, tagger, keys: list[str], apply: bool, totals: Cou
                     batch[keys[index]] = image
             if not batch:
                 continue
-            labels = await asyncio.to_thread(tagger.classify, list(batch.values()))
+            labels = await asyncio.to_thread(tagger.review if review else tagger.classify, list(batch.values()))
             entries = []
             for key, tags in zip(batch, labels, strict=True):
                 if tags:
@@ -134,9 +134,10 @@ async def process_page(client, tagger, keys: list[str], apply: bool, totals: Cou
                     totals["etiquetadas"] += 1
                     totals["etiquetas"] += len(tags)
                 else:
-                    entries.append({"image": key, "defer_reason": "ambiguous"})
+                    if not review:
+                        entries.append({"image": key, "defer_reason": "ambiguous"})
                     totals["aplazadas"] += 1
-            if apply:
+            if apply and entries:
                 saved = await call(client, APPLY, {"entries": entries})
                 if saved["saved"] + saved["unchanged"] != len(entries):
                     raise BatchError("No se confirmó el lote completo.")
@@ -148,12 +149,16 @@ async def catalogue(client, options, totals):
     selection = dict(filters, album=options.album) if options.album else filters
     status = await call(client, STATS, selection)
     print(json.dumps({"cobertura_inicial": status["counts"]}), flush=True)
-    if options.coverage or not status["counts"]["missing"]:
+    review = options.review_ambiguous
+    state = "deferred" if review else "missing"
+    if options.coverage or not status["counts"][state]:
         return
-    if options.apply and status.get("writer") != {
-        "enabled": True, "model": siglip.MODEL, "version": siglip.VERSION,
-    }:
-        raise BatchError("La escritura exige --local-tagger y --allow-visual-apply con la misma versión.")
+    writer = status.get("writer", {})
+    version = siglip.REVIEW_VERSION if review else siglip.VERSION
+    if (review or options.apply) and (writer.get("model"), writer.get("version")) != (siglip.MODEL, version):
+        raise BatchError("Comprueba --local-tagger, --review-ambiguous y la versión del servidor.")
+    if options.apply and writer.get("enabled") is not True:
+        raise BatchError("La escritura exige --allow-visual-apply.")
     tagger = await asyncio.to_thread(siglip.SiglipTagger, options.assets, options.threads, cuda=options.cuda)
     async for album in albums(client, options.album):
         if totals["examinadas"] >= options.max_images:
@@ -161,19 +166,22 @@ async def catalogue(client, options, totals):
         after = None
         while totals["examinadas"] < options.max_images:
             limit = min(MAX_PAGE, options.max_images - totals["examinadas"])
-            args = dict(filters, album=album, state="missing", limit=limit)
+            args = dict(filters, album=album, state=state, limit=limit)
+            if review:
+                args["defer_reason"] = "ambiguous"
             if after:
                 args["after"] = after
             page = await call(client, LIST, args)
             keys = [row["image"] for row in page["images"]]
-            if (page["state"] != "missing" or len(keys) > limit or len(set(keys)) != len(keys)
+            if (page["state"] != state or len(keys) > limit or len(set(keys)) != len(keys)
+                    or (review and any(row.get("defer_reason") != "ambiguous" for row in page["images"]))
                     or not all(re.fullmatch(IMAGE["pattern"], key) for key in keys)):
                 raise BatchError("Identificadores de fotos inesperados.")
             if not keys:
                 break
             if not after:
                 totals["álbumes"] += 1
-            await process_page(client, tagger, keys, options.apply, totals)
+            await process_page(client, tagger, keys, options.apply, totals, review=review)
             totals["examinadas"] += len(keys)
             if totals["examinadas"] // 500 > (totals["examinadas"] - len(keys)) // 500:
                 print(json.dumps(dict(totals), ensure_ascii=False), flush=True)
@@ -218,11 +226,13 @@ def main() -> int:
     parser.add_argument("--max-images", type=int, default=100, help="Fotos por ejecución: 1–100000.")
     parser.add_argument("--threads", type=int, default=3, help="Hilos de CPU por modelo: 1–16.")
     parser.add_argument("--cuda", action="store_true", help="Exige una GPU con ONNX Runtime y CUDA.")
+    parser.add_argument("--review-ambiguous", action="store_true",
+                        help="Contrasta dos vistas de cada foto aplazada por el clasificador local.")
     options = parser.parse_args()
     if (not 1 <= options.threads <= 16 or not 1 <= options.max_images <= 100000
             or options.album is not None and not handle(options.album)
             or options.year is not None and not 1 <= options.year <= 9999
-            or options.download and (options.apply or options.coverage)):
+            or options.download and (options.apply or options.coverage or options.review_ambiguous)):
         parser.error("")
     logging.disable(logging.CRITICAL)
     totals = Counter()

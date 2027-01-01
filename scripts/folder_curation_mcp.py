@@ -22,7 +22,7 @@ from chromantis.app.visual_preview import VisualPreview
 async def serve(
     curation: FolderCuration, albums: list[str] | None, output: Path, *,
     allow_apply: bool, max_proposals: int, visual_root: Path | None = None, allow_visual_apply: bool = False,
-    local_tagger: bool = False,
+    local_tagger: bool = False, review_ambiguous: bool = False,
 ) -> None:
     try:
         from mcp.server import Server
@@ -38,6 +38,7 @@ async def serve(
             raise ValueError("Keep the SQLite index and proposal directory outside the read-only archive.")
         visual = VisualCurationTools(
             curation.database, preview, albums, allow_apply=allow_visual_apply, local_tagger=local_tagger,
+            review_ambiguous=review_ambiguous,
         )
     tools = FolderCurationTools(
         curation, albums, output, allow_apply=allow_apply, max_proposals=max_proposals,
@@ -139,6 +140,10 @@ def main() -> None:
         "--local-tagger", action="store_true",
         help="Use the local classifier's provenance and fixed tag vocabulary. Requires --visual-root.",
     )
+    server.add_argument(
+        "--review-ambiguous", action="store_true",
+        help="Limit visual review to untouched automatic deferrals. Requires --local-tagger.",
+    )
     review = commands.add_parser("review")
     review.add_argument("--month-day-prefix", action="store_true",
                         help="Review proposals originally made with the MMDD prefix convention.")
@@ -162,12 +167,14 @@ def main() -> None:
                 raise ValueError("--allow-visual-apply requires --visual-root.")
             if args.local_tagger and args.visual_root is None:
                 raise ValueError("--local-tagger requires --visual-root.")
+            if args.review_ambiguous and not args.local_tagger:
+                raise ValueError("--review-ambiguous requires --local-tagger.")
             albums = read_scope(args.scope_file) if args.scope_file is not None else args.album
             asyncio.run(serve(
                 curation, albums, args.proposals,
                 allow_apply=args.allow_apply, max_proposals=args.max_proposals,
                 visual_root=args.visual_root, allow_visual_apply=args.allow_visual_apply,
-                local_tagger=args.local_tagger,
+                local_tagger=args.local_tagger, review_ambiguous=args.review_ambiguous,
             ))
             return
         if len(args.proposals) > MAX_ALBUMS:

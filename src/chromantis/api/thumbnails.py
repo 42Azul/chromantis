@@ -12,13 +12,11 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from threading import Lock
 
+from chromantis.app.visual_preview import SOURCE_BYTES, THUMBNAIL_EDGE, fits_preview
 from chromantis.source.adapters import ArchiveSource, LocalArchiveSource
 
 
 logger = logging.getLogger(__name__)
-SOURCE_BYTES = 32 * 1024 * 1024
-MAX_PIXELS = 30_000_000
-THUMBNAIL_EDGE = 480
 CACHE_NAME = re.compile(r"[0-9a-f]{64}\.jpg")
 MAX_ENTRIES = 2048
 
@@ -146,7 +144,7 @@ def build_thumbnail_cache(
     def render(content: bytes) -> bytes:
         try:
             with Image.open(BytesIO(content), formats=("JPEG", "PNG", "GIF", "WEBP")) as image:
-                if image.width * image.height > MAX_PIXELS:
+                if not fits_preview(image, THUMBNAIL_EDGE):
                     raise PreviewUnavailable("Image resolution exceeds the thumbnail limit.")
                 image.thumbnail((THUMBNAIL_EDGE, THUMBNAIL_EDGE))
                 upright = ImageOps.exif_transpose(image).convert("RGB")

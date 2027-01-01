@@ -37,7 +37,7 @@ from chromantis.search.photo_matches import VisualClassifier
 from chromantis.search.query_parser import split_recall
 from chromantis.search.service import SearchResult, SearchService
 
-FAMILY_CLASSIFIER = VisualClassifier.from_vocabulary(siglip.MODEL, siglip.VERSION, siglip.VOCABULARY)
+FAMILY_CLASSIFIER = VisualClassifier.from_vocabulary(siglip.MODEL, siglip.SEARCH_VERSIONS, siglip.VOCABULARY)
 
 
 @dataclass(frozen=True)
@@ -90,7 +90,7 @@ class ApplicationService:
         return self.search.include_enrichment
 
     def visual_tags(self, *, limit: int, offset: int, name: str = "") -> list[dict[str, object]]:
-        counts = self.search.visual_tag_counts(siglip.MODEL, siglip.VERSION)
+        counts = self.search.visual_tag_counts(FAMILY_CLASSIFIER)
         # Normalize the small, fixed vocabulary once per request, not every photo in SQLite.
         term = normalize_text(name)
         tags = sorted((tag for tag in siglip.VOCABULARY if tag in counts and term in normalize_text(tag)),
@@ -102,7 +102,7 @@ class ApplicationService:
         label = next((name for name in siglip.VOCABULARY if normalize_text(name) == term), None)
         if not label:
             return []
-        return self.search.search_visual_images(siglip.MODEL, siglip.VERSION, label, limit=limit, offset=offset)
+        return self.search.search_visual_images(FAMILY_CLASSIFIER, label, limit=limit, offset=offset)
 
     def search_folders(
         self, raw_query: str, limit: int = 10, *, place: str = "", date_from: str | None = None,

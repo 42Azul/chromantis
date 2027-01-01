@@ -14,17 +14,21 @@ from chromantis.search.words import filename_matches, variants, words
 @dataclass(frozen=True)
 class VisualClassifier:
     model: str
-    version: str
+    versions: tuple[str, ...]
     # Exact classifier labels, indexed by a normalized word of each label.
     labels: dict[str, tuple[str, ...]]
 
     @classmethod
-    def from_vocabulary(cls, model: str, version: str, vocabulary: frozenset[str]) -> VisualClassifier:
+    def from_vocabulary(cls, model: str, versions: tuple[str, ...], vocabulary: frozenset[str]) -> VisualClassifier:
         labels: dict[str, tuple[str, ...]] = {}
         for label in sorted(vocabulary):
             for word in words(normalize_text(label)):
                 labels[word] = (*labels.get(word, ()), label)
-        return cls(model, version, labels)
+        return cls(model, versions, labels)
+
+    @property
+    def sql_params(self) -> tuple[str, str]:
+        return self.model, json.dumps(self.versions)
 
 
 def _signals(
@@ -73,13 +77,13 @@ def _signals(
                 prefilter = " OR ".join("instr(e.searchable_text, ?)" for _ in needles)
                 fragments.append(
                     f"""SELECT e.image_id, {n}, 'visual' {current}
-                          AND e.model = ? AND e.version = ?
+                          AND e.model = ? AND e.version IN (SELECT value FROM json_each(?))
                           AND ({prefilter})
                           AND EXISTS (SELECT 1 FROM json_each(
                               CASE WHEN json_valid(e.object_tags_json) THEN e.object_tags_json ELSE '[]' END
                           ) v WHERE v.type = 'text' AND v.value IN (SELECT value FROM json_each(?)))"""
                 )
-                params.extend((classifier.model, classifier.version, *needles, json.dumps(sorted(labels))))
+                params.extend((*classifier.sql_params, *needles, json.dumps(sorted(labels))))
         else:
             # The existing private search also supports configured caption and OCR providers.
             connection.create_function(
