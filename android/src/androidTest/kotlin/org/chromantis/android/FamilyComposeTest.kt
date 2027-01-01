@@ -141,13 +141,15 @@ class FamilyComposeTest {
                 "https://fotos.example.org",
                 listOf(device),
                 listOf(grant),
+                grants = emptyList(),
+                privateEnrollment = true,
             )
         var revoked: OwnerGrant? = null
         compose.setContent {
             MaterialTheme(colorScheme = if (dark.value) darkPalette else lightPalette) {
                 Surface(Modifier.fillMaxSize()) {
                     Column(
-                        Modifier.padding(20.dp),
+                        Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
                         verticalArrangement =
                             androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
                     ) {
@@ -156,15 +158,104 @@ class FamilyComposeTest {
                 }
             }
         }
-        compose.onNodeWithText("Bea").assertIsDisplayed()
+        compose.onNodeWithText("Bea").performScrollTo().assertIsDisplayed()
         compose.waitForIdle()
         InstrumentationRegistry.getInstrumentation().uiAutomation.waitForIdle(100, 1500)
         capture("owner-light")
         compose.runOnIdle { dark.value = true }
-        compose.onNodeWithText("Tarde de playa", substring = true).assertIsDisplayed()
+        compose
+            .onNodeWithText("Tarde de playa", substring = true)
+            .performScrollTo()
+            .assertIsDisplayed()
         capture("owner-dark")
         compose.onAllNodesWithText("Revocar").onFirst().performClick()
         compose.runOnIdle { assertEquals(grant, revoked) }
+    }
+
+    @Test
+    fun ownerChoosesADeviceLimitAndChecksEarlierActivity() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dark = mutableStateOf(false)
+        val issued = mutableStateOf<Pair<String, Int>?>(null)
+        var cursor: Long? = null
+        val events =
+            listOf(
+                OwnerActivityEvent(
+                    6,
+                    "2026-12-30T10:20:00Z",
+                    "library_open",
+                    "denied",
+                    "device",
+                    1,
+                    3,
+                    null,
+                    null,
+                    null,
+                ),
+                OwnerActivityEvent(
+                    5,
+                    "2026-12-30T10:19:00Z",
+                    "device_revoke",
+                    "ok",
+                    "owner",
+                    1,
+                    3,
+                    null,
+                    "Móvil",
+                    null,
+                ),
+                OwnerActivityEvent(
+                    4,
+                    "2026-12-30T10:18:00Z",
+                    "album_open",
+                    "ok",
+                    "device",
+                    1,
+                    3,
+                    null,
+                    "Móvil",
+                    9,
+                ),
+            )
+        fun item(id: Int) = compose.onNodeWithText(context.getString(id))
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark.value) darkPalette else lightPalette) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(
+                        Modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+                        verticalArrangement =
+                            androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp),
+                    ) {
+                        if (issued.value == null) {
+                            LibraryGrantForm("https://biblioteca.example.org", false) { label, count
+                                ->
+                                issued.value = label to count
+                            }
+                        } else {
+                            OwnerActivity(OwnerActivityPage(events, 4), null, false) { cursor = it }
+                        }
+                    }
+                }
+            }
+        }
+        item(R.string.owner_library_create).assertIsNotEnabled()
+        item(R.string.owner_library_label).performTextInput("Bea")
+        item(R.string.owner_library_max_devices).performTextReplacement("11")
+        item(R.string.owner_library_create).assertIsNotEnabled()
+        item(R.string.owner_library_max_devices).performTextReplacement("2")
+        item(R.string.owner_library_create).performScrollTo().assertIsEnabled()
+        capture("grant-light")
+        compose.runOnIdle { dark.value = true }
+        capture("grant-dark")
+        item(R.string.owner_library_create).performClick()
+        compose.runOnIdle { assertEquals("Bea" to 2, issued.value) }
+        item(R.string.owner_activity).performScrollTo()
+        item(R.string.owner_activity_denied).assertIsDisplayed()
+        capture("activity-dark")
+        compose.runOnIdle { dark.value = false }
+        capture("activity-light")
+        item(R.string.owner_activity_older).performScrollTo().performClick()
+        compose.runOnIdle { assertEquals(4L, cursor) }
     }
 
     @Test
@@ -281,6 +372,27 @@ class FamilyComposeTest {
                     .isNotEmpty()
             }
         }
+        fun pinchAndPan(pager: String) {
+            val surface = compose.onNodeWithTag(pager)
+            surface.performTouchInput {
+                val distance = width * .10f
+                down(0, center - Offset(distance, 0f))
+                down(1, center + Offset(distance, 0f))
+                repeat(12) { step ->
+                    val delta = Offset(distance * (1f + (step + 1) / 10f), 0f)
+                    updatePointerTo(0, center - delta)
+                    updatePointerTo(1, center + delta)
+                    move()
+                }
+                up(0)
+                up(1)
+            }
+            compose.onNodeWithContentDescription(label(R.string.gallery_fit)).assertIsDisplayed()
+            surface.performTouchInput { swipeLeft() }
+            compose.onNodeWithContentDescription(label(R.string.gallery_fit)).assertIsDisplayed()
+            surface.performTouchInput { doubleClick() }
+            compose.onNodeWithContentDescription(label(R.string.gallery_zoom)).assertIsDisplayed()
+        }
         try {
             HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
             compose.setContent {
@@ -334,6 +446,26 @@ class FamilyComposeTest {
                 }
                 click(label(R.string.paste_access))
             }
+            paste(
+                JSONObject()
+                    .put("version", 2)
+                    .put("server", config.getString("ui_origin"))
+                    .put("grant", "a".repeat(43))
+                    .toString()
+            )
+            compose.onNodeWithText(label(R.string.registration_enter)).assertIsNotEnabled()
+            compose.onNodeWithText(label(R.string.registration_device)).performTextInput("Móvil")
+            compose
+                .onNodeWithText(label(R.string.registration_enter))
+                .performScrollTo()
+                .assertIsEnabled()
+            capture("registration-light")
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            capture("registration-dark")
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            click(label(R.string.registration_enter))
+            await(label(R.string.registration_rejected))
+            click(label(R.string.back))
             paste(config.getString("guest_link"))
             compose.onNodeWithText(label(R.string.guest_open)).assertIsDisplayed()
             compose.onNodeWithText(label(R.string.sign_in)).assertDoesNotExist()
@@ -353,6 +485,12 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             val first = context.getString(R.string.guest_photo, 1)
             compose.onNodeWithContentDescription(first).performClick()
+            await(label(R.string.guest_save))
+            pinchAndPan("guest-pager")
+            compose.onNodeWithTag("guest-pager").performTouchInput { swipeLeft() }
+            await(context.getString(R.string.guest_position, 2, 59))
+            compose.onNodeWithTag("guest-pager").performTouchInput { swipeRight() }
+            await(context.getString(R.string.guest_position, 1, 59))
             await(label(R.string.guest_save))
             compose.onNodeWithContentDescription(label(R.string.gallery_zoom)).performClick()
             compose.onNodeWithContentDescription(label(R.string.gallery_fit)).performClick()
@@ -594,12 +732,14 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("original-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            pinchAndPan("family-pager")
+            compose.onNodeWithText(visiblePhotos.first().title).assertIsDisplayed()
             compose.onNodeWithTag("family-pager").performTouchInput { swipeLeft() }
             await(visiblePhotos.last().title)
             await(label(R.string.save_original))
             compose.onNodeWithContentDescription(label(R.string.gallery_zoom)).performClick()
             compose.onNodeWithContentDescription(label(R.string.gallery_fit)).performClick()
-            compose.onNodeWithContentDescription(label(R.string.gallery_previous)).performClick()
+            compose.onNodeWithTag("family-pager").performTouchInput { swipeRight() }
             await(visiblePhotos.first().title)
             click(albumDisplayTitle(album.title))
             await(label(R.string.select_photos))
@@ -731,6 +871,36 @@ class FamilyComposeTest {
             capture("places-light")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             capture("places-dark")
+            click(label(R.string.place_map_view))
+            await(label(R.string.place_map_empty))
+            click(label(R.string.place_list_view))
+            val mapOwner = runBlocking { client.ownerClient("synthetic-owner-only") }
+            val originalPlace = runBlocking {
+                val old = client.mapPlaces().single { it.name == "Lago de Sanabria" }
+                mapOwner.createPlace(client, "Islote de prueba", PlacePin(10.0, -30.0))
+                val id = client.mapPlaces().single { it.name == "Islote de prueba" }.id
+                mapOwner.setAlbumPlace(client, album.path, id)
+                old
+            }
+            click(label(R.string.place_map_view))
+            await(label(R.string.place_choose_marker))
+            capture("map-dark")
+            click(label(R.string.place_choose_marker))
+            await("Islote de prueba")
+            click("Islote de prueba")
+            await(label(R.string.place_map_view_albums))
+            compose.runOnIdle { appearance.value = Appearance.LIGHT }
+            val viewAlbums = compose.onNodeWithText(label(R.string.place_map_view_albums))
+            viewAlbums.performScrollTo()
+            capture("map-light")
+            viewAlbums.performClick()
+            await(albumDisplayTitle(album.title))
+            runBlocking { mapOwner.setAlbumPlace(client, album.path, originalPlace.id) }
+            back()
+            await(label(R.string.place_list_view))
+            click(label(R.string.place_list_view))
+            compose.runOnIdle { appearance.value = Appearance.DARK }
+            awaitImage("place-cover:${beach.path}")
             val filter = compose.onNodeWithText(label(R.string.place_filter_name))
             filter.performTextInput("MALA")
             filter.performImeAction()

@@ -88,6 +88,7 @@ internal fun SettingsDialog(
     onClose: () -> Unit,
     onSignOut: () -> Unit,
     onIndex: () -> Unit,
+    familyApi: ChromantisApi,
 ) {
     AlertDialog(
         onDismissRequest = onClose,
@@ -113,7 +114,7 @@ internal fun SettingsDialog(
                     }
                 }
                 TextButton(onClick = onIndex) { Text(stringResource(R.string.index_title)) }
-                OwnerButton()
+                OwnerButton(familyApi = familyApi)
             }
         },
         dismissButton = {

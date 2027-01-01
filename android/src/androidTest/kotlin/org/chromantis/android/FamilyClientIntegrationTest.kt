@@ -21,6 +21,69 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class FamilyClientIntegrationTest {
     @Test
+    fun namedAccessUsesSeparateSessionsAndChecksEachRevocation() = withFixture { config, store ->
+        val origin = config.getString("origin")
+        val owner = ChromantisApi.privateOwner(origin, "synthetic-owner-only")
+        assertTrue(owner.ownerDashboard().privateEnrollment)
+        val registration = parseFamilySetup(owner.createLibraryGrant("Familia de prueba", 3).text)
+        assertTrue(registration is LibraryRegistration)
+        assertEquals(origin, registration.server)
+        val guest = ChromantisApi(registration.server)
+        val phone = guest.signIn(registration.code, "Móvil")
+        val tablet = guest.signIn(registration.code, "Tableta")
+        assertTrue(store.save(origin, tablet.secret!!))
+        assertTrue(phone.secret != tablet.secret)
+        val dashboard = owner.ownerDashboard()
+        val grant = dashboard.grants!!.single { it.label == "Familia de prueba" }
+        assertEquals(2, grant.activeDevices)
+        val device = dashboard.access.single { it.grantId == grant.id && it.label == "Móvil" }
+        assertTrue(phone.years().entries.isNotEmpty())
+        owner.revokeAccess(device)
+        expectStatus(401) { phone.years() }
+        expectStatus(401) { guest.signIn(registration.code, "Otro") }
+        val restored = ChromantisApi(origin, store.restore(origin))
+        val album = restored.albums("2024", 0).entries.single()
+        owner.createPlace(restored, "Lugar de prueba", null)
+        val place = owner.ownerPlaces(restored).single { it.name == "Lugar de prueba" }
+        assertEquals(null, place.pin)
+        val pin = PlacePin(-10.125, 3.25)
+        owner.updatePlacePin(restored, place.id, pin)
+        owner.setAlbumPlace(restored, album.path, place.id)
+        assertEquals(pin, restored.mapPlaces().single { it.id == place.id }.pin)
+        assertEquals(album.path, restored.albums("", 0, placeId = place.id).entries.single().path)
+        owner.setAlbumPlace(restored, album.path, null)
+        owner.updatePlacePin(restored, place.id, null)
+        assertTrue(restored.albums("", 0, placeId = place.id).entries.isEmpty())
+        owner.revokeLibraryGrant(grant.id)
+        expectStatus(401) { restored.years() }
+        val events = owner.ownerActivity().items.filter { it.grantId == grant.id }
+        assertTrue(events.any { it.action == "device_revoke" && it.deviceId == device.id })
+        assertTrue(events.any { it.action == "grant_revoke" })
+        assertTrue(events.any { it.outcome == "denied" && it.deviceId == device.id })
+    }
+
+    @Test
+    fun ownerDeliversOneAlbumToTwoGuestsAndRevokesTheSamePhoto() = withFixture { config, _ ->
+        val origin = config.getString("ui_origin")
+        val owner = ChromantisApi.privateOwner(origin, "synthetic-owner-only")
+        val album = owner.ownerAlbums("playa", 0).entries.single()
+        val publicOrigin = checkNotNull(owner.ownerDashboard().publicOrigin)
+        val delivery = owner.shareAlbum(album, "Grupo de prueba", 1, publicOrigin)
+        val link = GuestLink.parse(delivery.text)
+        val photo = link.page(0).photos.first()
+        assertEquals(640, link.photo(photo, false).width)
+        assertEquals(photo, GuestLink.parse(delivery.text).page(0).photos.first())
+        val active = owner.ownerDashboard().links.single { it.label == "Grupo de prueba" }
+        assertTrue(active.public)
+        owner.revokeAccess(active)
+        expectStatus(404) { link.page(0) }
+        expectStatus(404) { link.photo(photo, false) }
+        val privateLink = owner.shareAlbum(album, "Visita privada", 1, null)
+        assertTrue(privateLink.text.startsWith("$origin/share/private/#"))
+        owner.revokeAccess(owner.ownerDashboard().links.single { it.label == "Visita privada" })
+    }
+
+    @Test
     fun offlineAlbumCurationSurvivesSessionRestoreAndSignOutRevokesAccess() =
         withFixture { config, store ->
             val origin = config.getString("origin")

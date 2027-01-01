@@ -34,10 +34,14 @@ def main():
     signal.signal(signal.SIGTERM, interrupt)
     try:
         with ExitStack() as fixtures:
-            server, _, _, invite = fixtures.enter_context(open_fixture(args.cert, args.key, index_only=True))
+            guest_origin = 'https://10.0.2.2:8446'
+            server, _, _, invite = fixtures.enter_context(open_fixture(
+                args.cert, args.key, index_only=True, owner_origin='https://10.0.2.2:8443',
+            ))
             ui_server, ui_db, _, ui_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=8444, beach_photos=59, tagged_albums=True,
                 missing_preview=True, empty_scan_once=True, visual_tags=True,
+                owner_origin='https://10.0.2.2:8444', guest_origin=guest_origin,
             ))
             upstream, relay_db, relay_id, relay_invite = fixtures.enter_context(open_fixture(
                 args.cert, args.key, port=0, beach_photos=1, behind_local_proxy=True
@@ -63,7 +67,6 @@ def main():
 
             tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
             tls.load_cert_chain(args.cert, args.key)
-            guest_origin = 'https://10.0.2.2:8446'
             with repository.write_transaction() as connection:
                 _, guest_key = AlbumShareStore(connection, 103).create(
                     '2024/2024-07-01_playa', 1, 'Visita de prueba', public=True,

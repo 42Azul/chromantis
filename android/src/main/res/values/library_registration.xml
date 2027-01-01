@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="owner_enrollment_disabled">Para dar acceso por persona, actualiza el servidor y configura su dirección HTTPS privada.</string>
+    <string name="registration_confirm">Este acceso es para la biblioteca completa. Conéctate por Tailscale y continúa si reconoces la dirección privada.</string>
+    <string name="registration_device">Nombre de este dispositivo</string>
+    <string name="registration_device_help">Así lo verá el propietario. Por ejemplo: Móvil de Ana.</string>
+    <string name="registration_enter">Registrar dispositivo</string>
+    <string name="registration_rejected">No se pudo registrar el dispositivo. El acceso puede haber caducado, estar cerrado o haber alcanzado su límite. Pide al propietario que lo revise.</string>
+    <string name="registration_private_required">El registro requiere la red privada. Conéctate por Tailscale y verifica la dirección con el propietario.</string>
+    <string name="registration_connection_failed">Se interrumpió la conexión. El registro podría haberse completado. Si no puedes entrar, pide al propietario que revise tus dispositivos.</string>
+</resources>

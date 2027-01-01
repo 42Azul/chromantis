@@ -19,7 +19,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -80,12 +79,17 @@ internal fun GuestAlbum(link: GuestLink, onClose: () -> Unit) {
         return
     }
     if (index != null) {
-        val pager = rememberPagerState(initialPage = index) { photos.size }
+        val pager =
+            rememberPagerState(initialPage = index) { photos.size + if (next == null) 0 else 1 }
         val current = pager.settledPage
-        var zoom by remember(current) { mutableFloatStateOf(1f) }
+        val zoom = remember(current) { PhotoZoomState() }
         var saving by remember(current) { mutableStateOf(false) }
         val canNavigate = !pager.isScrollInProgress && !saving
         LaunchedEffect(current) { if (current >= photos.lastIndex - 1 && !failed) more() }
+        fun go(page: Int) {
+            zoom.reset()
+            scope.launch { pager.animateScrollToPage(page) }
+        }
         fun backToGrid() {
             open = null
             grid.requestScrollToItem(current)
@@ -95,42 +99,41 @@ internal fun GuestAlbum(link: GuestLink, onClose: () -> Unit) {
             GuestHeading(stringResource(R.string.guest_position, current + 1, total), ::backToGrid)
             HorizontalPager(
                 pager,
-                Modifier.fillMaxWidth().weight(1f),
-                userScrollEnabled = zoom <= 1f && !saving,
+                Modifier.fillMaxWidth().weight(1f).testTag("guest-pager"),
+                userScrollEnabled = !zoom.isZoomed && !saving,
             ) { page ->
-                GuestPhoto(
-                    link,
-                    photos[page],
-                    page,
-                    onDenied = { revoked = true },
-                    zoom = if (page == current) zoom else 1f,
-                    onZoom = { if (page == current) zoom = it },
-                    active = page == current && !pager.isScrollInProgress,
-                    onSaving = { saving = it },
-                )
+                val photo = photos.getOrNull(page)
+                if (photo == null) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        if (failed)
+                            TextButton(onClick = ::more) { Text(stringResource(R.string.retry)) }
+                        else CircularProgressIndicator()
+                    }
+                } else {
+                    GuestPhoto(
+                        link,
+                        photo,
+                        page,
+                        onDenied = { revoked = true },
+                        zoom = if (page == current) zoom else null,
+                        active = page == current && canNavigate,
+                        onSaving = { saving = it },
+                    )
+                }
             }
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TextButton(
-                    onClick = { scope.launch { pager.animateScrollToPage(current - 1) } },
-                    enabled = canNavigate && current > 0,
-                ) {
+                TextButton(onClick = { go(current - 1) }, enabled = canNavigate && current > 0) {
                     Text(stringResource(R.string.previous))
                 }
-                if (current == photos.lastIndex && next != null) {
-                    TextButton(onClick = ::more, enabled = !loading) {
-                        Text(stringResource(if (failed) R.string.retry else R.string.loading))
-                    }
-                } else {
-                    TextButton(
-                        onClick = { scope.launch { pager.animateScrollToPage(current + 1) } },
-                        enabled = canNavigate && current < photos.lastIndex,
-                    ) {
-                        Text(stringResource(R.string.next))
-                    }
+                TextButton(
+                    onClick = { go(current + 1) },
+                    enabled = canNavigate && current < pager.pageCount - 1,
+                ) {
+                    Text(stringResource(R.string.next))
                 }
             }
         }
@@ -242,8 +245,7 @@ private fun GuestPhoto(
     id: String,
     position: Int,
     onDenied: () -> Unit,
-    zoom: Float,
-    onZoom: (Float) -> Unit,
+    zoom: PhotoZoomState?,
     active: Boolean,
     onSaving: (Boolean) -> Unit,
 ) {
@@ -269,16 +271,20 @@ private fun GuestPhoto(
             }
             photo == null -> CircularProgressIndicator()
             else -> {
-                Box(Modifier.fillMaxWidth().weight(1f).clipToBounds()) {
-                    ZoomablePhoto(
-                        photo,
-                        stringResource(R.string.guest_photo, position + 1),
-                        zoom,
-                        onZoom,
-                    )
+                val label = stringResource(R.string.guest_photo, position + 1)
+                Box(Modifier.fillMaxWidth().weight(1f)) {
+                    if (zoom != null) ZoomablePhoto(photo, label, zoom, active)
+                    else
+                        Image(
+                            photo.asImageBitmap(),
+                            label,
+                            Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit,
+                        )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    PhotoZoomControl(zoom, active, onZoom)
+                    if (zoom != null) PhotoZoomControl(zoom, active)
+                    else Spacer(Modifier.size(48.dp))
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         val context = LocalContext.current
                         val scope = rememberCoroutineScope()

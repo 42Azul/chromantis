@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
@@ -14,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,27 +31,35 @@ import kotlinx.coroutines.launch
 
 private enum class OwnerPage {
     HOME,
+    LIBRARY,
     INVITE,
     ALBUM,
+    PLACES,
+    ACTIVITY,
     REVOKE,
+    REVOKE_LIBRARY,
     SCAN,
     DELIVER,
 }
 
-private class OwnerResult(val payload: OwnerDelivery, val publicAlbum: Boolean)
+private class OwnerResult(val payload: OwnerDelivery, val publicAlbum: Boolean, val album: Entry?)
 
 @Composable
-internal fun OwnerAlbumButton(album: Entry) {
+internal fun OwnerAlbumButton(album: Entry, familyApi: ChromantisApi) {
     // Hide the shortcut until this phone has successfully opened the owner panel.
     // The preference only controls its visibility. Every action still needs a fresh login.
     val context = LocalContext.current
-    if (context.getSharedPreferences("private_owner", Context.MODE_PRIVATE).contains("origin")) {
-        OwnerButton(album)
+    if (
+        context
+            .getSharedPreferences("private_owner", Context.MODE_PRIVATE)
+            .getString("origin", null) == familyApi.origin
+    ) {
+        OwnerButton(album, familyApi)
     }
 }
 
 @Composable
-internal fun OwnerButton(album: Entry? = null) {
+internal fun OwnerButton(album: Entry? = null, familyApi: ChromantisApi? = null) {
     var open by remember { mutableStateOf(false) }
     TextButton(onClick = { open = true }) {
         Text(
@@ -74,13 +84,13 @@ internal fun OwnerButton(album: Entry? = null) {
                     decorFitsSystemWindows = false,
                 ),
         ) {
-            Surface(Modifier.fillMaxSize()) { OwnerPanel(album) { open = false } }
+            Surface(Modifier.fillMaxSize()) { OwnerPanel(album, familyApi) { open = false } }
         }
     }
 }
 
 @Composable
-internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
+internal fun OwnerPanel(initialAlbum: Entry?, familyApi: ChromantisApi? = null, close: () -> Unit) {
     val context = LocalContext.current
     // The address is entered by the owner. Never take it from an imported family invitation.
     val settings = remember { context.getSharedPreferences("private_owner", Context.MODE_PRIVATE) }
@@ -90,6 +100,9 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
     var page by remember { mutableStateOf(OwnerPage.HOME) }
     var delivery by remember { mutableStateOf<OwnerResult?>(null) }
     var revoking by remember { mutableStateOf<OwnerGrant?>(null) }
+    var revokingLibrary by remember { mutableStateOf<OwnerLibraryGrant?>(null) }
+    var activity by remember { mutableStateOf<OwnerActivityPage?>(null) }
+    var activityBefore by remember { mutableStateOf<Long?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
     var feedback by remember { mutableStateOf<Int?>(null) }
@@ -97,6 +110,12 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
     val scroll = rememberScrollState()
     fun show(next: OwnerPage) {
         if (next != OwnerPage.DELIVER) delivery = null
+        if (next != OwnerPage.REVOKE) revoking = null
+        if (next != OwnerPage.REVOKE_LIBRARY) revokingLibrary = null
+        if (next != OwnerPage.ACTIVITY) {
+            activity = null
+            activityBefore = null
+        }
         page = next
         error = null
         feedback = null
@@ -124,6 +143,8 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
                                 R.string.invalid_address
                             failure.hasStatus(409) && page == OwnerPage.SCAN ->
                                 R.string.index_already_running
+                            failure.hasStatus(404) && page == OwnerPage.ACTIVITY ->
+                                R.string.owner_activity_unavailable
                             write -> R.string.owner_uncertain
                             failure.hasStatus(404) -> R.string.owner_unavailable
                             else -> errorLabel(failure)
@@ -137,10 +158,22 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
         show(OwnerPage.HOME)
         client?.let { api -> runRequest { data = api.ownerDashboard() } }
     }
-    fun deliver(publicAlbum: Boolean = false, create: suspend () -> OwnerDelivery) {
+    fun deliver(
+        publicAlbum: Boolean = false,
+        album: Entry? = null,
+        create: suspend () -> OwnerDelivery,
+    ) {
         runRequest(write = true) {
-            delivery = OwnerResult(create(), publicAlbum)
+            delivery = OwnerResult(create(), publicAlbum, album)
             show(OwnerPage.DELIVER)
+        }
+    }
+    fun revoke(api: ChromantisApi, remove: suspend () -> Unit) {
+        runRequest(write = true) {
+            remove()
+            show(OwnerPage.HOME)
+            feedback = R.string.owner_revoked
+            data = api.ownerDashboard()
         }
     }
     val api = client
@@ -174,15 +207,23 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
             if (api == null || dashboard == null) {
                 OwnerSignIn(address, { address = it }, busy) { token ->
                     runRequest {
-                        val owner = ChromantisApi(address, adminToken = token)
+                        val owner = ChromantisApi.privateOwner(address, token)
                         val loaded = owner.ownerDashboard()
                         settings.edit().putString("origin", owner.origin).apply()
                         client = owner
                         data = loaded
-                        if (initialAlbum != null) show(OwnerPage.ALBUM)
+                        if (initialAlbum != null && familyApi?.origin == owner.origin)
+                            show(OwnerPage.ALBUM)
                     }
                 }
-            } else
+            } else {
+                fun loadActivity(before: Long?) {
+                    runRequest {
+                        activity = api.ownerActivity(before)
+                        activityBefore = before
+                        scroll.scrollTo(0)
+                    }
+                }
                 when (page) {
                     OwnerPage.HOME ->
                         OwnerOverview(
@@ -196,21 +237,45 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
                                 revoking = it
                                 show(OwnerPage.REVOKE)
                             },
+                            onLibrary = { show(OwnerPage.LIBRARY) },
+                            onPlaces = { show(OwnerPage.PLACES) },
+                            onRevokeLibrary = {
+                                revokingLibrary = it
+                                show(OwnerPage.REVOKE_LIBRARY)
+                            },
+                            onActivity = {
+                                show(OwnerPage.ACTIVITY)
+                                loadActivity(null)
+                            },
                         )
+                    OwnerPage.LIBRARY ->
+                        LibraryGrantForm(api.origin, busy) { label, maxDevices ->
+                            deliver { api.createLibraryGrant(label, maxDevices) }
+                        }
                     OwnerPage.INVITE ->
                         InviteDevice(api.origin, busy) { label, origin ->
                             deliver { api.inviteDevice(label, origin) }
                         }
                     OwnerPage.ALBUM ->
-                        ShareAlbumForm(api, initialAlbum, dashboard, busy) {
-                            album,
-                            label,
-                            days,
-                            publicOrigin ->
-                            deliver(publicAlbum = publicOrigin != null) {
+                        ShareAlbumForm(
+                            api,
+                            initialAlbum?.takeIf { familyApi?.origin == api.origin },
+                            dashboard,
+                            busy,
+                        ) { album, label, days, publicOrigin ->
+                            deliver(publicAlbum = publicOrigin != null, album = album) {
                                 api.shareAlbum(album, label, days, publicOrigin)
                             }
                         }
+                    OwnerPage.PLACES ->
+                        OwnerPlaces(api, familyApi) {
+                            client = null
+                            data = null
+                            show(OwnerPage.HOME)
+                            error = R.string.owner_denied
+                        }
+                    OwnerPage.ACTIVITY ->
+                        OwnerActivity(activity, activityBefore, busy, ::loadActivity)
                     OwnerPage.DELIVER -> Delivery(requireNotNull(delivery), ::home)
                     OwnerPage.SCAN -> {
                         OwnerTitle(stringResource(R.string.index_start))
@@ -232,29 +297,57 @@ internal fun OwnerPanel(initialAlbum: Entry?, close: () -> Unit) {
                     OwnerPage.REVOKE -> {
                         val grant = requireNotNull(revoking)
                         val label = grant.label.ifBlank { stringResource(R.string.owner_legacy) }
-                        OwnerTitle(stringResource(R.string.owner_confirm_revoke, label))
+                        val device = grant.kind == GrantKind.DEVICE
+                        val title =
+                            if (device) R.string.owner_confirm_revoke_device
+                            else R.string.owner_confirm_revoke
+                        OwnerTitle(stringResource(title, label))
                         grant.album?.let { Text(it) }
-                        Text(stringResource(R.string.owner_revoke_help))
-                        Button(
-                            enabled = !busy,
-                            colors =
-                                ButtonDefaults.buttonColors(
-                                    containerColor = MaterialTheme.colorScheme.error
-                                ),
-                            onClick = {
-                                runRequest(write = true) {
-                                    api.revokeAccess(grant)
-                                    show(OwnerPage.HOME)
-                                    feedback = R.string.owner_revoked
-                                    data = api.ownerDashboard()
+                        grant.grantLabel?.let {
+                            Text(stringResource(R.string.owner_device_grant, it))
+                        }
+                        Text(
+                            stringResource(
+                                when {
+                                    grant.grantId != null ->
+                                        R.string.owner_revoke_granted_device_help
+                                    grant.kind == GrantKind.INVITATION ->
+                                        R.string.owner_revoke_invite_help
+                                    else -> R.string.owner_revoke_help
                                 }
-                            },
+                            )
+                        )
+                        RevokeButton(
+                            busy,
+                            if (device) R.string.owner_revoke_device else R.string.owner_revoke,
                         ) {
-                            Text(stringResource(R.string.owner_revoke))
+                            revoke(api) { api.revokeAccess(grant) }
+                        }
+                    }
+                    OwnerPage.REVOKE_LIBRARY -> {
+                        val grant = requireNotNull(revokingLibrary)
+                        OwnerTitle(
+                            stringResource(R.string.owner_confirm_revoke_library, grant.label)
+                        )
+                        Text(stringResource(R.string.owner_revoke_library_help))
+                        RevokeButton(busy, R.string.owner_revoke_library) {
+                            revoke(api) { api.revokeLibraryGrant(grant.id) }
                         }
                     }
                 }
+            }
         }
+    }
+}
+
+@Composable
+private fun RevokeButton(busy: Boolean, label: Int = R.string.owner_revoke, revoke: () -> Unit) {
+    Button(
+        enabled = !busy,
+        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
+        onClick = revoke,
+    ) {
+        Text(stringResource(label))
     }
 }
 
@@ -276,6 +369,7 @@ private fun OwnerSignIn(
     connect: (String) -> Unit,
 ) {
     var token by remember { mutableStateOf("") }
+    var confirmed by remember(address) { mutableStateOf(false) }
     OwnerTitle(stringResource(R.string.owner_vpn_only))
     Text(stringResource(R.string.owner_help))
     OutlinedTextField(
@@ -299,12 +393,26 @@ private fun OwnerSignIn(
             KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
     )
     Text(stringResource(R.string.owner_ephemeral), style = MaterialTheme.typography.bodyMedium)
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+            confirmed,
+            enabled = !busy,
+            role = Role.Checkbox,
+        ) {
+            confirmed = it
+        },
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Checkbox(checked = confirmed, onCheckedChange = null, enabled = !busy)
+        Text(stringResource(R.string.owner_confirm_private_origin))
+    }
     Button(
         onClick = {
             connect(token.trim())
             token = ""
         },
-        enabled = !busy && address.isNotBlank() && token.isNotBlank(),
+        enabled = !busy && confirmed && address.isNotBlank() && token.isNotBlank(),
     ) {
         Text(stringResource(R.string.admin_connect))
     }
@@ -319,6 +427,10 @@ internal fun OwnerOverview(
     onLink: () -> Unit,
     onScan: () -> Unit,
     onRevoke: (OwnerGrant) -> Unit,
+    onLibrary: () -> Unit = {},
+    onRevokeLibrary: (OwnerLibraryGrant) -> Unit = {},
+    onActivity: () -> Unit = {},
+    onPlaces: () -> Unit = {},
 ) {
     OwnerTitle(stringResource(R.string.owner_health))
     Text(
@@ -346,7 +458,11 @@ internal fun OwnerOverview(
             Text(stringResource(R.string.index_start))
         }
     }
+    OutlinedButton(onClick = onPlaces, enabled = !busy) {
+        Text(stringResource(R.string.owner_places))
+    }
     OwnerTitle(stringResource(R.string.owner_links))
+    Text(stringResource(R.string.owner_link_scope), style = MaterialTheme.typography.bodyMedium)
     Text(
         dashboard.publicOrigin?.let { stringResource(R.string.owner_link_browser_address, it) }
             ?: stringResource(R.string.owner_no_public),
@@ -354,11 +470,62 @@ internal fun OwnerOverview(
     )
     Button(onClick = onLink, enabled = !busy) { Text(stringResource(R.string.owner_create_link)) }
     GrantList(dashboard.links, busy, onRevoke)
-    OwnerTitle(stringResource(R.string.owner_access))
-    OutlinedButton(onClick = onInvite, enabled = !busy) {
-        Text(stringResource(R.string.owner_invite))
+    OwnerTitle(stringResource(R.string.owner_library))
+    Text(stringResource(R.string.owner_library_scope), style = MaterialTheme.typography.bodyMedium)
+    if (dashboard.privateEnrollment) {
+        Button(onClick = onLibrary, enabled = !busy) {
+            Text(stringResource(R.string.owner_library_create))
+        }
+    } else {
+        Text(stringResource(R.string.owner_enrollment_disabled))
     }
+    TextButton(onClick = onInvite, enabled = !busy) { Text(stringResource(R.string.owner_invite)) }
+    OutlinedButton(onClick = onActivity, enabled = !busy) {
+        Text(stringResource(R.string.owner_activity))
+    }
+    dashboard.grants.orEmpty().forEach { grant -> LibraryGrantCard(grant, busy, onRevokeLibrary) }
+    OwnerTitle(stringResource(R.string.owner_access))
     GrantList(dashboard.access, busy, onRevoke)
+}
+
+@Composable
+private fun LibraryGrantCard(
+    grant: OwnerLibraryGrant,
+    busy: Boolean,
+    onRevoke: (OwnerLibraryGrant) -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            Text(grant.label, style = MaterialTheme.typography.titleMedium)
+            Text(
+                if (grant.enrollmentOpen)
+                    stringResource(R.string.owner_library_open_until, indexDate(grant.expiresAt))
+                else stringResource(R.string.owner_library_closed),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                stringResource(
+                    R.string.owner_library_device_count,
+                    grant.issuedDevices,
+                    grant.maxDevices,
+                    grant.activeDevices,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            TextButton(onClick = { onRevoke(grant) }, enabled = !busy) {
+                Text(
+                    stringResource(R.string.owner_revoke_library),
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+    }
 }
 
 @Composable
@@ -382,7 +549,10 @@ private fun GrantList(grants: List<OwnerGrant>, busy: Boolean, onRevoke: (OwnerG
                     )
                     TextButton(onClick = { onRevoke(grant) }, enabled = !busy) {
                         Text(
-                            stringResource(R.string.owner_revoke),
+                            stringResource(
+                                if (grant.kind == GrantKind.DEVICE) R.string.owner_revoke_device
+                                else R.string.owner_revoke
+                            ),
                             color = MaterialTheme.colorScheme.error,
                         )
                     }
@@ -395,6 +565,7 @@ private fun GrantList(grants: List<OwnerGrant>, busy: Boolean, onRevoke: (OwnerG
                         )
                     Text("$it · $access")
                 }
+                grant.grantLabel?.let { Text(stringResource(R.string.owner_device_grant, it)) }
                 val activity =
                     when {
                         grant.kind == GrantKind.INVITATION -> stringResource(R.string.owner_waiting)
@@ -408,7 +579,11 @@ private fun GrantList(grants: List<OwnerGrant>, busy: Boolean, onRevoke: (OwnerG
                     }
                 Text(activity, style = MaterialTheme.typography.bodyMedium)
                 Text(
-                    stringResource(R.string.owner_until, indexDate(grant.expiresAt)),
+                    stringResource(
+                        if (grant.kind == GrantKind.DEVICE) R.string.owner_device_until
+                        else R.string.owner_until,
+                        indexDate(grant.expiresAt),
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                 )
             }
@@ -422,19 +597,25 @@ private fun Delivery(delivery: OwnerResult, done: () -> Unit) {
     val result = delivery.payload
     val title =
         when {
+            result.registration -> R.string.owner_library_ready
             result.invitation -> R.string.owner_invite_ready
             delivery.publicAlbum -> R.string.owner_link_browser_ready
             else -> R.string.owner_link_private_ready
         }
     OwnerTitle(stringResource(title))
-    Text(stringResource(R.string.owner_until, indexDate(result.expiresAt)))
-    if (!result.invitation) {
-        Text(
-            stringResource(
-                if (delivery.publicAlbum) R.string.owner_link_browser_delivery
-                else R.string.owner_link_private_requirement
-            )
-        )
+    result.label?.let { Text(stringResource(R.string.owner_delivery_label, it)) }
+    delivery.album?.let { Text(albumDisplayTitle(it.title)) }
+    val expiry =
+        if (result.registration) R.string.owner_library_open_until else R.string.owner_until
+    Text(stringResource(expiry, indexDate(result.expiresAt)))
+    when {
+        result.registration -> {
+            Text(stringResource(R.string.owner_library_registration_delivery))
+            Text(stringResource(R.string.owner_library_forwarding))
+        }
+        result.invitation -> Text(stringResource(R.string.owner_invite_help))
+        delivery.publicAlbum -> Text(stringResource(R.string.owner_link_browser_delivery))
+        else -> Text(stringResource(R.string.owner_link_private_details))
     }
     Text(stringResource(R.string.owner_deliver))
     SelectionContainer { Text(result.text, style = MaterialTheme.typography.bodyMedium) }
@@ -449,7 +630,8 @@ private fun Delivery(delivery: OwnerResult, done: () -> Unit) {
     ) {
         Text(
             stringResource(
-                if (result.invitation) R.string.share_original else R.string.owner_link_share
+                if (result.invitation || result.registration) R.string.owner_share_code
+                else R.string.owner_link_share
             )
         )
     }

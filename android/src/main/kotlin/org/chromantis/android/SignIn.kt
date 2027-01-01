@@ -35,7 +35,7 @@ private sealed interface AccessStep {
 
     class Paste(val warning: Int? = null) : AccessStep
 
-    class Family(val invitation: PairingInvitation? = null) : AccessStep
+    class Family(val setup: FamilySetup? = null) : AccessStep
 
     class ConfirmAlbum(val link: GuestLink) : AccessStep
 
@@ -54,7 +54,7 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
         step =
             try {
                 when {
-                    text.startsWith("{") -> AccessStep.Family(parsePairingInvitation(text))
+                    text.startsWith("{") -> AccessStep.Family(parseFamilySetup(text))
                     text.isBlank() -> AccessStep.Paste(R.string.empty_clipboard)
                     else -> AccessStep.ConfirmAlbum(GuestLink.parse(text))
                 }
@@ -150,8 +150,7 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
                         )
                         AccessAction(R.string.apply_pairing, input.isNotBlank()) { review(input) }
                     }
-                    is AccessStep.Family ->
-                        FamilyAccess(address, current.invitation, onConnected, home)
+                    is AccessStep.Family -> FamilyAccess(address, current.setup, onConnected, home)
                     is AccessStep.ConfirmAlbum -> {
                         AccessTitle(R.string.guest_title)
                         AccessHint(R.string.guest_confirm)
@@ -171,18 +170,25 @@ internal fun SignIn(address: String, expired: Boolean, onConnected: (ChromantisA
 @Composable
 private fun FamilyAccess(
     address: String,
-    invitation: PairingInvitation?,
+    setup: FamilySetup?,
     onConnected: (ChromantisApi) -> Unit,
     onBack: () -> Unit,
 ) {
-    var origin by remember { mutableStateOf(invitation?.server ?: address) }
-    var code by remember { mutableStateOf(invitation?.invitation.orEmpty()) }
+    val registration = setup is LibraryRegistration
+    var origin by remember { mutableStateOf(setup?.server ?: address) }
+    var code by remember { mutableStateOf(setup?.code.orEmpty()) }
+    var deviceLabel by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
     var checking by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<Int?>(null) }
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val canEnter = !busy && !checking && origin.isNotBlank() && code.isNotBlank()
+    val canEnter =
+        !busy &&
+            !checking &&
+            origin.isNotBlank() &&
+            code.isNotBlank() &&
+            (!registration || validAccessLabel(deviceLabel))
     BackHandler(enabled = busy) {}
 
     fun submit(checkOnly: Boolean) {
@@ -218,11 +224,22 @@ private fun FamilyAccess(
         } else {
             busy = true
             scope.launch {
-                attempt { api.signIn(code.trim()) }
+                attempt { api.signIn(code.trim(), deviceLabel.takeIf { registration }) }
                     .fold(
                         onSuccess = onConnected,
                         onFailure = {
-                            message = signInErrorLabel(it)
+                            message =
+                                when {
+                                    registration && (it.hasStatus(401) || it.hasStatus(409)) ->
+                                        R.string.registration_rejected
+                                    registration && it.hasStatus(403) ->
+                                        R.string.registration_private_required
+                                    registration &&
+                                        signInErrorLabel(it) ==
+                                            R.string.sign_in_connection_failed ->
+                                        R.string.registration_connection_failed
+                                    else -> signInErrorLabel(it)
+                                }
                             busy = false
                         },
                     )
@@ -230,10 +247,29 @@ private fun FamilyAccess(
         }
     }
 
-    AccessTitle(R.string.family_invitation)
-    if (invitation != null) {
-        AccessHint(R.string.family_confirm)
-        AccessOrigin(invitation.server)
+    AccessTitle(if (registration) R.string.owner_library else R.string.family_invitation)
+    if (setup != null) {
+        AccessHint(if (registration) R.string.registration_confirm else R.string.family_confirm)
+        AccessOrigin(setup.server)
+        if (registration) {
+            OutlinedTextField(
+                value = deviceLabel,
+                onValueChange = {
+                    if (it.codePointCount(0, it.length) <= 80) {
+                        deviceLabel = it
+                        message = null
+                    }
+                },
+                label = { Text(stringResource(R.string.registration_device)) },
+                supportingText = { Text(stringResource(R.string.registration_device_help)) },
+                isError = deviceLabel.isNotEmpty() && !validAccessLabel(deviceLabel),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit(false) }),
+                singleLine = true,
+                enabled = !busy && !checking,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
     } else {
         AccessHint(R.string.code_help)
         OutlinedTextField(
@@ -267,8 +303,14 @@ private fun FamilyAccess(
         )
     }
     message?.let { AccessNotice(it) }
-    AccessAction(if (busy) R.string.connecting else R.string.sign_in, canEnter) { submit(false) }
-    if (invitation == null || message != null || checking) {
+    val action =
+        when {
+            busy -> R.string.connecting
+            registration -> R.string.registration_enter
+            else -> R.string.sign_in
+        }
+    AccessAction(action, canEnter) { submit(false) }
+    if (setup == null || message != null || checking) {
         TextButton(
             onClick = { submit(true) },
             enabled = !busy && !checking && origin.isNotBlank(),

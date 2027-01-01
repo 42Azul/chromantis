@@ -2,7 +2,7 @@
 <resources>
     <string name="app_name">Chromantis</string>
     <string name="connect_title">Abre tus fotos</string>
-    <string name="connect_intro">Copia el enlace del álbum o la invitación que te enviaron.</string>
+    <string name="connect_intro">Copia el enlace del álbum o el acceso a la biblioteca que te enviaron.</string>
     <string name="paste_access">Pegar y continuar</string>
     <string name="more_access">Otras opciones</string>
     <string name="enter_access">Pegar como texto</string>
@@ -292,8 +292,8 @@
     <string name="index_view_status">Ver estado</string>
     <string name="server_unreachable">No se puede conectar con el servidor. Comprueba la conexión y, si usas una red privada, que esté disponible. Después pulsa Reintentar; no necesitas volver a vincular la app.</string>
     <string name="server_temporarily_unavailable">El servidor no está disponible por el momento. Vuelve a intentarlo en unos instantes.</string>
-    <string name="pairing_input">Enlace o invitación</string>
+    <string name="pairing_input">Enlace o código de acceso</string>
     <string name="apply_pairing">Continuar</string>
-    <string name="invalid_pairing">No reconocemos este acceso. Copia el enlace completo o la invitación familiar y vuelve a pegarlo.</string>
+    <string name="invalid_pairing">No reconocemos este acceso. Copia el enlace o el mensaje de acceso completo y vuelve a pegarlo.</string>
     <string name="sign_in_connection_failed">Se cortó la conexión. Prueba a entrar otra vez. Si el código ya se usó, pide otra invitación.</string>
 </resources>

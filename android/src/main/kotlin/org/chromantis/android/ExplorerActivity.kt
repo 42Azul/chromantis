@@ -336,9 +336,11 @@ internal fun Explorer(
         galleryStartOffset = 0
         pages = pages + Page(Level.PHOTOS, entry.title, entry.path)
     }
-    fun openPlace(place: PlaceEntry) {
-        pages = pages + Page(Level.PLACE_ALBUMS, place.name, place.placeId?.toString())
+    fun openPlaceAlbums(name: String, placeId: Long?) {
+        pages = pages + Page(Level.PLACE_ALBUMS, name, placeId?.toString())
     }
+
+    fun openPlace(place: PlaceEntry) = openPlaceAlbums(place.name, place.placeId)
     fun openPhoto(photo: Page, grid: EntryPage) {
         lastGridPage = grid
         pages = pages + photo
@@ -417,6 +419,7 @@ internal fun Explorer(
             SettingsDialog(
                 appearance,
                 onAppearance,
+                familyApi = api,
                 onClose = { showSettings = false },
                 onIndex = {
                     showSettings = false
@@ -445,7 +448,7 @@ internal fun Explorer(
                 savedScreens.SaveableStateProvider(screenKey) {
                     when (page.level) {
                         Level.INDEX -> IndexStatusScreen(api, expire)
-                        Level.PLACES -> PlaceDirectory(api, expire, ::openPlace)
+                        Level.PLACES -> PlaceDirectory(api, expire, ::openPlaceAlbums)
                         Level.PLACE_ALBUMS ->
                             EntryScreen(
                                 load = { offset ->
@@ -655,7 +658,7 @@ internal fun Explorer(
                                     if (browsingFromSearch) null
                                     else
                                         ({ pages = pages + Page(Level.REVIEW, reviewTitle, path) }),
-                                galleryActions = { OwnerAlbumButton(Entry(page.title, path)) },
+                                galleryActions = { OwnerAlbumButton(Entry(page.title, path), api) },
                             )
                         }
                         Level.ORIGINAL -> {

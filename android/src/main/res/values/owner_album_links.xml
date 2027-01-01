@@ -1,12 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="owner_link_access_question">¿Cómo abrirán el álbum?</string>
+    <string name="owner_link_scope">Comparte solo las fotos de un álbum con varias personas. El mismo enlace se puede abrir varias veces, también desde WhatsApp, mientras siga activo.</string>
     <string name="owner_link_browser">Navegador sin VPN</string>
     <string name="owner_link_browser_requirement">Sin Tailscale, sin instalar la app y sin iniciar sesión.</string>
     <string name="owner_link_private_network">Solo red privada</string>
     <string name="owner_link_private_requirement">Requiere Tailscale u otro acceso a tu red privada.</string>
     <string name="owner_link_browser_unavailable">Para abrir el enlace se necesita Tailscale u otro acceso a tu red privada. Los enlaces sin VPN aún no están configurados.</string>
-    <string name="owner_link_browser_details">Cualquiera con el enlace puede ver el título y las fotos del álbum y guardar copias sin metadatos de cámara. Si se reenvía, da el mismo acceso hasta que caduque.</string>
+    <string name="owner_link_browser_details">Cualquiera con el enlace puede volver a abrir este álbum y guardar copias sin metadatos de cámara. Si se reenvía, otras personas también podrán abrirlo mientras el enlace siga activo.</string>
     <string name="owner_link_private_details">Quien tenga el enlace y acceso a tu red privada puede ver los detalles del álbum y abrir los originales hasta que caduque, también si se lo reenvían.</string>
     <string name="owner_link_recipient_note">Este nombre solo te sirve para identificar el enlace.</string>
     <string name="owner_link_expiration">¿Cuándo caduca?</string>
@@ -16,6 +17,6 @@
     <string name="owner_link_last_use">Último uso del enlace: %1$s (aprox.)</string>
     <string name="owner_link_browser_ready">Enlace sin VPN listo</string>
     <string name="owner_link_private_ready">Enlace de red privada listo</string>
-    <string name="owner_link_browser_delivery">Se abre en el navegador sin Tailscale, sin instalar la app y sin iniciar sesión. Si alguien lo reenvía, quien lo reciba también podrá abrir el álbum hasta que caduque.</string>
+    <string name="owner_link_browser_delivery">Puedes enviarlo a varias personas por WhatsApp. Se abre las veces que quieran en el navegador, sin Tailscale ni la app. Si lo reenvían, otras personas también podrán abrir este álbum mientras el enlace siga activo.</string>
     <string name="owner_link_share">Compartir enlace</string>
 </resources>

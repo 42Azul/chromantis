@@ -25,9 +25,17 @@ class OwnerAccessTest {
         val item =
             JSONObject()
                 .put("recipient", "Bea")
+                .put("public", false)
                 .put("url", "/share/$secret")
                 .put("expires_at", until)
-        assertEquals("$origin/share/$secret", albumDelivery(origin, null, item).text)
+        assertThrows(IllegalArgumentException::class.java) { albumDelivery(origin, null, item) }
+        item.put("url", "/share/private/#$secret")
+        assertEquals("$origin/share/private/#$secret", albumDelivery(origin, null, item).text)
+        item.put("public", true)
+        assertThrows(IllegalArgumentException::class.java) { albumDelivery(origin, guest, item) }
+        item.put("url", "/share/#$secret")
+        item.put("public_url", "$origin/share/#$secret")
+        assertThrows(IllegalArgumentException::class.java) { albumDelivery(origin, origin, item) }
         item.put("public_url", "https://other.example/share/#$secret")
         assertThrows(IllegalArgumentException::class.java) { albumDelivery(origin, guest, item) }
         item.put("public_url", "$guest/share/#$secret")

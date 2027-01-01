@@ -3,9 +3,6 @@ package org.chromantis.android
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.rememberTransformableState
-import androidx.compose.foundation.gestures.transformable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
@@ -18,19 +15,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
@@ -73,7 +65,7 @@ internal fun FamilyViewer(
     val page = pages[offset]
     val entry = page?.entries?.getOrNull(current - offset)
     val stationary = !pager.isScrollInProgress
-    var zoom by remember(current) { mutableFloatStateOf(1f) }
+    val zoom = remember(current) { PhotoZoomState() }
     var ready by remember(current) { mutableStateOf(false) }
     var transferring by remember(current) { mutableStateOf(false) }
     val canNavigate = stationary && pages.isNotEmpty() && !transferring
@@ -114,7 +106,7 @@ internal fun FamilyViewer(
             }
     }
     LaunchedEffect(current, entry) {
-        if (entry != null && page != null && current != screen.photo?.index) {
+        if (entry != null && current != screen.photo?.index) {
             onPhoto(
                 Page(Level.ORIGINAL, entry.title, entry.path, PhotoPosition(feed, current)),
                 page,
@@ -128,7 +120,7 @@ internal fun FamilyViewer(
                 api.photoTags(listOf(entry.path)).singleOrNull()?.tags.orEmpty().sorted()
             }
     fun go(index: Int) {
-        zoom = 1f
+        zoom.reset()
         scope.launch { pager.animateScrollToPage(index) }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -200,7 +192,7 @@ internal fun FamilyViewer(
                         .clip(RoundedCornerShape(10.dp))
                         .background(MaterialTheme.colorScheme.surfaceContainer)
                         .testTag("family-pager"),
-                userScrollEnabled = zoom <= 1f && pages.isNotEmpty() && !transferring,
+                userScrollEnabled = !zoom.isZoomed && pages.isNotEmpty() && !transferring,
             ) { index ->
                 val base = index - index % pageSize
                 val item = pages[base]?.entries?.getOrNull(index - base)
@@ -234,7 +226,13 @@ internal fun FamilyViewer(
                         }
                         else ->
                             key(item.path) {
-                                ViewerPhoto(api, item, onExpired, zoom, { zoom = it }) {
+                                ViewerPhoto(
+                                    api,
+                                    item,
+                                    onExpired,
+                                    zoom,
+                                    stationary && !transferring,
+                                ) {
                                     ready = true
                                 }
                             }
@@ -278,7 +276,7 @@ internal fun FamilyViewer(
                         style = MaterialTheme.typography.titleMedium,
                     )
                 }
-                PhotoZoomControl(zoom, stationary && ready) { zoom = it }
+                PhotoZoomControl(zoom, stationary && ready && !transferring)
             }
             if (short) {
                 Row(Modifier.fillMaxSize(), verticalAlignment = Alignment.CenterVertically) {
@@ -298,8 +296,8 @@ private fun ViewerPhoto(
     api: ChromantisApi,
     item: Entry,
     onExpired: () -> Unit,
-    zoom: Float,
-    onZoom: (Float) -> Unit,
+    zoom: PhotoZoomState,
+    active: Boolean,
     onReady: () -> Unit,
 ) {
     var revision by remember { mutableIntStateOf(0) }
@@ -329,7 +327,7 @@ private fun ViewerPhoto(
         }
     } else
         current.fold(
-            onSuccess = { ZoomablePhoto(it, item.title, zoom, onZoom) },
+            onSuccess = { ZoomablePhoto(it, item.title, zoom, active) },
             onFailure = {
                 val message = originalErrorLabel(it)
                 Column(
@@ -363,60 +361,5 @@ private fun MatchDetails(entry: Entry) {
         ),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-}
-
-@Composable
-internal fun PhotoZoomControl(zoom: Float, enabled: Boolean, onZoom: (Float) -> Unit) {
-    IconButton(enabled = enabled, onClick = { onZoom(if (zoom > 1f) 1f else 2f) }) {
-        Icon(
-            painterResource(if (zoom > 1f) R.drawable.ic_fit else R.drawable.ic_zoom),
-            stringResource(if (zoom > 1f) R.string.gallery_fit else R.string.gallery_zoom),
-        )
-    }
-}
-
-@Composable
-internal fun ZoomablePhoto(bitmap: Bitmap, label: String, zoom: Float, onZoom: (Float) -> Unit) {
-    var pan by remember(bitmap) { mutableStateOf(Offset.Zero) }
-    var viewport by remember { mutableStateOf(IntSize.Zero) }
-    fun bounded(target: Offset, scale: Float): Offset {
-        val fit =
-            minOf(
-                viewport.width.toFloat() / bitmap.width,
-                viewport.height.toFloat() / bitmap.height,
-            )
-        val dx = ((bitmap.width * fit * scale - viewport.width) / 2f).coerceAtLeast(0f)
-        val dy = ((bitmap.height * fit * scale - viewport.height) / 2f).coerceAtLeast(0f)
-        return Offset(target.x.coerceIn(-dx, dx), target.y.coerceIn(-dy, dy))
-    }
-    val gesture = rememberTransformableState { magnification, movement, _ ->
-        val target = (zoom * magnification).coerceIn(1f, 4f)
-        pan = bounded(pan + movement, target)
-        onZoom(target)
-    }
-    LaunchedEffect(zoom) { if (zoom <= 1f) pan = Offset.Zero }
-    Image(
-        bitmap.asImageBitmap(),
-        label,
-        Modifier.fillMaxSize()
-            .onSizeChanged { viewport = it }
-            .transformable(gesture, canPan = { zoom > 1f })
-            .pointerInput(bitmap, zoom > 1f) {
-                detectTapGestures(
-                    onDoubleTap = { point ->
-                        val target = if (zoom > 1f) 1f else 2f
-                        pan = bounded(Offset(size.width / 2f, size.height / 2f) - point, target)
-                        onZoom(target)
-                    }
-                )
-            }
-            .graphicsLayer {
-                scaleX = zoom
-                scaleY = zoom
-                translationX = pan.x
-                translationY = pan.y
-            },
-        contentScale = ContentScale.Fit,
     )
 }

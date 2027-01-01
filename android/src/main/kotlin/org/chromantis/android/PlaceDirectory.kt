@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -21,6 +23,7 @@ import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +39,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,12 +60,48 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun PlaceDirectory(
     api: ChromantisApi,
     onExpired: () -> Unit,
-    onOpen: (PlaceEntry) -> Unit,
+    onOpen: (String, Long?) -> Unit,
 ) {
+    var showMap by rememberSaveable { mutableStateOf(false) }
+    val screens = rememberSaveableStateHolder()
+    val focus = LocalFocusManager.current
+    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(
+                selected = !showMap,
+                onClick = { showMap = false },
+                label = { Text(stringResource(R.string.place_list_view)) },
+            )
+            FilterChip(
+                selected = showMap,
+                onClick = {
+                    focus.clearFocus()
+                    showMap = true
+                },
+                label = { Text(stringResource(R.string.place_map_view)) },
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (showMap) {
+                screens.SaveableStateProvider("map") {
+                    PlaceMap(api, onExpired) { onOpen(it.name, it.id) }
+                }
+            } else {
+                screens.SaveableStateProvider("list") {
+                    PlaceList(api, onExpired) { onOpen(it.name, it.placeId) }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlaceList(api: ChromantisApi, onExpired: () -> Unit, onOpen: (PlaceEntry) -> Unit) {
     var draft by rememberSaveable { mutableStateOf("") }
     var name by rememberSaveable { mutableStateOf("") }
     var offset by rememberSaveable { mutableIntStateOf(0) }

@@ -115,9 +115,15 @@ internal class ChromantisApi(
                 value.allocationByteCount
         }
 
-    suspend fun signIn(code: String): ChromantisApi =
+    suspend fun signIn(code: String, deviceLabel: String? = null): ChromantisApi =
         withContext(Dispatchers.IO) {
-            request("POST", "/family/session", JSONObject().put("code", code)) { connection ->
+            check(secret == null && adminToken == null)
+            val body = JSONObject().put("code", code)
+            deviceLabel?.let {
+                require(validAccessLabel(it))
+                body.put("device_label", it.trim())
+            }
+            request("POST", "/family/session", body) { connection ->
                 val session =
                     connection.headerFields.entries
                         .asSequence()
@@ -149,7 +155,10 @@ internal class ChromantisApi(
             request("POST", "/family/session", JSONObject(), allowedStatus = 401) { connection ->
                 if (
                     connection.responseCode == 401 &&
-                        connection.matchesError("El código es incorrecto, ya se usó o ha caducado.")
+                        connection.matchesError(
+                            "El código es incorrecto, ya se usó o ha caducado.",
+                            "La invitación de un solo uso no es válida, se usó o caducó.",
+                        )
                 )
                     FamilyAddressStatus.READY
                 else FamilyAddressStatus.UNEXPECTED
@@ -172,7 +181,7 @@ internal class ChromantisApi(
     }
 
     suspend fun ownerClient(token: String): ChromantisApi {
-        val client = ChromantisApi(origin, adminToken = token.trim())
+        val client = privateOwner(origin, token.trim())
         val role = client.json("/auth/me").getJSONObject("item").getString("role")
         if (role != "owner") throw HttpFailure(403)
         return client
@@ -198,7 +207,26 @@ internal class ChromantisApi(
         if (ChromantisApi(server).checkFamilyAddress() != FamilyAddressStatus.READY)
             throw IllegalArgumentException("Invalid family route.")
         val item = ownerWrite("POST", "/owner/invitations", JSONObject().put("label", label.trim()))
-        return pairingDelivery(server, item.getJSONObject("item"))
+        return pairingDelivery(server, item.getJSONObject("item"), label.trim())
+    }
+
+    suspend fun createLibraryGrant(label: String, maxDevices: Int): OwnerDelivery {
+        require(validAccessLabel(label) && maxDevices in 1..10)
+        val body = JSONObject().put("label", label.trim()).put("max_devices", maxDevices)
+        val item = ownerWrite("POST", "/owner/grants", body).getJSONObject("item")
+        return libraryDelivery(origin, item)
+    }
+
+    suspend fun revokeLibraryGrant(id: Long) {
+        require(id > 0)
+        check(ownerWrite("DELETE", "/owner/grants/$id").getBoolean("deleted"))
+    }
+
+    suspend fun ownerActivity(before: Long? = null): OwnerActivityPage {
+        check(adminToken != null && secret == null)
+        require(before == null || before > 0)
+        val route = if (before == null) "/owner/activity" else "/owner/activity?before=$before"
+        return decodeOwnerActivity(json(route))
     }
 
     suspend fun shareAlbum(
@@ -218,6 +246,7 @@ internal class ChromantisApi(
                 .put("recipient", label.trim())
                 .put("ttl_days", days)
                 .put("public", publicOrigin != null)
+                .put("link_version", 2)
         val item = ownerWrite("POST", "/album-shares", body).getJSONObject("item")
         return albumDelivery(origin, publicOrigin, item)
     }
@@ -302,6 +331,85 @@ internal class ChromantisApi(
             },
             response.optInt("next_offset", -1).takeIf { it > offset },
         )
+    }
+
+    fun canManagePlaces(familyApi: ChromantisApi?): Boolean =
+        !adminToken.isNullOrBlank() &&
+            secret == null &&
+            familyApi?.secret != null &&
+            familyApi.adminToken == null &&
+            origin == familyApi.origin
+
+    suspend fun mapPlaces(): List<RegisteredPlace> {
+        check(secret != null && adminToken == null)
+        return registeredPlaces("/places")
+    }
+
+    suspend fun ownerPlaces(familyApi: ChromantisApi): List<RegisteredPlace> {
+        check(canManagePlaces(familyApi))
+        return registeredPlaces("/owner/places")
+    }
+
+    suspend fun createPlace(familyApi: ChromantisApi, name: String, pin: PlacePin?) {
+        check(canManagePlaces(familyApi))
+        ownerWrite("POST", "/owner/places", pinBody(pin).put("name", name))
+            .getJSONObject("item")
+            .getLong("id")
+    }
+
+    suspend fun updatePlacePin(familyApi: ChromantisApi, id: Long, pin: PlacePin?) {
+        check(canManagePlaces(familyApi))
+        require(id > 0)
+        val response = ownerWrite("PATCH", "/owner/places/$id", pinBody(pin))
+        if (!response.optBoolean("ok")) throw IOException("Missing place update confirmation.")
+    }
+
+    suspend fun setAlbumPlace(familyApi: ChromantisApi, path: String, id: Long?) {
+        check(canManagePlaces(familyApi))
+        require(path.isNotBlank() && (id == null || id > 0))
+        val body = JSONObject().put("path", path).put("place_id", id ?: JSONObject.NULL)
+        val response = ownerWrite("POST", "/owner/album-place", body)
+        if (!response.optBoolean("ok")) throw IOException("Missing album place confirmation.")
+    }
+
+    private fun pinBody(pin: PlacePin?): JSONObject {
+        require(pin == null || pin.isValid)
+        return JSONObject()
+            .put("latitude", pin?.latitude ?: JSONObject.NULL)
+            .put("longitude", pin?.longitude ?: JSONObject.NULL)
+    }
+
+    private suspend fun registeredPlaces(route: String): List<RegisteredPlace> {
+        val places = mutableListOf<RegisteredPlace>()
+        var after = 0L
+        do {
+            val cursor = if (after == 0L) "" else "&after=$after"
+            val result = json("$route?limit=100$cursor")
+            val page =
+                result.getJSONArray("items").mapObjects { item ->
+                    val latitude = item.optDouble("latitude")
+                    val longitude = item.optDouble("longitude")
+                    val pin = PlacePin(latitude, longitude).takeIf { it.isValid }
+                    RegisteredPlace(
+                        item.getLong("id"),
+                        item.getString("name"),
+                        pin,
+                        item.getInt("album_count"),
+                    )
+                }
+            if (
+                page.zipWithNext().any { (first, second) -> first.id >= second.id } ||
+                    page.firstOrNull()?.let { it.id <= after } == true
+            ) {
+                throw IOException("Invalid place page order.")
+            }
+            places.addAll(page)
+            if (result.isNull("next_after")) break
+            val next = result.getLong("next_after")
+            if (next != page.lastOrNull()?.id) throw IOException("Invalid place cursor.")
+            after = next
+        } while (true)
+        return places
     }
 
     suspend fun refineAlbums(query: String, text: String, tag: String? = null): AlbumRefinement =
@@ -589,6 +697,7 @@ internal class ChromantisApi(
         route: String,
         body: JSONObject? = null,
         allowedStatus: Int? = null,
+        ownerRouteCheck: Boolean = false,
         read: (HttpsURLConnection) -> T,
     ): T {
         val connection =
@@ -605,6 +714,9 @@ internal class ChromantisApi(
                     connection.setRequestProperty("X-Chromantis-Session-Renewal", "1")
             }
             adminToken?.let { connection.setRequestProperty("Authorization", "Bearer $it") }
+            if (ownerRouteCheck) {
+                connection.setRequestProperty("Authorization", "Chromantis-Owner-Route-Check")
+            }
             if (method != "GET") connection.setRequestProperty("Origin", origin)
             body?.let {
                 val bytes = it.toString().encodeToByteArray()
@@ -633,9 +745,22 @@ internal class ChromantisApi(
         const val pageSize = 30
         private val sessionCookie = Regex("^chromantis_family=([A-Za-z0-9_-]{43})(?:;|$)")
 
+        suspend fun privateOwner(address: String, token: String): ChromantisApi {
+            val uncredentialed = ChromantisApi(address)
+            // The guest and family-only listeners reject any Authorization header.
+            // The private listener can answer health without a real credential.
+            withContext(Dispatchers.IO) {
+                uncredentialed.request<Unit>("GET", "/health", ownerRouteCheck = true) {
+                    if (!it.readBytes(256).decodeToString().matchesField("status", "ok"))
+                        throw HttpFailure(403)
+                }
+            }
+            return ChromantisApi(uncredentialed.origin, adminToken = token)
+        }
+
         private fun encode(value: String) = URLEncoder.encode(value, "UTF-8")
 
-        private fun parseOrigin(value: String): String {
+        fun parseOrigin(value: String): String {
             val uri =
                 try {
                     URI(value.trim())
@@ -670,9 +795,10 @@ private fun HttpsURLConnection.confirmsExpiredFamilySession(): Boolean =
         false
     }
 
-private fun HttpsURLConnection.matchesError(message: String): Boolean =
-    errorStream?.use { it.readBoundedBytes(256).decodeToString().matchesField("error", message) } ==
-        true
+private fun HttpsURLConnection.matchesError(vararg messages: String): Boolean {
+    val response = errorStream?.use { it.readBoundedBytes(256).decodeToString() } ?: return false
+    return messages.any { response.matchesField("error", it) }
+}
 
 private fun String.matchesField(name: String, expected: String): Boolean =
     try {

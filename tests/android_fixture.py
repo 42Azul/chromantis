@@ -112,7 +112,7 @@ def drop_redemption_reply(server, invitation: str) -> None:
 def open_fixture(
     cert, key, bind="127.0.0.1", port=8443, *,
     index_only=False, beach_photos=33, split_year=False, tagged_albums=False, missing_preview=False,
-    behind_local_proxy=False, empty_scan_once=False, visual_tags=False,
+    behind_local_proxy=False, empty_scan_once=False, visual_tags=False, owner_origin=None, guest_origin=None,
 ):
     with TemporaryDirectory(prefix="chromantis-android-") as directory:
         root = Path(directory)
@@ -213,6 +213,8 @@ def open_fixture(
             thumbnails=None if index_only else build_thumbnail_cache(db, 8, source),
             trust_local_proxy=behind_local_proxy,
             family_only=behind_local_proxy,
+            owner_private_origin=owner_origin,
+            public_origin=guest_origin,
         )
         with ApiServer((bind, port), handler) as server:
             if not behind_local_proxy:

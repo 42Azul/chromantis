@@ -16,6 +16,47 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 
 @Composable
+internal fun LibraryGrantForm(origin: String, busy: Boolean, issue: (String, Int) -> Unit) {
+    var label by remember { mutableStateOf("") }
+    var limit by remember { mutableStateOf("3") }
+    val maxDevices = limit.toIntOrNull()?.takeIf { it in 1..10 }
+
+    OwnerTitle(stringResource(R.string.owner_library))
+    Text(stringResource(R.string.owner_library_scope))
+    Text(stringResource(R.string.owner_library_registration))
+    Text(stringResource(R.string.owner_library_sessions))
+    Text(stringResource(R.string.owner_library_forwarding))
+    Text(stringResource(R.string.owner_library_origin, origin))
+    OutlinedTextField(
+        value = label,
+        onValueChange = { if (it.codePointCount(0, it.length) <= 80) label = it },
+        label = { Text(stringResource(R.string.owner_library_label)) },
+        supportingText = { Text(stringResource(R.string.owner_library_label_help)) },
+        isError = label.isNotEmpty() && !validAccessLabel(label),
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !busy,
+    )
+    OutlinedTextField(
+        value = limit,
+        onValueChange = { if (it.length <= 2 && it.all { digit -> digit in '0'..'9' }) limit = it },
+        label = { Text(stringResource(R.string.owner_library_max_devices)) },
+        supportingText = { Text(stringResource(R.string.owner_library_max_help)) },
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+        isError = limit.isNotBlank() && maxDevices == null,
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !busy,
+    )
+    Button(
+        onClick = { maxDevices?.let { issue(label, it) } },
+        enabled = !busy && maxDevices != null && validAccessLabel(label),
+    ) {
+        Text(stringResource(R.string.owner_library_create))
+    }
+}
+
+@Composable
 internal fun InviteDevice(origin: String, busy: Boolean, issue: (String, String) -> Unit) {
     var address by remember { mutableStateOf(origin) }
     var label by remember { mutableStateOf("") }
@@ -40,7 +81,7 @@ internal fun InviteDevice(origin: String, busy: Boolean, issue: (String, String)
     )
     Button(
         onClick = { issue(label, address) },
-        enabled = !busy && address.isNotBlank() && label.isNotBlank(),
+        enabled = !busy && address.isNotBlank() && validAccessLabel(label),
     ) {
         Text(stringResource(R.string.owner_issue))
     }
@@ -121,7 +162,10 @@ internal fun ShareAlbumForm(
         modifier = Modifier.fillMaxWidth(),
         enabled = !busy,
     )
-    val names = dashboard.access.map { it.label }.distinct()
+    val names =
+        (dashboard.grants.orEmpty().map { it.label } +
+                dashboard.access.filter { it.grantId == null }.map { it.label })
+            .distinct()
     if (names.isNotEmpty() && label.isEmpty()) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             names.take(5).forEach { name ->
