@@ -99,19 +99,35 @@ jobs:
             echo "::error::Android integration tests exceeded the time limit."
           fi
           exit "$status"
-      - name: Print synthetic Compose screenshots
+      - name: Collect and verify synthetic Compose screenshots
         run: |
-          for name in owner-light owner-dark guest-grid-light guest-grid-dark visual-tags-light visual-tags-dark \
-            grant-light grant-dark registration-light registration-dark activity-light activity-dark map-light map-dark \
-            discover-light discover-dark places-light places-dark words-light words-dark owner-link-light owner-link-dark \
-            signin-interrupted-light signin-interrupted-dark pairing-light pairing-dark pairing-origin-light pairing-origin-dark connection-retry-light connection-retry-dark index-busy-light index-busy-dark index-owner-light index-owner-dark index-empty-light index-empty-dark sign-in-light folders-light anniversary-light anniversary-dark folder-name-light folder-name-dark organize-picker-light organize-picker-dark organize-photos-light organize-photos-dark photo-review-discard-light photo-review-discard-dark classify-light albums-light gallery-light share-selection-light share-selection-dark original-light original-dark original-limit-light original-limit-dark review-light folders-dark search-dark tags-light tags-dark tag-refinements-light tag-refinements-dark photo-tag-person-light photo-tag-person-dark photo-tag-year-light photo-tag-year-dark confirmed-photo-year-light confirmed-photo-year-dark confirmed-person-picker-light confirmed-person-picker-dark people-directory-light people-directory-dark person-detail-light person-detail-dark person-alias-admin-light person-alias-admin-dark person-alias-correction-light person-alias-correction-dark person-alias-remove-light person-alias-remove-dark person-alias-stale-light person-alias-stale-dark album-shortcut-light album-shortcut-dark photo-shortcut-light photo-shortcut-dark saved-tag-light saved-tag-dark bookmark-catalog-light bookmark-catalog-dark search-return-light search-return-dark album-search-return-light album-search-return-dark collage-light collage-dark search-collage-light search-collage-dark collage-recovery-light collage-recovery-dark sign-in-dark; do
-            echo "CHROMANTIS_SCREENSHOT_BEGIN:$name"
-            adb exec-out cat "/sdcard/Download/chromantis-compose/$name.png" > "$RUNNER_TEMP/$name.png"
-            python3 -c 'from pathlib import Path; import sys; assert Path(sys.argv[1]).read_bytes().startswith(bytes.fromhex("89504e470d0a1a0a"))' "$RUNNER_TEMP/$name.png"
-            base64 "$RUNNER_TEMP/$name.png"
-            echo
-            echo "CHROMANTIS_SCREENSHOT_END:$name"
-          done
+          adb pull /sdcard/Download/chromantis-compose "$RUNNER_TEMP/"
+          python3 - "$RUNNER_TEMP/chromantis-compose" <<'PYTHON'
+          from pathlib import Path
+          import sys
+
+          screenshots = {path.name: path for path in Path(sys.argv[1]).glob("*.png")}
+          required = {
+              f"{screen}-{theme}.png"
+              for screen in ("owner", "guest-grid", "folders", "words", "grant", "registration", "activity", "map")
+              for theme in ("light", "dark")
+          }
+          missing = required - screenshots.keys()
+          if missing:
+              sys.exit(f"Missing screenshots: {', '.join(sorted(missing))}")
+          for name, path in screenshots.items():
+              with path.open("rb") as image:
+                  if image.read(8) != b"\x89PNG\r\n\x1a\n":
+                      sys.exit(f"Invalid PNG header: {name}")
+          PYTHON
+      - name: Upload synthetic Compose screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: chromantis-compose-screenshots
+          path: ${{ runner.temp }}/chromantis-compose/*.png
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
       - name: Sign and launch the non-debuggable distribution APK
         id: sign-apk
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')

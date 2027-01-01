@@ -19,7 +19,7 @@ _CALENDAR_DAY = re.compile(
     re.IGNORECASE,
 )
 _CONNECTORS = frozenset("a al con de del el en la las los un una unos unas y e".split())
-_REQUEST_WORDS = frozenset("foto fotos imagen imagenes albumes".split())
+_REQUEST_WORDS = frozenset("foto fotos imagen imagenes album albumes".split())
 _PUNCTUATION = ".,;:¡!¿?()[]«»\""
 RECALL_FILTER_RE = re.compile(
     r'(?<!\S)(?:years:(?P<years>[1-9]\d{3}-[1-9]\d{3})|person:(?P<person>[1-9]\d{0,18})'
@@ -150,7 +150,7 @@ def parse_query(
         keywords = content
     if keywords and keywords[0] in _REQUEST_WORDS and (len(keywords) > 1 or people or year_from or month_day):
         keywords = keywords[1:]
-    if year_from and keywords[:1] == ("ano",) and re.search(r"\baño\s+\d{4}\b", base, re.I):
+    if year_from and keywords[:1] == ("ano",) and re.search(r"\ba[ñn]o\s+\d{4}\b", base, re.I):
         keywords = keywords[1:]
     if not normalized_tokens and base.strip() and year_from is None and not month_day:
         raise QueryParseError("Escribe alguna palabra para buscar.")

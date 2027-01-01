@@ -293,29 +293,28 @@ internal fun Explorer(
 ) {
     val anniversaryTitle = stringResource(R.string.album_anniversary)
     val folders = stringResource(R.string.folders)
-    val organize = stringResource(R.string.organize)
     val search = stringResource(R.string.search)
     val confirmedTitle = stringResource(R.string.confirmed_photo_search)
     val indexTitle = stringResource(R.string.index_title)
     val peopleTitle = stringResource(R.string.people_directory)
     val placesTitle = stringResource(R.string.places)
     val reviewTitle = stringResource(R.string.review_albums)
+    val classifyAlbums = stringResource(R.string.quick_review_title)
     val pickAlbum = stringResource(R.string.pick_album_for_review)
     val classifyPhotos = stringResource(R.string.classify_album_photos)
-    val workspaces =
-        listOf(Page(Level.YEARS, folders), Page(Level.REVIEW, organize), Page(Level.ASK, search))
+    val workspaces = listOf(Page(Level.YEARS, folders), Page(Level.ASK, search))
     var pages by
         rememberSaveable(stateSaver = explorerPagesSaver) {
             mutableStateOf(listOf(Page(Level.YEARS, folders)))
         }
     val savedScreens = rememberSaveableStateHolder()
     var galleryStartOffset by rememberSaveable { mutableIntStateOf(0) }
-    var focusSearch by rememberSaveable { mutableStateOf(false) }
     var lastGridPage by remember(api) { mutableStateOf<EntryPage?>(null) }
     var returnToPhoto by remember { mutableStateOf<PhotoPosition?>(null) }
     val page = pages.last()
     val depth = pages.lastIndex
     val workspace = pages.first()
+    val atMainDestination = depth == 0 && workspaces.any { it.level == workspace.level }
     val screenKey = "${workspace.level.name}:$depth"
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
@@ -348,7 +347,7 @@ internal fun Explorer(
     val expire = { endSession(true) }
     BackHandler(enabled = depth > 0 || workspace.level != Level.YEARS) { goBack() }
     val destinations: @Composable () -> Unit = {
-        val icons = listOf(R.drawable.ic_library, R.drawable.ic_organize, R.drawable.ic_search)
+        val icons = listOf(R.drawable.ic_library, R.drawable.ic_search)
         NavigationBar(
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             windowInsets = WindowInsets(0, 0, 0, 0),
@@ -374,7 +373,7 @@ internal fun Explorer(
         }
     }
     Column(Modifier.fillMaxSize()) {
-        if (depth == 0) {
+        if (atMainDestination) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -421,6 +420,11 @@ internal fun Explorer(
                 onAppearance,
                 familyApi = api,
                 onClose = { showSettings = false },
+                onClassifyAlbums = {
+                    showSettings = false
+                    focus.clearFocus()
+                    pages = pages + Page(Level.REVIEW, classifyAlbums)
+                },
                 onIndex = {
                     showSettings = false
                     pages = pages + Page(Level.INDEX, indexTitle)
@@ -505,8 +509,6 @@ internal fun Explorer(
                                 onPeople = { pages = pages + Page(Level.PEOPLE, peopleTitle) },
                                 onPlaces = { pages = pages + Page(Level.PLACES, placesTitle) },
                                 onPlace = ::openPlace,
-                                focusSearch = focusSearch,
-                                onFocused = { focusSearch = false },
                                 onOpenPhoto = ::openPhoto,
                                 onOpen = ::openAlbum,
                             )
@@ -550,11 +552,6 @@ internal fun Explorer(
                             val libraryHeader: @Composable () -> Unit = {
                                 LibraryYearsHeader(
                                     today = today(),
-                                    onSearch = {
-                                        savedScreens.removeState("${Level.ASK.name}:0")
-                                        focusSearch = true
-                                        pages = listOf(workspaces.last())
-                                    },
                                     onAnniversary = {
                                         val monthDay = today().toString().takeLast(5)
                                         pages =
@@ -682,7 +679,7 @@ internal fun Explorer(
                             )
                         }
                         Level.REVIEW -> {
-                            if (depth == 0) {
+                            if (page.path == null) {
                                 TextButton(
                                     onClick = { pages = pages + Page(Level.PICK_ALBUM, pickAlbum) }
                                 ) {
@@ -696,7 +693,9 @@ internal fun Explorer(
                                 ::goBack,
                                 onClassifyPhotos =
                                     page.path
-                                        ?.takeIf { workspace.level == Level.REVIEW }
+                                        ?.takeIf {
+                                            pages.getOrNull(depth - 1)?.level == Level.PICK_ALBUM
+                                        }
                                         ?.let { path ->
                                             {
                                                 pages =
@@ -724,7 +723,7 @@ internal fun Explorer(
                 }
             }
         }
-        if (depth == 0) destinations()
+        if (atMainDestination) destinations()
     }
 }
 

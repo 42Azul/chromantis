@@ -44,7 +44,6 @@
     <string name="connecting">Conectando…</string>
     <string name="folders">Carpetas</string>
     <string name="resume_album">Continuar en %s</string>
-    <string name="organize">Clasificar</string>
     <string name="settings">Ajustes</string>
     <string name="appearance">Apariencia</string>
     <string name="theme_system">Como el sistema</string>
@@ -55,12 +54,9 @@
     <string name="no_results">No hay resultados.</string>
     <string name="previous">Anterior</string>
     <string name="next">Siguiente</string>
-    <string name="search_hint">Personas, lugares o fechas</string>
     <string name="search">Buscar</string>
-    <string name="search_title">¿Qué recuerdas?</string>
-    <string name="search_example_place">playa 2024</string>
-    <string name="search_example_date">excursión</string>
-    <string name="search_example_object">barcos</string>
+    <string name="search_hint">Buscar fotos y álbumes</string>
+    <string name="search_example">Ej.: barcos en Málaga</string>
     <string name="search_photos">Fotos</string>
     <string name="search_no_photos">No encontramos fotos para «%1$s». Prueba con menos palabras o cambia la fecha.</string>
     <string name="search_no_albums">No encontramos álbumes para «%1$s». Prueba en Fotos o cambia las palabras.</string>
@@ -216,7 +212,6 @@
     <string name="session_not_saved">No se pudo proteger la sesión en este dispositivo. Puedes continuar ahora; tras reiniciar la app necesitarás otro código familiar.</string>
     <string name="session_restore_failed">No se pudo recuperar la sesión protegida de este dispositivo. Pide otro código familiar para volver a entrar.</string>
     <string name="library_title">Tu biblioteca</string>
-    <string name="library_search">Buscar fotos y álbumes</string>
     <string name="review_people_hint">Buscar nombre o alias</string>
     <string name="review_people_help">Marca a quienes reconozcas. Puedes cambiarlo después.</string>
     <string name="save_original">Guardar original</string>

@@ -21,7 +21,7 @@ ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:8788:127.0.0.1:8788 usuario@nas
 
 Abre la misma dirección en tu equipo mientras SSH esté conectado. Si el puerto 8788 está ocupado, inicia el panel con `--port` y usa el mismo puerto nuevo en los dos lugares del comando SSH y en la URL. Mantén el proxy familiar apuntando a la API familiar. El panel comprueba el estado local. Verifica el acceso familiar remoto desde un dispositivo en la red prevista.
 
-En **Acceso familiar**, escribe el nombre del dispositivo y la dirección HTTPS que usará tu familiar. Pulsa **Crear invitación de 15 minutos** y copia el texto de emparejado. Envíalo en privado a una persona. Puede pegarlo en el [campo de invitación de Android](../../use/android/) y revisar el servidor antes de entrar. El panel muestra el texto justo después de crearlo. Si lo pierdes, retira esa invitación y crea otra.
+En **Acceso familiar**, escribe el nombre del dispositivo y la dirección HTTPS que usará tu familiar. Pulsa **Crear invitación de 15 minutos** y copia el texto de emparejado. Envíalo en privado a una persona. Puede pegarlo en el [campo de invitación de Android](../use/android.md) y revisar el servidor antes de entrar. El panel muestra el texto justo después de crearlo. Si lo pierdes, retira esa invitación y crea otra.
 
 Si el formulario de invitación no está disponible, el panel indica si debes iniciar la API local, revisar su configuración de autenticación o comprobar SQLite. Tras corregir el problema indicado, pulsa **Actualizar estado**.
 
@@ -84,6 +84,21 @@ Con el mismo extra de Pillow, procesa un lote pequeño de JPEG indexados:
 ```
 
 Omite `--album` para tomar el siguiente lote de todo el índice. El lector examina hasta 512 KiB por JPEG, guarda el día que indicó la cámara si es válido y omite los archivos sin cambios en las siguientes ejecuciones. No lee las coordenadas GPS ni decodifica los píxeles. Los errores de lectura se pueden reintentar.
+
+## Registra lugares y marcadores
+
+Varios álbumes pueden enlazar al mismo lugar y compartir su nombre y marcador opcional. Los lugares de texto siguen siendo buscables y no se fusionan por nombre. Si vas a actualizar MCP en un NAS existente, [haz una copia de SQLite](#haz-una-copia-de-sqlite) y migra el esquema sin escanear:
+
+```bash
+.venv/bin/python scripts/init_db.py
+.venv/bin/python scripts/places.py --database data/chromantis.db \
+  create "Madrid" --latitude 40.4168 --longitude -3.7038
+.venv/bin/python scripts/places.py --database data/chromantis.db list
+.venv/bin/python scripts/places.py --database data/chromantis.db \
+  link 1 '2003(2)/Viaje a Madrid'
+```
+
+Usa el ID devuelto por `create` y la ruta exacta del álbum. Indica solo coordenadas confirmadas y públicas (por ejemplo, el centro de una localidad); omite las dos si no quieres un marcador. Distingue los homónimos con nombres como `Valencia, España` y `Valencia, Venezuela`. `pin ID LATITUD LONGITUD` cambia el punto; `unpin ID` conserva los vínculos; `unlink 'año/álbum'` retira un vínculo y recupera su lugar de texto anterior, si lo tenía. Estos comandos no leen fotos ni extraen GPS. También puedes [proponer vínculos con MCP](../reference/mcp.md#clasificación-antes-de-guardar).
 
 ## Haz una copia de SQLite
 

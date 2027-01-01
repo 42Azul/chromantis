@@ -155,7 +155,7 @@ class SearchService:
         return detail
 
     def album_tags(self, *, limit: int, offset: int, name: str = "") -> list[dict[str, object]]:
-        with self.repository.connect() as connection:
+        with self.repository.session() as connection:
             rows = connection.execute(
                 f"""
                 SELECT tags.tag, COUNT(*) AS count
@@ -168,7 +168,7 @@ class SearchService:
         return [dict(row) for row in rows]
 
     def photo_tags(self, *, limit: int, offset: int, name: str = "") -> list[dict[str, object]]:
-        with self.repository.connect() as connection:
+        with self.repository.session() as connection:
             rows = connection.execute(
                 """SELECT pt.tag, COUNT(*) AS count
                    FROM photo_manual_tags pt
@@ -253,7 +253,7 @@ class SearchService:
         if alphabetical:
             order = "album_title_key(f.title) ASC"
         logger.debug("Searching folders raw_query=%r parsed_query=%s limit=%d", raw_query, query, limit)
-        with self.repository.connect() as connection:
+        with self.repository.session() as connection:
             if alphabetical:
                 connection.create_function("album_title_key", 1, _album_title_key, deterministic=True)
             rows = connection.execute(
@@ -396,7 +396,7 @@ class SearchService:
         self, folder_path: str, limit: int = 10, exclude_paths: tuple[str, ...] = (), *, offset: int = 0,
     ) -> list[SearchResult]:
         excluded = set(exclude_paths)
-        with self.repository.connect() as connection:
+        with self.repository.session() as connection:
             rows = connection.execute(
                 """
                 SELECT i.file_path, i.filename, i.photo_identity, f.folder_path, f.title, f.year, f.event_date
@@ -424,7 +424,7 @@ class SearchService:
         self, year: int, limit: int = 10, exclude_paths: tuple[str, ...] = ()
     ) -> list[SearchResult]:
         excluded = set(exclude_paths)
-        with self.repository.connect() as connection:
+        with self.repository.session() as connection:
             rows = connection.execute(
                 f"""
                 {self._image_search_sql()}
@@ -455,7 +455,7 @@ class SearchService:
         randomize: bool = False,
     ) -> list[SearchResult]:
         excluded = set(exclude_paths)
-        with self.repository.connect() as connection:
+        with self.repository.session() as connection:
             source = connection.execute(
                 f"SELECT {_FOLDER_TAGS_SQL} AS tags FROM folders f WHERE f.folder_path = ?",
                 (folder_path,),

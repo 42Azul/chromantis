@@ -21,7 +21,9 @@ Lee las [normas de contribución](https://github.com/42Azul/chromantis/blob/main
 
 ## Edita la documentación
 
-Crea o edita el original en inglés en `docs/src/content/docs/` y su traducción en español en la misma ruta relativa bajo `docs/src/content/docs/es/`. Así, el selector de idioma abre la misma guía. Da un título y una descripción a cada guía y añade las nuevas a la barra lateral de `docs/astro.config.mjs`. Enlaza los Markdown con rutas relativas. Astro las adapta para que funcionen en GitHub y en el sitio publicado.
+Edita la fuente en español bajo `docs/src/content/docs/es/`. Añade el título, la descripción y, si procede, la entrada de la barra lateral en `docs/astro.config.mjs`. Mantén las rutas y los encabezados enlazados. Entre guías, usa enlaces relativos al archivo `.md`, con `#sección` si hace falta: Astro los adapta al sitio y GitHub los abre directamente. Para archivos de fuera del sitio, usa su URL de GitHub.
+
+Las antiguas rutas públicas sin `/es/` redirigen a su equivalente en español. Para enlaces nuevos al sitio publicado, usa `/chromantis/es/`.
 
 Desde el repositorio, usa Node.js 24.22 o posterior:
 
@@ -31,7 +33,7 @@ npm --prefix docs run dev
 npm --prefix docs run check
 ```
 
-La comprobación compila el sitio, crea el índice de búsqueda y verifica los enlaces internos y sus anclas. Abre en `/chromantis/` la dirección de la vista previa que indica la terminal.
+La comprobación compila el sitio, crea el índice de búsqueda y verifica los enlaces internos y sus anclas. Abre la dirección de la vista previa que indica la terminal con la ruta `/chromantis/es/`.
 
 ## Publica en GitHub Pages
 

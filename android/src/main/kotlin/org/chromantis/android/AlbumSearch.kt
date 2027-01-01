@@ -15,17 +15,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -42,8 +38,6 @@ internal fun AlbumSearch(
     onPeople: () -> Unit = {},
     onPlaces: () -> Unit = {},
     onPlace: (PlaceEntry) -> Unit = {},
-    focusSearch: Boolean = false,
-    onFocused: () -> Unit = {},
     photoSearchBookmarks: List<PhotoSearchBookmark> = emptyList(),
     onSavePhotoSearch: ((PhotoSearchBookmark, Boolean) -> Unit)? = null,
 ) {
@@ -59,7 +53,6 @@ internal fun AlbumSearch(
     var error by remember { mutableStateOf<Int?>(null) }
     val scope = rememberCoroutineScope()
     val focus = LocalFocusManager.current
-    val field = remember { FocusRequester() }
 
     fun start(text: String) {
         focus.clearFocus()
@@ -103,12 +96,6 @@ internal fun AlbumSearch(
         }
         return
     }
-    LaunchedEffect(focusSearch) {
-        if (focusSearch && tag == null) {
-            field.requestFocus()
-            onFocused()
-        }
-    }
     val active = query
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (tag != null) {
@@ -124,14 +111,6 @@ internal fun AlbumSearch(
                 onSubmit = { refine(refinement) },
             )
         } else {
-            if (active == null) {
-                Text(
-                    stringResource(R.string.search_title),
-                    Modifier.semantics { heading() },
-                    style = MaterialTheme.typography.headlineMedium,
-                    fontFamily = FontFamily.Serif,
-                )
-            }
             SearchField(
                 draft,
                 {
@@ -143,7 +122,6 @@ internal fun AlbumSearch(
                 },
                 false,
                 !busy,
-                modifier = Modifier.focusRequester(field),
                 onClear = { start("") },
                 onSubmit = { start(draft.trim()) },
             )
@@ -155,7 +133,6 @@ internal fun AlbumSearch(
             Discover(
                 api,
                 onExpired,
-                ::start,
                 onPeople = {
                     focus.clearFocus()
                     onPeople()
@@ -299,7 +276,6 @@ private fun SearchField(
     onChange: (String) -> Unit,
     refine: Boolean,
     enabled: Boolean,
-    modifier: Modifier = Modifier,
     onClear: (() -> Unit)? = null,
     onSubmit: () -> Unit,
 ) {
@@ -310,12 +286,15 @@ private fun SearchField(
         label = {
             Text(stringResource(if (refine) R.string.refine_hint else R.string.search_hint))
         },
+        supportingText =
+            if (!refine && value.isBlank()) ({ Text(stringResource(R.string.search_example)) })
+            else null,
         singleLine = true,
         enabled = enabled,
         shape = RoundedCornerShape(24.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { if (value.isNotBlank()) onSubmit() }),
-        modifier = modifier.fillMaxWidth(),
+        modifier = Modifier.fillMaxWidth(),
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClear != null && value.isNotEmpty()) {
@@ -338,7 +317,6 @@ private fun SearchField(
 private fun Discover(
     api: ChromantisApi,
     onExpired: () -> Unit,
-    onSearch: (String) -> Unit,
     onPeople: () -> Unit,
     onTags: () -> Unit,
     onPlaces: () -> Unit,
@@ -355,18 +333,6 @@ private fun Discover(
             }
     }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(
-                    R.string.search_example_place,
-                    R.string.search_example_date,
-                    R.string.search_example_object,
-                )
-                .forEach { id ->
-                    val example = stringResource(id)
-                    AssistChip(onClick = { onSearch(example) }, label = { Text(example) })
-                }
-        }
-        Spacer(Modifier.size(12.dp))
         if (available) {
             DiscoveryLink(R.drawable.ic_place, R.string.places, onPlaces, places.isNotEmpty())
             if (places.isNotEmpty()) {

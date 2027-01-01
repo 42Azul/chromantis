@@ -7,6 +7,7 @@ from pathlib import Path
 from chromantis.db.repository import Repository
 from chromantis.parsing.path_parser import PathParser
 from chromantis.search.service import SearchService
+from chromantis.search.words import filename_matches, variants
 from chromantis.source import ArchiveScanner, LocalArchiveSource
 
 
@@ -34,6 +35,12 @@ class SearchServiceTests(unittest.TestCase):
         self.assertEqual(len(results), 1)
         self.assertIn("year=2023", results[0].reason)
         self.assertIn('title~"winter"', results[0].reason)
+        self.assertEqual(self.service.search_folders("álbum de winter 2023"), results)
+
+    def test_filename_search_matches_the_stem_and_its_plural(self) -> None:
+        self.assertTrue(filename_matches("plaza.JPG", variants("plazas"), False))
+        self.assertTrue(filename_matches("pez.png", variants("peces"), False))
+        self.assertFalse(filename_matches("pez.png", variants("png"), False))
 
     def test_search_images_by_tag(self) -> None:
         results = self.service.search_images("city")

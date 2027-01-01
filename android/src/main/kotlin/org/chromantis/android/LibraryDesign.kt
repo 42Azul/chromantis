@@ -108,7 +108,6 @@ internal fun ChromantisMark(modifier: Modifier = Modifier, size: Dp = 56.dp) {
 @Composable
 internal fun LibraryYearsHeader(
     today: LocalDate,
-    onSearch: () -> Unit,
     onAnniversary: () -> Unit,
     resumeTitle: String?,
     onResume: () -> Unit,
@@ -124,26 +123,6 @@ internal fun LibraryYearsHeader(
             style = MaterialTheme.typography.displaySmall,
             fontFamily = FontFamily.Serif,
         )
-        Surface(
-            onClick = onSearch,
-            shape = RoundedCornerShape(28.dp),
-            color = colors.surfaceContainerHigh,
-            contentColor = colors.onSurfaceVariant,
-        ) {
-            Row(
-                Modifier.fillMaxWidth()
-                    .heightIn(min = 52.dp)
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                LibraryIcon(R.drawable.ic_search, Modifier.size(22.dp))
-                Text(
-                    stringResource(R.string.library_search),
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-            }
-        }
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),

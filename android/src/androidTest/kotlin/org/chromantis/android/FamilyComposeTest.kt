@@ -364,6 +364,13 @@ class FamilyComposeTest {
         }
         fun click(text: String) = compose.onNodeWithText(text).performClick()
         fun back() = compose.onNodeWithContentDescription(label(R.string.back)).performClick()
+        fun openAlbumClassification() {
+            click(label(R.string.settings))
+            compose
+                .onNode(hasText(label(R.string.quick_review_title)) and hasAnyAncestor(isDialog()))
+                .performScrollTo()
+                .performClick()
+        }
         fun awaitImage(tag: String) {
             compose.waitUntil(15000) {
                 compose
@@ -472,7 +479,7 @@ class FamilyComposeTest {
             click(label(R.string.guest_open))
             await("59 fotos")
             compose.onNodeWithText(label(R.string.settings)).assertDoesNotExist()
-            compose.onNodeWithText(label(R.string.organize)).assertDoesNotExist()
+            compose.onNodeWithText(label(R.string.quick_review_title)).assertDoesNotExist()
             compose.waitUntil(15000) {
                 compose
                     .onAllNodesWithTag("guest-preview", useUnmergedTree = true)
@@ -605,12 +612,11 @@ class FamilyComposeTest {
             await("2023")
             val client = compose.runOnIdle { api.value!! }
             val pending = runBlocking { client.review(null, 0)!! }
-            compose
-                .onNode(
-                    hasText(label(R.string.organize)) and
-                        SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
-                )
-                .performClick()
+            val tab = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab)
+            compose.onAllNodes(tab).assertCountEquals(2)
+            compose.onNode(tab and hasText(label(R.string.folders))).assertIsSelected()
+            compose.onNode(tab and hasText(label(R.string.search))).assertIsDisplayed()
+            openAlbumClassification()
             await(albumDisplayTitle(pending.title))
             compose
                 .onNodeWithText(label(R.string.leave_pending))
@@ -621,7 +627,7 @@ class FamilyComposeTest {
                 .performScrollTo()
                 .assertIsDisplayed()
             capture("classify-light")
-            click(label(R.string.folders))
+            back()
             await("2023")
             click("2023")
             val album = runBlocking { client.albums("2023", 0).entries.single() }
@@ -745,7 +751,7 @@ class FamilyComposeTest {
             await(label(R.string.select_photos))
             click(label(R.string.folders))
             await("2023")
-            click(label(R.string.organize))
+            openAlbumClassification()
             click(label(R.string.pick_album_for_review))
             compose.onNodeWithText(folderName).performTextInput("Excursión")
             click(label(R.string.apply_folder_name))
@@ -850,7 +856,7 @@ class FamilyComposeTest {
             compose.onNodeWithContentDescription(label(R.string.back)).performClick()
             await(label(R.string.leave_pending))
             // Return to folders, then use the real search form.
-            click(label(R.string.folders))
+            back()
             await("2023")
             click(label(R.string.settings))
             click(label(R.string.theme_dark))
@@ -904,10 +910,12 @@ class FamilyComposeTest {
             val filter = compose.onNodeWithText(label(R.string.place_filter_name))
             filter.performTextInput("MALA")
             filter.performImeAction()
+            val malaga = hasText("Málaga") and hasClickAction()
             compose.waitUntil(15000) {
-                compose.onAllNodesWithText("El Retiro").fetchSemanticsNodes().isEmpty()
+                compose.onAllNodes(malaga).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodesWithText("El Retiro").fetchSemanticsNodes().isEmpty()
             }
-            click("Málaga")
+            compose.onNode(malaga).performClick()
             await(albumDisplayTitle(beach.title))
             click(albumDisplayTitle(beach.title))
             await(beach.path)
@@ -916,7 +924,7 @@ class FamilyComposeTest {
             back()
             await("MALA")
             back()
-            val searchField = compose.onNodeWithText(label(R.string.search_hint))
+            val searchField = compose.onNode(hasSetTextAction())
             searchField.performTextInput("barcos en malaga")
             searchField.performImeAction()
             awaitImage("thumbnail:${beachPhotos[0].path}")
@@ -935,6 +943,10 @@ class FamilyComposeTest {
                 .assertIsDisplayed()
             back()
             awaitImage("thumbnail:${beachPhotos.first().path}")
+            openAlbumClassification()
+            back()
+            awaitImage("thumbnail:${beachPhotos.first().path}")
+            searchField.assertTextContains("barcos en malaga")
             compose.runOnIdle { appearance.value = Appearance.DARK }
             searchField.performTextReplacement("Anita")
             compose.onNodeWithContentDescription(label(R.string.search)).performClick()

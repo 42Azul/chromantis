@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import re
 from functools import lru_cache
+from pathlib import PurePosixPath
 
 from chromantis.parsing.path_parser import normalize_text
 
@@ -69,7 +70,7 @@ def contains_name(text: str, terms: tuple[str, ...]) -> bool:
 
 
 def filename_matches(filename: str, terms: tuple[str, ...], person: bool) -> bool:
-    normalized = normalize_text(filename)
+    normalized = normalize_text(PurePosixPath(filename).stem)
     if person:
         return contains_name(normalized, terms)
     return not words(normalized).isdisjoint(terms)

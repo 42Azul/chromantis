@@ -285,7 +285,7 @@ class Repository:
     def list_year_summaries(
         self, year_from: int | None = None, year_to: int | None = None
     ) -> list[YearSummary]:
-        with self.connect() as connection:
+        with self.session() as connection:
             filters: list[str] = []
             params: list[object] = []
             if year_from is not None:
@@ -320,14 +320,14 @@ class Repository:
         ]
 
     def get_index_stats(self) -> IndexStats:
-        with self.connect() as connection:
+        with self.session() as connection:
             folders = connection.execute("SELECT COUNT(*) FROM folders").fetchone()[0]
             images = connection.execute("SELECT COUNT(*) FROM images").fetchone()[0]
             tags = connection.execute("SELECT COUNT(*) FROM tags").fetchone()[0]
         return IndexStats(folders=folders, images=images, tags=tags)
 
     def is_chat_authorized(self, chat_id: int) -> bool:
-        with self.connect() as connection:
+        with self.session() as connection:
             row = connection.execute(
                 "SELECT 1 FROM authorized_chats WHERE chat_id = ?",
                 (chat_id,),
@@ -364,7 +364,7 @@ class Repository:
         return None if chat is None else chat.role
 
     def get_chat_preferences(self, chat_id: int) -> ChatPreferences | None:
-        with self.connect() as connection:
+        with self.session() as connection:
             row = connection.execute(
                 """
                 SELECT chat_id, language, created_at, updated_at
@@ -395,7 +395,7 @@ class Repository:
         if language not in {"en", "es"}:
             raise ValueError("Language must be en or es.")
         now = datetime.now(timezone.utc).isoformat()
-        with self.connect() as connection:
+        with self.session() as connection:
             existing = connection.execute(
                 """
                 SELECT created_at
@@ -441,7 +441,7 @@ class Repository:
         if role not in {"viewer", "admin", "owner"}:
             raise ValueError("Chat role must be viewer, admin, or owner.")
         authorized_at = datetime.now(timezone.utc).isoformat()
-        with self.connect() as connection:
+        with self.session() as connection:
             connection.execute(
                 """
                 INSERT INTO authorized_chats (chat_id, username, first_name, role, authorized_at)
@@ -551,7 +551,7 @@ class Repository:
         )
 
     def list_authorized_chats(self) -> list[AuthorizedChat]:
-        with self.connect() as connection:
+        with self.session() as connection:
             rows = connection.execute(
                 """
                 SELECT chat_id, username, first_name, role, authorized_at
@@ -762,7 +762,7 @@ class Repository:
         )
 
     def list_audit_events(self, limit: int = 50) -> list[AuditEvent]:
-        with self.connect() as connection:
+        with self.session() as connection:
             rows = connection.execute(
                 """
                 SELECT id, actor_chat_id, action, target_type, target_id, details_json, created_at
@@ -822,7 +822,7 @@ class Repository:
     def list_saved_searches(
         self, chat_id: int, pinned_only: bool = False, limit: int = 20, offset: int = 0
     ) -> list[SavedSearch]:
-        with self.connect() as connection:
+        with self.session() as connection:
             rows = connection.execute(
                 """
                 SELECT * FROM saved_searches WHERE chat_id = ? AND (? = 0 OR pinned = 1)
@@ -833,7 +833,7 @@ class Repository:
         return [self._row_to_saved_search(row) for row in rows]
 
     def get_saved_search(self, chat_id: int, search_id: int) -> SavedSearch | None:
-        with self.connect() as connection:
+        with self.session() as connection:
             row = connection.execute(
                 "SELECT * FROM saved_searches WHERE id = ? AND chat_id = ?", (search_id, chat_id)
             ).fetchone()
@@ -894,7 +894,7 @@ class Repository:
     ) -> list[EnrichmentCandidate]:
         scope = "AND f.folder_path = ?" if album is not None else ""
         params = (model, version, source_root, album, limit) if album is not None else (model, version, source_root, limit)
-        with self.connect() as connection:
+        with self.session() as connection:
             rows = connection.execute(
                 f"""
                 SELECT i.id, i.file_path, f.ftp_root_path, i.ftp_modified_at, i.file_size, i.photo_identity
@@ -1027,13 +1027,13 @@ class Repository:
         return bool(result.rowcount)
 
     def is_indexed_image(self, path: str) -> bool:
-        with self.connect() as connection:
+        with self.session() as connection:
             return connection.execute(
                 "SELECT 1 FROM images WHERE file_path = ?", (path,)
             ).fetchone() is not None
 
     def get_chat_session(self, chat_id: int) -> str | None:
-        with self.connect() as connection:
+        with self.session() as connection:
             row = connection.execute(
                 "SELECT session_json FROM bot_chat_sessions WHERE chat_id = ?",
                 (chat_id,),
@@ -1042,7 +1042,7 @@ class Repository:
 
     def save_chat_session(self, chat_id: int, session_json: str) -> None:
         updated_at = datetime.now(timezone.utc).isoformat()
-        with self.connect() as connection:
+        with self.session() as connection:
             connection.execute(
                 """
                 INSERT INTO bot_chat_sessions (chat_id, session_json, updated_at)
@@ -1056,7 +1056,7 @@ class Repository:
             connection.commit()
 
     def clear_chat_session(self, chat_id: int) -> None:
-        with self.connect() as connection:
+        with self.session() as connection:
             connection.execute(
                 "DELETE FROM bot_chat_sessions WHERE chat_id = ?",
                 (chat_id,),
@@ -1067,7 +1067,7 @@ class Repository:
         self, *, name: str = "", limit: int = -1, offset: int = 0,
     ) -> list[PersonSummary]:
         name = normalize_text(name)
-        with self.connect() as connection:
+        with self.session() as connection:
             rows = connection.execute(
                 """
                 SELECT p.id, p.display_name,
@@ -1110,7 +1110,7 @@ class Repository:
 
     def rename_person(self, identifier: str | int, new_display_name: str) -> PersonDetail:
         normalized_name = self._normalize_person_value(new_display_name)
-        with self.connect() as connection:
+        with self.session() as connection:
             person = self.resolve_person(connection, identifier)
             if person is None:
                 raise ValueError(f"Unknown person: {identifier}")
@@ -1160,14 +1160,14 @@ class Repository:
         return self._person_detail_by_id(connection, person.id)
 
     def get_person_detail(self, identifier: str | int) -> PersonDetail | None:
-        with self.connect() as connection:
+        with self.session() as connection:
             person = self.resolve_person(connection, identifier)
             if person is None:
                 return None
             return self._person_detail_by_id(connection, person.id)
 
     def link_person_to_folder(self, identifier: str | int, folder_path: str) -> PersonDetail:
-        with self.connect() as connection:
+        with self.session() as connection:
             person = self.resolve_person(connection, identifier)
             if person is None:
                 raise ValueError(f"Unknown person: {identifier}")
@@ -1185,7 +1185,7 @@ class Repository:
             return self._person_detail_by_id(connection, person.id)
 
     def unlink_person_from_folder(self, identifier: str | int, folder_path: str) -> PersonDetail:
-        with self.connect() as connection:
+        with self.session() as connection:
             person = self.resolve_person(connection, identifier)
             if person is None:
                 raise ValueError(f"Unknown person: {identifier}")
@@ -1203,7 +1203,7 @@ class Repository:
             return self._person_detail_by_id(connection, person.id)
 
     def list_alias_map(self) -> dict[str, ResolvedPerson]:
-        with self.connect() as connection:
+        with self.session() as connection:
             people_rows = connection.execute(
                 """
                 SELECT id, display_name, normalized_name

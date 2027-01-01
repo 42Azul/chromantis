@@ -9,13 +9,19 @@ El servidor lee directamente el índice SQLite. Con `--all-albums`, OpenCode pue
 
 Las propuestas citan palabras exactas de la carpeta. Solo se acepta una fecha completa e inequívoca del año indexado. Por ejemplo, `15.08.2021_Cumple de Anita en Madrid` permite recuperar `2021-08-15`; `03.04.2021` queda sin interpretar si no se conoce la convención. Un nombre o alias sirve para enlazar el álbum con una persona que ya existe, no para afirmar que sale en una foto. No se reemplazan correcciones ni decisiones manuales.
 
-Si el nombre menciona un lugar registrado, usa su `place_id` de `place_candidates`. El filtro `unlinked_place` incluye álbumes que solo tienen un lugar de texto. MCP no asigna coordenadas: un operador fija el punto con el [comando de lugares](../../operate/maintenance.md#curate-places-and-map-pins).
+Si el nombre menciona inequívocamente un lugar registrado, usa su `place_id` de `place_candidates`; si no hay coincidencia confirmada, usa `place` como texto. El filtro `unlinked_place` incluye álbumes que solo tienen un lugar de texto. MCP no asigna coordenadas: un operador fija el punto con el [comando de lugares](../operate/maintenance.md#registra-lugares-y-marcadores).
+
+`list_curation_albums` lista álbumes; pasa `next_after` como `after` con los mismos filtros. `inspect_curation_album` devuelve los metadatos y candidatos, y `propose_curation_album` prepara los cambios. Para corregir una propuesta, pasa su nombre de archivo en `replaces`. El servidor solo aplica las últimas propuestas de esa conexión, hasta 20 de forma atómica; los archivos quedan disponibles para revisarlos desde la terminal.
 
 ## Reanudar la revisión de carpetas
 
 El servidor admite `AAAAMMDD - título` y `AAAAMMDD título` si el año coincide con el directorio. Tolera espacios de más o de menos alrededor del guion. Activa `serve --month-day-prefix` solo si has comprobado que el archivo usa también `MMDD - título` dentro del año. En este formato corto el guion es obligatorio. Usa la misma opción en `review` al revisar esas propuestas. Se omiten fechas inválidas y nombres que contienen varias fechas.
 
-En un sistema POSIX con `.[mcp]`, crea un directorio privado con permisos `0700`. Guarda el comando de un servidor de confianza como una lista JSON de argumentos en `PRIVADO/servidor.json` con permisos `0600`. Consulta el [ejemplo de configuración](../../reference/mcp.md#resume-folder-review).
+En un sistema POSIX con `.[mcp]`, crea un directorio privado con permisos `0700`. Guarda el comando de un servidor de confianza como una lista JSON de argumentos en `PRIVADO/servidor.json` con permisos `0600`:
+
+```json
+[".venv/bin/python", "scripts/folder_curation_mcp.py", "--database", "PRIVADO/index.db", "serve", "--all-albums", "--allow-apply", "--proposals", "PRIVADO/propuestas"]
+```
 
 ```bash
 python scripts/catalogue_albums.py --server-argv-json PRIVADO/servidor.json --progress PRIVADO/simulacion.json
@@ -28,7 +34,37 @@ El cliente respeta las correcciones anteriores, quita el prefijo de fecha verifi
 
 ## Prueba con OpenCode
 
-Usa Python 3.11 o posterior y el extra `.[mcp]`. Desde un entorno de pruebas, indexa el archivo sintético y registra el comando local siguiendo la [guía de conexión en inglés](../../reference/mcp.md#connect-opencode-to-a-synthetic-album). El servidor usa la entrada y salida estándar de un proceso: no abre un puerto. Si la base está en el NAS, sigue los [pasos de conexión por SSH](../../reference/mcp.md#run-it-on-the-nas-over-ssh). OpenCode inicia el proceso por SSH, no hace falta arrancarlo en otra terminal.
+Con Python 3.11 o posterior, prepara un índice de ejemplo desde la raíz del repositorio:
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install '.[mcp]'
+fixture_dir=$(mktemp -d)
+SOURCE_TYPE=local SOURCE_ROOT=tests/fixtures/ftp_tree/server_root/photos/archive \
+  SQLITE_PATH="$fixture_dir/index.db" .venv/bin/python scripts/reindex_source.py
+```
+
+En un proyecto desechable de OpenCode, registra el servidor [local por entrada y salida estándar](https://opencode.ai/docs/mcp-servers). Sustituye `/ruta/chromantis` por la ruta absoluta. El servidor no abre un puerto.
+
+```bash
+opencode mcp add chromantis-curation -- \
+  /ruta/chromantis/.venv/bin/python /ruta/chromantis/scripts/folder_curation_mcp.py \
+  --database "$fixture_dir/index.db" serve \
+  --album '2021/2021-08-15_city_trip' --proposals "$fixture_dir/propuestas"
+opencode mcp list
+```
+
+Si OpenCode 2.3.2 guarda `opencode.json` pero no muestra el servidor, regístralo en el servicio activo desde ese mismo proyecto. Usa un único servicio para los tres comandos; ejecuciones `--standalone` distintas no comparten estado.
+
+```bash
+scope=$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlencode({"location[directory]": sys.argv[1]}))' "$PWD")
+config=$(python3 -c 'import json; from pathlib import Path; print(json.dumps({"config": json.loads(Path("opencode.json").read_text())["mcp"]["servers"]["chromantis-curation"]}))')
+opencode api put "/api/experimental/mcp/chromantis-curation?$scope" -d "$config"
+opencode api post "/api/experimental/mcp/chromantis-curation/connect?$scope"
+opencode api get "/api/mcp?$scope"
+```
+
+La última orden debe indicar `connected`.
 
 Puedes pedirle al modelo:
 
@@ -36,11 +72,11 @@ Puedes pedirle al modelo:
 
 ### Revisar y guardar
 
-Con `--allow-apply`, el servidor ofrece `apply_curation_proposals` para guardar las propuestas elegidas. El cliente MCP decide si pide confirmación o aplica automáticamente. Para pedirla en OpenCode, configura la [regla de permisos](../../reference/mcp.md#apply-from-opencode). El servidor no detecta confirmaciones escritas en el chat. Guarda solo metadatos en SQLite y deja intactos los originales.
-
-Como alternativa, la propuesta queda en un archivo privado. Desde una terminal de confianza en la máquina que tiene SQLite, ejecuta primero `review` y luego, si estás de acuerdo, `review --apply`. El segundo comando muestra los cambios y pide escribir `APPLY`:
+Antes de guardar cambios reales, [haz una copia de SQLite](../operate/maintenance.md#haz-una-copia-de-sqlite). En una terminal de confianza en la máquina que tiene SQLite, ejecuta primero `review` y luego, si estás de acuerdo, `review --apply`. El segundo comando muestra los cambios y pide escribir `APPLY`:
 
 ```bash
+.venv/bin/python scripts/folder_curation_mcp.py --database /ruta/index.db \
+  review /ruta/propuestas/PROPOSAL_ID.json
 .venv/bin/python scripts/folder_curation_mcp.py --database /ruta/index.db \
   review --apply /ruta/propuestas/PROPOSAL_ID.json
 ```
@@ -48,6 +84,29 @@ Como alternativa, la propuesta queda en un archivo privado. Desde una terminal d
 Puedes incluir varios archivos y aprobarlos como un solo lote. Si cambió un álbum o su evidencia, no se guarda nada de ese lote. Los cambios quedan auditados y no modifican los originales. No des al modelo acceso de terminal al comando de aprobación ni acceso directo a la base.
 
 Un modelo alojado puede recibir los nombres de las carpetas, los metadatos de los álbumes seleccionados y los nombres de las personas que coinciden. Empieza con datos sintéticos y elige de forma explícita qué datos reales aceptas enviar. La dirección HTTPS de Chromantis no es un servidor MCP ni un conector de ChatGPT.
+
+## Conecta al NAS por SSH
+
+En el repositorio del NAS, instala `.[mcp]` en su entorno Python 3.11 o posterior (por ejemplo, `uv pip install --python data/venv-py312/bin/python '.[mcp]'`). [Migra el índice existente](../operate/maintenance.md#registra-lugares-y-marcadores) antes de reconectar. Desde tu equipo, comprueba que `ssh -T -o BatchMode=yes chromantis-nas true` termina sin mensajes, con una clave de host de confianza y sin pedir contraseña. Aquí `chromantis-nas` es un alias de SSH; también puedes usar `usuario@servidor` y añadir `-p PUERTO` antes del destino.
+
+```bash
+opencode mcp add chromantis-curation -- \
+  ssh -T -o BatchMode=yes chromantis-nas \
+  'exec "$HOME/chromantis/data/venv-py312/bin/python" "$HOME/chromantis/scripts/folder_curation_mcp.py" --database "$HOME/chromantis/data/chromantis.db" serve --all-albums --proposals "$HOME/chromantis/data/mcp-proposals"'
+opencode mcp list
+```
+
+Adapta las rutas al NAS y reconecta el servidor después de editar el comando. OpenCode inicia el proceso por SSH. Para limitar los álbumes en vez de usar `--all-albums`, usa `--album 'año/carpeta exacta'` (repetible) o `--scope-file /ruta/privada/selección.json`, un archivo con permisos `0600` y una lista JSON de rutas exactas. Usa `list-albums --year 2021 --missing-place` en el NAS para localizarlas.
+
+### Confirma los cambios en OpenCode
+
+`--allow-apply` habilita `apply_curation_proposals`. Para confirmar cada escritura, añade esta regla a los [permisos de OpenCode V2](https://opencode.ai/docs/permissions), sin reemplazar las reglas existentes ni añadir después otra que la anule:
+
+```json
+{"action":"chromantis_curation_apply_curation_proposals","resource":"*","effect":"ask"}
+```
+
+Revisa los nombres de las propuestas y elige **Allow once** para autorizar la llamada. El servidor no interpreta confirmaciones escritas en el chat. Sin una regla del cliente, `--allow-apply` permite aplicar cambios cuando el cliente llama a la herramienta. Omite la opción si prefieres revisar y guardar desde una terminal de confianza.
 
 ## Clasificación visual opcional
 
@@ -100,6 +159,8 @@ La opción predeterminada usa la CPU. `--threads` limita los hilos. `--cuda` exi
 ## Prueba anterior de solo lectura
 
 El núcleo de álbum compartido sigue siendo independiente. Con un permiso de álbum revocable, `chromantis_list_album` y `chromantis_search_album` pueden listar y buscar metadatos y nombres de archivo. Ese núcleo no tiene transporte ni permite editar. El servidor de clasificación no acepta enlaces de álbum compartido.
+
+## Pruebas con datos sintéticos
 
 Con los extras `.[mcp,thumbnails]` instalados, puedes probar los flujos sobre datos sintéticos:
 

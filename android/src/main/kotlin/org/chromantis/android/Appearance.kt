@@ -87,6 +87,7 @@ internal fun SettingsDialog(
     onAppearance: (Appearance) -> Unit,
     onClose: () -> Unit,
     onSignOut: () -> Unit,
+    onClassifyAlbums: () -> Unit,
     onIndex: () -> Unit,
     familyApi: ChromantisApi,
 ) {
@@ -112,6 +113,9 @@ internal fun SettingsDialog(
                             Text(stringResource(mode.label), Modifier.padding(start = 12.dp))
                         }
                     }
+                }
+                TextButton(onClick = onClassifyAlbums) {
+                    Text(stringResource(R.string.quick_review_title))
                 }
                 TextButton(onClick = onIndex) { Text(stringResource(R.string.index_title)) }
                 OwnerButton(familyApi = familyApi)

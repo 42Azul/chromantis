@@ -44,7 +44,7 @@ Envía el código en privado. El familiar abre la dirección local de Chromantis
 
 Para una invitación breve, ejecuta `python scripts/family_access.py invite "Móvil familiar" --minutes 10` en el equipo del propietario. El código funciona con el acceso manual actual de Android, caduca a los diez minutos y solo se puede canjear una vez. Por defecto sigue durando 24 horas. Trata el código mostrado como un secreto.
 
-Añade `--server https://photos.example` al comando de invitación para generar una invitación de emparejado para Android. Contiene el código de un solo uso, así que envíala en privado. Android también permite comprobar una dirección desde la pantalla de acceso antes de emitir la invitación. Usa un origen HTTPS sin credenciales ni ruta. Consulta los [pasos de emparejado en Android](../../use/android/).
+Añade `--server https://photos.example` al comando de invitación para generar una invitación de emparejado para Android. Contiene el código de un solo uso, así que envíala en privado. Android también permite comprobar una dirección desde la pantalla de acceso antes de emitir la invitación. Usa un origen HTTPS sin credenciales ni ruta. Consulta los [pasos de emparejado en Android](../use/android.md).
 
 ### Recupera el acceso tras perder un dispositivo
 
@@ -76,7 +76,7 @@ python -m unittest discover -s tests -p test_family_relay.py -v
 
 La verificación de Android en CI usa el cliente HTTPS de la app a través de la instancia familiar y el proxy local. Una escritura concurrente en SQLite retrasa el emparejado. Android reintenta con el mismo código, abre una foto sintética y usa la sesión guardada para volver a abrirla después de una pausa temporal. Estas comprobaciones se hacen en el emulador. Para comprobar el cambio entre Wi-Fi y datos móviles hace falta un teléfono físico y un punto de acceso de prueba autorizado.
 
-Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sintéticas](../../use/android/#prueba-con-un-archivo-sintético) y añade `--relay` al comando de prueba. Usa la misma dirección del emulador y el nuevo código de un solo uso. El proxy local arranca en pausa.
+Para ensayarlo manualmente, sigue la [preparación del emulador con fotos sintéticas](../use/android.md#prueba-con-un-archivo-sintético) y añade `--relay` al comando de prueba. Usa la misma dirección del emulador y el nuevo código de un solo uso. El proxy local arranca en pausa.
 
 1. Escribe `resume` en la terminal de prueba. Vincula Android y abre una foto.
 2. Escribe `pause` y abre otra foto. Android debería indicar que el servidor no está disponible por el momento. Escribe `resume` y pulsa **Reintentar** para abrir esa foto con la misma sesión.

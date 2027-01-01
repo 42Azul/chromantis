@@ -1,0 +1,104 @@
+---
+import LegacyRedirect from '../../components/LegacyRedirect.astro';
+
+export function getStaticPaths() {
+  // Marcadores de las antiguas páginas en inglés.
+  const legacy = {
+    'start/install': {
+      'try-it-with-sample-folders': 'prueba-con-las-carpetas-de-ejemplo',
+      'set-up-family-access-on-a-nas': 'configura-el-acceso-familiar-en-un-nas',
+      'set-up-a-nas-with-telegram': 'configura-un-nas-con-telegram',
+      'set-up-the-browser-manually': 'configura-el-navegador-manualmente',
+      'if-the-first-run-stalls': 'si-algo-falla-al-empezar',
+    },
+    'start/private-access': {
+      'open-the-nas-from-your-computer': 'abre-la-web-del-nas-desde-tu-ordenador',
+      'configure-an-owner-token': 'configura-un-token-de-propietario',
+      'invite-a-family-member-without-telegram': 'invita-a-un-familiar-sin-telegram',
+      'recover-access-after-a-lost-device': 'recupera-el-acceso-tras-perder-un-dispositivo',
+      'share-one-album': 'comparte-un-solo-álbum',
+      'mobile-access-spike': 'prueba-de-acceso-desde-el-móvil',
+    },
+    'use/android': {
+      'what-you-can-do': 'qué-puedes-hacer',
+      'a-short-walkthrough': 'un-recorrido-breve',
+      'session-protection': 'protección-de-la-sesión',
+      'check-the-index': 'comprobar-el-índice',
+      'owner-panel': 'panel-del-propietario',
+      'tag-individual-photos': 'etiqueta-fotos-individuales',
+      'build-and-install': 'compila-e-instala',
+      'download-the-verified-release-apk': 'descarga-el-apk-de-distribución-verificado',
+      'build-it-locally': 'compílalo-localmente',
+      'test-android-keystore': 'prueba-android-keystore',
+      'native-client-over-https': 'cliente-nativo-por-https',
+      'sign-a-private-release': 'firma-un-apk-para-distribuirlo-en-privado',
+      'test-with-a-synthetic-archive': 'prueba-con-un-archivo-sintético',
+      'recovering-a-temporary-connection-failure': 'recuperar-una-conexión-temporalmente-interrumpida',
+      'physical-phone-release-checks': 'comprobaciones-en-un-teléfono-físico',
+    },
+    'use/family': {
+      'find-an-album': 'encuentra-un-álbum',
+      'find-photos-by-person': 'busca-fotos-por-persona',
+      'tag-your-first-album': 'etiqueta-tu-primer-álbum',
+      'tag-individual-photos': 'etiqueta-fotos-individuales',
+      'review-one-photo-at-a-time': 'revisa-foto-a-foto',
+      'review-suggestions-in-batches': 'revisa-sugerencias-por-lotes',
+      'edit-album-details': 'edita-los-detalles-del-álbum',
+      'save-a-private-collection': 'guarda-una-colección-privada',
+    },
+    'use/telegram': { 'owner-and-admin-commands': 'comandos-de-propietario-y-administrador' },
+    'operate/configuration': { 'missing-photo-previews': 'no-aparecen-las-miniaturas' },
+    'operate/maintenance': {
+      'open-the-private-owner-dashboard': 'abre-el-panel-privado-de-propietario',
+      'check-the-local-setup': 'comprueba-la-instalación-local',
+      'pick-up-new-folders': 'incorpora-las-carpetas-nuevas',
+      'load-small-previews-on-demand': 'carga-miniaturas-solo-cuando-hagan-falta',
+      'read-camera-capture-dates': 'lee-la-fecha-de-captura-de-la-cámara',
+      'curate-places-and-map-pins': 'registra-lugares-y-marcadores',
+      'back-up-sqlite': 'haz-una-copia-de-sqlite',
+      'restore-to-a-new-file': 'restaura-en-un-archivo-nuevo',
+      'a-year-branch-is-missing': 'falta-una-carpeta-de-un-año',
+    },
+    'reference/api': {
+      'place-directory-and-map-search': 'directorio-de-lugares-y-mapa',
+      'photo-search-and-browsing-by-place': 'buscar-fotos-y-recorrer-lugares',
+      'query-and-browse-api': 'búsqueda-y-navegación',
+      'manual-photo-tagging-api': 'etiquetado-manual-por-foto',
+      'private-owner-dashboard-and-guest-links': 'panel-privado-y-enlaces-para-invitados',
+      'album-review-sharing-and-maintenance': 'revisión-enlaces-y-mantenimiento',
+    },
+    'reference/contributing': {
+      'run-tests': 'ejecuta-las-pruebas',
+      'edit-the-documentation': 'edita-la-documentación',
+      'publish-on-github-pages': 'publica-en-github-pages',
+      'move-to-another-static-host': 'mueve-el-sitio-a-otro-alojamiento-estático',
+    },
+    'reference/experiments': {
+      'optional-model-interpreter': 'intérprete-opcional-con-un-modelo-local',
+      'optional-image-enrichment': 'enriquecimiento-opcional-de-imágenes',
+      'evaluate-search-with-synthetic-photos': 'evalúa-la-búsqueda-con-fotos-sintéticas',
+      'local-visual-search-trial': 'prueba-de-búsqueda-visual-local',
+    },
+    'reference/mcp': {
+      'what-the-curation-server-does': 'clasificación-antes-de-guardar',
+      'resume-folder-review': 'reanudar-la-revisión-de-carpetas',
+      'connect-opencode-to-a-synthetic-album': 'prueba-con-opencode',
+      'review-and-apply-from-the-terminal': 'revisar-y-guardar',
+      'run-it-on-the-nas-over-ssh': 'conecta-al-nas-por-ssh',
+      'apply-from-opencode': 'confirma-los-cambios-en-opencode',
+      'optional-visual-curation': 'clasificación-visual-opcional',
+      'local-visual-tagging': 'etiquetado-visual-local',
+      'earlier-read-only-sharing-trial': 'prueba-anterior-de-solo-lectura',
+      'test-with-synthetic-data': 'pruebas-con-datos-sintéticos',
+    },
+  };
+  return Object.entries(legacy).map(([path, anchors]) => {
+    const [section, page] = path.split('/');
+    return { params: { section, page }, props: { path, anchors } };
+  });
+}
+
+const { path, anchors } = Astro.props;
+---
+
+<LegacyRedirect path={path} anchors={anchors} />

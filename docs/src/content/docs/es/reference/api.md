@@ -22,6 +22,14 @@ Usa `Authorization: Bearer <token>` o `X-API-Token: <token>` en la API privada. 
 
 Las sesiones familiares pueden explorar el índice mediante `/api/v1/years`, `/api/v1/folders` y `/api/v1/album-images`. Esta última ruta recibe la ruta exacta del álbum, codificada para URL, y devuelve `{"items": [...], "next_offset": ...}` ordenado por ruta de archivo. El máximo es de 50 elementos por página. `next_offset` vale `null` en la última. La consulta solo lee SQLite. El cliente puede solicitar las miniaturas por separado.
 
+## Directorio de lugares y mapa
+
+- `GET /api/v1/places` devuelve `items` con `id`, `name`, `latitude`, `longitude` y `album_count`. Sin marcador, las coordenadas son `null`. Requiere una credencial de la API o una sesión familiar activa.
+- `GET /api/v1/places?bbox=-5,39,-2,42` limita los marcadores al rectángulo oeste, sur, este y norte, en grados. Si el oeste es mayor que el este, cruza el antimeridiano. Usa `limit` (1–100) y pasa `next_after` como `after` para paginar.
+- `GET /api/v1/folders?place_id=1&sort=timeline` busca por lugar exacto y admite filtros de fecha y paginación. `place=Madrid` busca por texto, incluidos los lugares sin vínculo. Los enlaces de álbum no dan acceso al directorio ni devuelven marcadores.
+
+Confirma las coordenadas con el [comando de lugares](../operate/maintenance.md#registra-lugares-y-marcadores). Estas consultas no leen el archivo de fotos ni consultan proveedores de mapas.
+
 ### Buscar fotos y recorrer lugares
 
 Se necesita una sesión familiar activa o una credencial de lectura de la API. Un enlace de álbum solo permite abrir el álbum compartido.
