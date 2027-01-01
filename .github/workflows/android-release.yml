@@ -37,15 +37,23 @@ jobs:
             echo 'Signing is not configured; no distribution requested.'
             exit 0
           fi
+          head="$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)"
           run_id="$VERIFIED_RUN_ID"
           if [[ -z "$run_id" ]]; then
-            run_id="$(gh api "repos/$GH_REPO/actions/workflows/android.yml/runs?branch=main&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+            run_id="$(gh api "repos/$GH_REPO/actions/workflows/android.yml/runs?branch=main&head_sha=$head&status=success&per_page=1" --jq '.workflow_runs[0].id // empty')"
+            if [[ -z "$run_id" ]]; then
+              echo "::error::Run Android verification on current main before publishing."
+              exit 1
+            fi
           fi
-          test -n "$run_id"
           run="$(gh api "repos/$GH_REPO/actions/runs/$run_id")"
           jq -e --arg repo "$GH_REPO" '.head_repository.full_name == $repo and .head_branch == "main" and
             (.event == "push" or .event == "workflow_dispatch") and .conclusion == "success"' <<< "$run" > /dev/null
           commit="$(jq -r '.head_sha' <<< "$run")"
+          if [[ "$commit" != "$head" ]]; then
+            echo "::notice::Skipping superseded Android build $commit."
+            exit 0
+          fi
           artifact="chromantis-release-$commit"
           mkdir apk
           gh run download "$run_id" --name "$artifact" --dir apk
@@ -59,6 +67,7 @@ jobs:
           verification="$("$signer" verify --print-certs --verbose Chromantis.apk)"
           grep -Fxq 'Number of signers: 1' <<< "$verification"
           grep -Fxq "Signer #1 certificate SHA-256 digest: $EXPECTED_CERT_SHA256" <<< "$verification"
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$commit"
           tag="android-$run_id"
           printf 'Descarga Chromantis.apk y ábrelo en Android para instalar o actualizar la aplicación.\n\nVersión verificada: %s\n\nCompilación y pruebas: https://github.com/%s/actions/runs/%s\n' "$commit" "$GH_REPO" "$run_id" > notes.md
           if ! gh release view "$tag" > /dev/null 2>&1; then
@@ -66,5 +75,6 @@ jobs:
               --title "Chromantis para Android · $run_id" --notes-file notes.md
           fi
           gh release upload "$tag" Chromantis.apk SHA256SUMS.txt --clobber
+          test "$(gh api "repos/$GH_REPO/git/ref/heads/main" --jq .object.sha)" = "$commit"
           gh release edit "$tag" --draft=false --latest
           printf 'Download APK: https://github.com/%s/releases/latest/download/Chromantis.apk\n' "$GH_REPO" >> "$GITHUB_STEP_SUMMARY"

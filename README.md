@@ -4,11 +4,15 @@ Turn an existing photo archive into a searchable family library. Chromantis inde
 
 **[Documentation](https://42azul.github.io/chromantis/)** · [Español](https://42azul.github.io/chromantis/es/) · [Installation](docs/src/content/docs/start/install.md) · [Android APK](docs/src/content/docs/use/android.md) · [Family guide](docs/src/content/docs/use/family.md) · [Roadmap](PLANNING.md)
 
-**[Primeros pasos en español](EMPEZAR.md)** · **[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk)**
+**[Primeros pasos en español](EMPEZAR.md)** · **[Guía del móvil y del servidor](GUIA.md)** · **[Download the latest signed Android APK](https://github.com/42Azul/chromantis/releases/latest/download/Chromantis.apk)**
 
 Guests can open a public album in a browser without an app, account or VPN. On Android, copy a public link or a family invitation and tap **Pegar y continuar**. The private owner panel is under **Otras opciones → Administrar biblioteca** at startup or **Ajustes → Administrar biblioteca** inside the library.
 
 Try **Buscar** with `playa 2024` or `barcos en Málaga`. Switch between photos and albums, browse **Lugares**, or open **Tal día como hoy** from the year covers. The [Android walkthrough](docs/src/content/docs/use/android.md#a-short-walkthrough) uses synthetic photos.
+
+Android 0.5.0 adds **Buscar → Lugares → Mapa** with bundled Natural Earth outlines and owner-confirmed pins. Text-only places remain searchable. Pinch or double-tap in the family and guest viewers, pan while zoomed, and swipe left or right at normal size. The guest browser also supports the mouse wheel and JPEG downloads.
+
+For private library access, issue a separate named grant per person from **Biblioteca completa**. Each grant admits 1–10 devices in 24 hours; each device has its own renewable 90-day session. The owner can revoke a device, revoke the grant or review **Historial de accesos**. A one-use 15-minute invitation is also available. Keep the library on private HTTPS. The public guest service only serves expiring album links and metadata-stripped copies.
 
 The Android release workflow publishes `Chromantis.apk`, the signed, non-debuggable release APK, from a successful verification run on `main`. Open it on Android to install or update. Builds signed with the existing CI certificate can update in place.
 
@@ -90,7 +94,7 @@ See [interface direction and design references](DESIGN.md), and [contributing an
 
 Without signing settings, CI still builds the APKs and runs the emulator tests. Partial or invalid signing configuration fails the signing step.
 
-On `main`, the [Android verification workflow](.github/workflows/android.yml) signs the release APK with the existing CI key, verifies its certificate, and installs and launches it on the emulator. The `chromantis-release-<commit>` artifact contains `Chromantis.apk` and `SHA256SUMS.txt`; the [release workflow](.github/workflows/android-release.yml) publishes those files to GitHub Releases.
+On `main`, the [Android verification workflow](.github/workflows/android.yml) signs the release APK with the existing CI key, verifies its certificate, and installs and launches it on the emulator. The `chromantis-release-<commit>` artifact contains `Chromantis.apk` and `SHA256SUMS.txt`; the [release workflow](.github/workflows/android-release.yml) publishes those files only while the verified commit is still the tip of `main`. For a manual build use `gh workflow run android.yml --ref main`. To retry publication of that verified commit, use `gh workflow run android-release.yml --ref main`.
 
 Reuse the configured keystore and certificate for updates. For first-time signing setup only, run the following from a trusted machine with an authenticated GitHub CLI and Android Build Tools on PATH. Use the same password for the PKCS#12 store and key, and keep a private backup.
 
