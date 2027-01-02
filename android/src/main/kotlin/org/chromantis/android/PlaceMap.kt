@@ -1,6 +1,7 @@
 package org.chromantis.android
 
 import android.graphics.Paint
+import android.view.MotionEvent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -17,10 +18,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -138,49 +141,97 @@ internal fun WorldPlaceMap(
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
+                        val active = mutableSetOf(down.id)
+                        val primaryId = down.id
                         var transformed = false
+                        var slopPending = true
                         do {
                             val event = awaitPointerEvent()
-                            val change = event.changes.first()
+                            val changes = event.changes
                             if (
-                                event.changes.size > 1 ||
-                                    (change.position - down.position).getDistance() >
-                                        viewConfiguration.touchSlop
-                            )
-                                transformed = true
-                            if (transformed) {
+                                event.motionEvent?.action == MotionEvent.ACTION_CANCEL ||
+                                    changes.any { it.isConsumed } ||
+                                    changes.isEmpty()
+                            ) {
                                 previousTime = 0L
+                                break
+                            }
+                            val released = changes.filter { !it.pressed && it.id in active }
+                            active.removeAll { id -> released.any { it.id == id } }
+                            active.addAll(changes.filter { it.pressed }.map { it.id })
+                            val focus =
+                                changes.firstOrNull { it.id == primaryId }
+                                    ?: changes.firstOrNull { it.id in active }
+                                    ?: released.firstOrNull()
+                                    ?: break
+                            if (!focus.position.isFinite) {
+                                previousTime = 0L
+                                break
+                            }
+                            if (
+                                active.size > 1 ||
+                                    (focus.position - down.position).getDistance() >
+                                        viewConfiguration.touchSlop
+                            ) {
+                                transformed = true
+                                previousTime = 0L
+                            }
+                            if (transformed) {
+                                var pan = event.calculatePan()
+                                if (slopPending) {
+                                    // Ignore movement before touch slop so the first drag never
+                                    // jumps.
+                                    slopPending = false
+                                    val total = focus.position - down.position
+                                    val distance = total.getDistance()
+                                    pan =
+                                        if (
+                                            distance > viewConfiguration.touchSlop &&
+                                                distance < pan.getDistance()
+                                        )
+                                            pan * (distance - viewConfiguration.touchSlop) /
+                                                distance
+                                        else Offset.Zero
+                                }
                                 val pivot = event.calculateCentroid(useCurrent = false)
-                                if (pivot != Offset.Unspecified) {
-                                    transform(pivot, event.calculatePan(), event.calculateZoom())
+                                if (pan.isFinite && pivot.isFinite) {
+                                    transform(pivot, pan, event.calculateZoom())
                                 }
                             } else if (
-                                !change.pressed &&
-                                    change.uptimeMillis - down.uptimeMillis <
+                                event.type == PointerEventType.Release &&
+                                    released.size == 1 &&
+                                    active.isEmpty() &&
+                                    focus.uptimeMillis - down.uptimeMillis <
                                         viewConfiguration.longPressTimeoutMillis
                             ) {
                                 if (
                                     previousTime != 0L &&
-                                        change.uptimeMillis - previousTime in
+                                        focus.uptimeMillis - previousTime in
                                             viewConfiguration
                                                 .doubleTapMinTimeMillis..viewConfiguration
                                                     .doubleTapTimeoutMillis &&
-                                        (change.position - previousTap).getDistance() < 48.dp.toPx()
+                                        (focus.position - previousTap).getDistance() < 48.dp.toPx()
                                 ) {
-                                    transform(change.position, Offset.Zero, 2f)
+                                    transform(focus.position, Offset.Zero, 2f)
                                     previousTime = 0L
                                 } else {
-                                    previousTap = change.position
-                                    previousTime = change.uptimeMillis
-                                    tap(change.position)
+                                    previousTap = focus.position
+                                    previousTime = focus.uptimeMillis
+                                    tap(focus.position)
                                 }
                             }
-                            event.changes.forEach { it.consume() }
+                            changes.forEach { it.consume() }
                         } while (event.changes.any { it.pressed })
+                        if (transformed) previousTime = 0L
                     }
                 }
         ) {
-            if (canvasSize == IntSize.Zero) return@Canvas
+            // onSizeChanged can commit during layout, leaving one frame with a stale viewport.
+            if (
+                canvasSize == IntSize.Zero ||
+                    (view.midpoint - Offset(size.width / 2f, size.height / 2f)).getDistance() > 1f
+            )
+                return@Canvas
             earth.draw(this, view, camera, palette, markers, selectedId)
             for (marker in markers) drawMapPin(
                 marker,

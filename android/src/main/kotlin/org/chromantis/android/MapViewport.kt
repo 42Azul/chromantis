@@ -1,6 +1,7 @@
 package org.chromantis.android
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.asinh
 import kotlin.math.min
@@ -34,19 +35,28 @@ internal class MapViewport(size: IntSize, margin: Float) {
     fun scale(camera: MapCamera) = worldScale * camera.zoom
 
     fun screenPoint(point: Offset, camera: MapCamera): Offset {
+        if (!point.isFinite || !camera.center.isFinite || !camera.zoom.isFinite()) return midpoint
         val delta = point - camera.center
         return midpoint + Offset(wrapped(delta.x), delta.y) * scale(camera)
     }
 
     fun bounded(center: Offset, zoom: Float): MapCamera {
-        if (zoom <= 1f) return MapCamera()
+        if (!center.isFinite || !zoom.isFinite() || zoom <= 1f) return MapCamera()
         val level = zoom.coerceAtMost(maxMapZoom)
         val limit = (halfHeight - radius.y / (worldScale * level)).coerceAtLeast(0f)
         return MapCamera(Offset(wrapped(center.x % 360f), center.y.coerceIn(-limit, limit)), level)
     }
 
     fun move(camera: MapCamera, pivot: Offset, pan: Offset, factor: Float): MapCamera {
-        if (!factor.isFinite() || factor <= 0f) return camera
+        if (
+            !factor.isFinite() ||
+                factor <= 0f ||
+                !pivot.isFinite ||
+                !pan.isFinite ||
+                !camera.center.isFinite ||
+                !camera.zoom.isFinite()
+        )
+            return camera
         val level = (camera.zoom * factor).coerceIn(1f, maxMapZoom)
         val anchor = pivot - midpoint
         val next = camera.center + anchor / scale(camera) - (anchor + pan) / (worldScale * level)
@@ -54,9 +64,10 @@ internal class MapViewport(size: IntSize, margin: Float) {
     }
 
     fun fit(points: List<Offset>, maximum: Float = 96f): MapCamera {
-        if (points.isEmpty()) return MapCamera()
+        val finite = points.filter { it.isFinite }
+        if (finite.isEmpty() || !maximum.isFinite()) return MapCamera()
         // The complement of the largest gap also fits points on opposite sides of the date line.
-        val xs = points.map { it.x }.sorted()
+        val xs = finite.map { it.x }.sorted()
         var left = xs.first()
         var gap = 360f - (xs.last() - left)
         for (i in 1 until xs.size) {
@@ -67,8 +78,8 @@ internal class MapViewport(size: IntSize, margin: Float) {
             }
         }
         val width = (360f - gap).coerceAtLeast(0f)
-        val top = points.minOf { it.y }
-        val bottom = points.maxOf { it.y }
+        val top = finite.minOf { it.y }
+        val bottom = finite.maxOf { it.y }
         val center = Offset(left + width / 2f, (top + bottom) / 2f)
         val fit = min(radius.x * 2f / width, radius.y * 2f / (bottom - top))
         return bounded(center, min(maximum, fit / worldScale))

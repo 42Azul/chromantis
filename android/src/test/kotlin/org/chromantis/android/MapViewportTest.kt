@@ -27,6 +27,12 @@ class MapViewportTest {
         assertEquals(maxMapZoom, close.zoom, 0f)
         assertEquals(MapCamera(), view.move(close, Offset.Zero, Offset.Zero, .0001f))
         assertEquals(close, view.move(close, view.midpoint, Offset.Zero, Float.NaN))
+        assertEquals(close, view.move(close, Offset.Unspecified, Offset.Zero, 1f))
+        assertEquals(close, view.move(close, view.midpoint, Offset(Float.NaN, 0f), 1f))
+        assertEquals(close, view.move(close, view.midpoint, Offset.Zero, Float.POSITIVE_INFINITY))
+        assertEquals(MapCamera(), view.bounded(Offset(Float.NaN, 0f), 4f))
+        assertEquals(MapCamera(), view.bounded(Offset.Zero, Float.NaN))
+        assertEquals(MapCamera(zoom = 1f), view.move(MapCamera(), view.midpoint, Offset.Zero, 1f))
     }
 
     @Test

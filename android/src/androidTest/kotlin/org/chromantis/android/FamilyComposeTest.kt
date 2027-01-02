@@ -38,6 +38,7 @@ import javax.net.ssl.TrustManagerFactory
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -161,6 +162,85 @@ class FamilyComposeTest {
         assertEquals(afterPinch, zoom())
         compose.onNodeWithText(context.getString(R.string.place_map_fit)).performClick()
         assertEquals(initial, zoom())
+    }
+
+    @Test
+    fun mapIgnoresCancelledTapsAndKeepsPinchToPanContinuous() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val earth = context.assets.open("earth.bin").use { EarthMap(it.readBytes()) }
+        val places = listOf(RegisteredPlace(1, "Lisboa", PlacePin(38.72, -9.14), 3))
+        compose.setContent {
+            MaterialTheme { Surface(Modifier.fillMaxSize()) { WorldPlaceMap(earth, places) {} } }
+        }
+        val map =
+            compose.onNodeWithContentDescription(context.getString(R.string.place_map_description))
+        fun zoom() = map.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        map.assertIsDisplayed()
+        val initial = zoom()
+        map.performTouchInput {
+            down(0, center)
+            up(0)
+        }
+        map.performTouchInput {
+            down(0, center)
+            cancel(0L)
+        }
+        assertEquals(initial, zoom())
+        map.performTouchInput {
+            down(0, center - Offset(30f, 0f))
+            down(1, center + Offset(30f, 0f))
+            repeat(4) { i ->
+                updatePointerTo(0, center - Offset(30f + i * 14f, 0f))
+                updatePointerTo(1, center + Offset(30f + i * 14f, 0f))
+                move()
+            }
+            up(0)
+            repeat(4) { i ->
+                updatePointerTo(1, center + Offset(86f, 30f + i * 18f))
+                move()
+            }
+            up(1)
+        }
+        check(initial != zoom())
+        assertTrue(zoom().contains("Infinity").not() && zoom().contains("NaN").not())
+    }
+
+    @Test
+    fun mapStaysFiniteDuringRapidSlidesAndHighZoom() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val earth = context.assets.open("earth.bin").use { EarthMap(it.readBytes()) }
+        val places =
+            listOf(
+                RegisteredPlace(1, "Lisboa", PlacePin(38.72, -9.14), 3),
+                RegisteredPlace(2, "Madrid", PlacePin(40.42, -3.70), 5),
+            )
+        compose.setContent {
+            MaterialTheme { Surface(Modifier.fillMaxSize()) { WorldPlaceMap(earth, places) {} } }
+        }
+        val map =
+            compose.onNodeWithContentDescription(context.getString(R.string.place_map_description))
+        fun zoom() = map.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        repeat(6) {
+            map.performTouchInput { swipeUp() }
+            map.performTouchInput {
+                val distance = width * .08f
+                down(0, center - Offset(distance, 0f))
+                down(1, center + Offset(distance, 0f))
+                repeat(5) { i ->
+                    val delta = distance + (i + 1) * 42f
+                    updatePointerTo(0, center - Offset(delta, 0f))
+                    updatePointerTo(1, center + Offset(delta, 0f))
+                    move()
+                }
+                up(0)
+                up(1)
+            }
+        }
+        val level = zoom()
+        assertTrue(level, level.contains("Infinity").not() && level.contains("NaN").not())
+        assertTrue(level, Regex("[0-9.]+").find(level)!!.value.toFloat() <= maxMapZoom)
+        map.performTouchInput { swipeLeft() }
+        capture("map-stress")
     }
 
     @Test

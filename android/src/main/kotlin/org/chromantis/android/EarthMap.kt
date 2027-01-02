@@ -78,6 +78,9 @@ internal class EarthMap(bytes: ByteArray) {
             val fine = camera.zoom >= 10f
             val data = source.duplicate()
             val path = Path().apply { fillType = PathFillType.EvenOdd }
+            val padX = 8.dp.toPx()
+            val padY = 8.dp.toPx()
+            var coordinates = FloatArray(512)
             var current = -1
             fun paintLayer() {
                 when (current) {
@@ -97,23 +100,53 @@ internal class EarthMap(bytes: ByteArray) {
                 val top = view.midpoint.y + (tile.y - camera.center.y) * scale
                 if (top > size.height || top + extent < 0f) continue
                 val dx = tile.x - camera.center.x
-                val shift = round((dx + tile.size / 2f) / 360f) * 360f
-                val left = view.midpoint.x + (dx - shift) * scale
-                if (left > size.width || left + extent < 0f) continue
-                if (current != tile.layer) {
-                    paintLayer()
-                    current = tile.layer
-                }
-                // Draw in screen pixels so a close zoom never scales a world-sized hardware layer.
-                data.position(tile.start)
+                val base = round((dx + tile.size / 2f) / 360f).toInt()
                 val step = extent / 60000f
-                while (data.position() < tile.end) {
-                    val points = data.char.code
-                    path.moveTo(left + data.char.code * step, top + data.char.code * step)
-                    repeat(points - 1) {
-                        path.lineTo(left + data.char.code * step, top + data.char.code * step)
+                // At low zoom both wrapped copies of the world can intersect the viewport.
+                for (wrap in base - 1..base + 1) {
+                    val left = view.midpoint.x + (dx - wrap * 360f) * scale
+                    if (left > size.width || left + extent < 0f) continue
+                    if (current != tile.layer) {
+                        paintLayer()
+                        current = tile.layer
                     }
-                    if (current < 2) path.close()
+                    // Draw in screen pixels so a close zoom never scales a world-sized layer.
+                    data.position(tile.start)
+                    while (data.position() < tile.end) {
+                        val points = data.char.code
+                        if (points < 2 || points * 4 > data.remaining()) break
+                        val needed = points * 2
+                        if (coordinates.size < needed) coordinates = FloatArray(needed)
+                        var minX = Float.MAX_VALUE
+                        var maxX = -Float.MAX_VALUE
+                        var minY = Float.MAX_VALUE
+                        var maxY = -Float.MAX_VALUE
+                        for (i in 0 until points) {
+                            val x = data.char.code.toFloat()
+                            val y = data.char.code.toFloat()
+                            coordinates[i * 2] = x
+                            coordinates[i * 2 + 1] = y
+                            if (x < minX) minX = x
+                            if (x > maxX) maxX = x
+                            if (y < minY) minY = y
+                            if (y > maxY) maxY = y
+                        }
+                        if (
+                            left + maxX * step < -padX ||
+                                left + minX * step > size.width + padX ||
+                                top + maxY * step < -padY ||
+                                top + minY * step > size.height + padY
+                        )
+                            continue
+                        path.moveTo(left + coordinates[0] * step, top + coordinates[1] * step)
+                        for (i in 1 until points) {
+                            path.lineTo(
+                                left + coordinates[i * 2] * step,
+                                top + coordinates[i * 2 + 1] * step,
+                            )
+                        }
+                        if (current < 2) path.close()
+                    }
                 }
             }
             paintLayer()
