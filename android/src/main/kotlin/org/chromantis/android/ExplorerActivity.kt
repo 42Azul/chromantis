@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -55,9 +54,6 @@ import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -321,6 +317,7 @@ internal fun Explorer(
     var signingOut by remember { mutableStateOf(false) }
     var signOutError by remember { mutableStateOf<Throwable?>(null) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var focusSearch by remember { mutableStateOf(false) }
     fun goToAncestor(index: Int) {
         returnToPhoto = page.photo?.takeIf { index == depth - 1 }
         for (removed in depth downTo index + 1) {
@@ -346,32 +343,6 @@ internal fun Explorer(
     }
     val expire = { endSession(true) }
     BackHandler(enabled = depth > 0 || workspace.level != Level.YEARS) { goBack() }
-    val destinations: @Composable () -> Unit = {
-        val icons = listOf(R.drawable.ic_library, R.drawable.ic_search)
-        NavigationBar(
-            containerColor = MaterialTheme.colorScheme.surfaceContainer,
-            windowInsets = WindowInsets(0, 0, 0, 0),
-            modifier = Modifier.padding(vertical = 4.dp).clip(RoundedCornerShape(22.dp)),
-        ) {
-            workspaces.forEachIndexed { index, tab ->
-                NavigationBarItem(
-                    selected = workspace.level == tab.level,
-                    onClick = {
-                        focus.clearFocus()
-                        pages = listOf(tab)
-                    },
-                    icon = { LibraryIcon(icons[index]) },
-                    label = { Text(tab.title, style = MaterialTheme.typography.labelLarge) },
-                    colors =
-                        NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                        ),
-                )
-            }
-        }
-    }
     Column(Modifier.fillMaxSize()) {
         if (atMainDestination) {
             Row(
@@ -379,17 +350,44 @@ internal fun Explorer(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                ChromantisMark(size = 32.dp)
-                Text(
-                    stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.weight(1f),
-                )
-                TextButton(onClick = { showSettings = true }, enabled = !signingOut) {
-                    LibraryIcon(R.drawable.ic_settings, Modifier.size(18.dp))
-                    Spacer(Modifier.size(6.dp))
-                    Text(stringResource(R.string.settings))
+                if (page.level == Level.YEARS) {
+                    val date = today()
+                    Box(Modifier.weight(1f)) {
+                        LibraryDate(
+                            date,
+                            onAnniversary = {
+                                pages =
+                                    pages +
+                                        Page(
+                                            Level.ANNIVERSARY,
+                                            anniversaryTitle,
+                                            date.toString().takeLast(5),
+                                        )
+                            },
+                        )
+                    }
+                } else {
+                    ChromantisMark(size = 32.dp)
+                    Text(
+                        stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (LocalDensity.current.fontScale > 1.3f) {
+                    IconButton(onClick = { showSettings = true }, enabled = !signingOut) {
+                        Icon(
+                            painterResource(R.drawable.ic_settings),
+                            stringResource(R.string.settings),
+                        )
+                    }
+                } else {
+                    TextButton(onClick = { showSettings = true }, enabled = !signingOut) {
+                        LibraryIcon(R.drawable.ic_settings, Modifier.size(18.dp))
+                        Spacer(Modifier.size(6.dp))
+                        Text(stringResource(R.string.settings))
+                    }
                 }
             }
             if (signingOut) Text(stringResource(R.string.closing_session))
@@ -452,7 +450,13 @@ internal fun Explorer(
                 savedScreens.SaveableStateProvider(screenKey) {
                     when (page.level) {
                         Level.INDEX -> IndexStatusScreen(api, expire)
-                        Level.PLACES -> PlaceDirectory(api, expire, ::openPlaceAlbums)
+                        Level.PLACES ->
+                            PlaceDirectory(
+                                api,
+                                expire,
+                                ::openPlaceAlbums,
+                                startOnMap = page.path == "map",
+                            )
                         Level.PLACE_ALBUMS ->
                             EntryScreen(
                                 load = { offset ->
@@ -506,8 +510,11 @@ internal fun Explorer(
                                 expire,
                                 photoSearchBookmarks = photoSearchBookmarks,
                                 onSavePhotoSearch = onSavePhotoSearch,
+                                focusSearch = focusSearch,
+                                onSearchFocused = { focusSearch = false },
                                 onPeople = { pages = pages + Page(Level.PEOPLE, peopleTitle) },
                                 onPlaces = { pages = pages + Page(Level.PLACES, placesTitle) },
+                                onMap = { pages = pages + Page(Level.PLACES, placesTitle, "map") },
                                 onPlace = ::openPlace,
                                 onOpenPhoto = ::openPhoto,
                                 onOpen = ::openAlbum,
@@ -551,12 +558,9 @@ internal fun Explorer(
                         Level.YEARS -> {
                             val libraryHeader: @Composable () -> Unit = {
                                 LibraryYearsHeader(
-                                    today = today(),
-                                    onAnniversary = {
-                                        val monthDay = today().toString().takeLast(5)
-                                        pages =
-                                            pages +
-                                                Page(Level.ANNIVERSARY, anniversaryTitle, monthDay)
+                                    onSearch = {
+                                        focusSearch = true
+                                        pages = listOf(workspaces.first { it.level == Level.ASK })
                                     },
                                     resumeTitle = resumeAlbum?.album?.title,
                                     onResume = {
@@ -723,7 +727,13 @@ internal fun Explorer(
                 }
             }
         }
-        if (atMainDestination) destinations()
+        if (atMainDestination) {
+            LibraryDestinations(workspaces, workspace.level) { tab ->
+                focus.clearFocus()
+                focusSearch = false
+                pages = listOf(tab)
+            }
+        }
     }
 }
 
@@ -1100,17 +1110,14 @@ internal fun EntryScreen(
                     }
                     if (photoApi != null) {
                         val minPhotoWidth =
-                            if (!isGallery && LocalDensity.current.fontScale < 1.5f) 101.dp
-                            else if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 140.dp
+                            if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 140.dp
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minPhotoWidth),
                             state = gridState,
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(bottom = 12.dp),
-                            verticalArrangement =
-                                Arrangement.spacedBy(if (isGallery) 12.dp else 8.dp),
-                            horizontalArrangement =
-                                Arrangement.spacedBy(if (isGallery) 8.dp else 5.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             items(page.entries, key = { it.path }) { entry ->
                                 val checked = selection?.contains(entry.path) == true
@@ -1149,12 +1156,8 @@ internal fun EntryScreen(
                                                 onExpired,
                                                 modifier =
                                                     Modifier.fillMaxWidth()
-                                                        .aspectRatio(if (isGallery) 4f / 3 else 1f)
-                                                        .clip(
-                                                            RoundedCornerShape(
-                                                                if (isGallery) 9.dp else 5.dp
-                                                            )
-                                                        ),
+                                                        .aspectRatio(4f / 3)
+                                                        .clip(RoundedCornerShape(10.dp)),
                                             )
                                             if (selection != null) {
                                                 Surface(
@@ -1179,16 +1182,37 @@ internal fun EntryScreen(
                                         else
                                             entry.albumTitle?.let(::albumDisplayTitle)
                                                 ?: entry.title,
-                                        modifier =
-                                            Modifier.padding(
-                                                horizontal = if (isGallery) 4.dp else 0.dp
-                                            ),
-                                        style =
-                                            if (isGallery) MaterialTheme.typography.bodyMedium
-                                            else MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.padding(horizontal = 4.dp),
+                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = if (isGallery) 2 else 1,
+                                        maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    } else if (tagList) {
+                        LazyVerticalGrid(
+                            columns =
+                                GridCells.Adaptive(
+                                    144.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+                                ),
+                            state = gridState,
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            contentPadding = PaddingValues(vertical = 8.dp),
+                        ) {
+                            items(page.entries, key = { it.path }) { entry ->
+                                Surface(
+                                    onClick = { open(entry) },
+                                    shape = MaterialTheme.shapes.medium,
+                                    color = MaterialTheme.colorScheme.surfaceContainer,
+                                ) {
+                                    Text(
+                                        entry.title.replaceFirstChar { it.titlecase() },
+                                        Modifier.fillMaxWidth().padding(14.dp),
+                                        style = MaterialTheme.typography.titleMedium,
                                     )
                                 }
                             }
@@ -1200,27 +1224,14 @@ internal fun EntryScreen(
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
                             items(page.entries, key = { it.path }) { entry ->
-                                if (tagList) {
-                                    Surface(
-                                        onClick = { open(entry) },
-                                        shape = MaterialTheme.shapes.medium,
-                                        color = MaterialTheme.colorScheme.surfaceContainer,
-                                    ) {
-                                        Text(
-                                            entry.title.replaceFirstChar { it.titlecase() },
-                                            Modifier.fillMaxWidth().padding(16.dp),
-                                            style = MaterialTheme.typography.titleMedium,
-                                        )
-                                    }
-                                } else
-                                    AlbumFolderCard(
-                                        entry,
-                                        folderApi,
-                                        onExpired,
-                                        showPath = showFolderPath,
-                                    ) {
-                                        open(entry)
-                                    }
+                                AlbumFolderCard(
+                                    entry,
+                                    folderApi,
+                                    onExpired,
+                                    showPath = showFolderPath,
+                                ) {
+                                    open(entry)
+                                }
                             }
                         }
                     }

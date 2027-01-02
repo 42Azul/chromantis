@@ -53,7 +53,7 @@ Arranca el servicio de desarrollo con `python scripts/run_api.py` tras [preparar
 
 Para comprobar la búsqueda de fotos y el catálogo de etiquetas con datos sintéticos, ejecuta `node tests/browser_visual_tags.cjs` con Playwright instalado. Si ya tienes Chrome o Chromium, indica la ruta del ejecutable en `CHROMIUM_EXECUTABLE`. La prueba no necesita el NAS.
 
-**Android.** Usa JDK 17 o 21, Gradle 8.13 y Android SDK Platform 36 con Build Tools 36.0.0. Define `ANDROID_HOME`. El segundo comando necesita un emulador o dispositivo de pruebas conectado.
+**Android.** Usa JDK 17 o 21, Gradle 8.13 y Android SDK Platform 36 con Build Tools 36.0.0. Define `ANDROID_HOME`. El primer comando solo necesita Python. El último requiere un emulador o dispositivo de pruebas conectado.
 
 ```bash
 python3 android/tools/check_resources.py
@@ -61,7 +61,7 @@ gradle -p android spotlessCheck testDebugUnitTest --fail-fast assembleDebug asse
 gradle -p android connectedDebugAndroidTest
 ```
 
-La [verificación en GitHub](.github/workflows/android.yml) comprueba el APK de distribución firmado en `main`. El [flujo de publicación](.github/workflows/android-release.yml) solo publica si el commit verificado sigue siendo el último de `main`. Para ejecutar la verificación manualmente usa `gh workflow run android.yml --ref main`; para reintentar la publicación, `gh workflow run android-release.yml --ref main`.
+La [verificación en GitHub](.github/workflows/android.yml) comprueba el APK de distribución firmado en `main`. El [flujo de publicación](.github/workflows/android-release.yml) comprueba el certificado, el paquete y el número de compilación y solo publica si el commit verificado sigue siendo el último de `main`. La versión del título y el SHA-256 de las notas proceden del APK descargado. Para ejecutar la verificación manualmente usa `gh workflow run android.yml --ref main`; para reintentar la publicación, `gh workflow run android-release.yml --ref main`.
 
 El mapa se incluye en el APK. Para regenerarlo desde los datos públicos de Natural Earth, instala `numpy` y `shapely==2.1.2` en un entorno local y ejecuta `python android/tools/build_map.py data/natural-earth`. El script comprueba cada descarga y no necesita acceso a la biblioteca.
 
@@ -69,7 +69,7 @@ El mapa se incluye en el APK. Para regenerarlo desde los datos públicos de Natu
 
 Conserva la clave de firma para las actualizaciones. Si configuras la firma de GitHub por primera vez, usa un almacén PKCS#12 con alias `chromantis-test` y la misma contraseña para el almacén y la clave. En GitHub Actions, define los secretos `ANDROID_TEST_KEYSTORE_BASE64` y `ANDROID_TEST_KEYSTORE_PASSWORD`, y la variable `ANDROID_TEST_CERT_SHA256` con la huella del certificado en minúsculas y sin dos puntos.
 
-**Documentación.** Las guías se editan en [`docs/src/content/docs/es/`](docs/src/content/docs/es/). Consulta los [requisitos y pasos de publicación](docs/src/content/docs/es/reference/contributing.md).
+**Documentación.** Usa Node.js 24.22.0 o posterior. Las guías se editan en [`docs/src/content/docs/es/`](docs/src/content/docs/es/). Consulta los [requisitos y pasos de publicación](docs/src/content/docs/es/reference/contributing.md).
 
 ```bash
 npm --prefix docs ci

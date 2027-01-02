@@ -8,7 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -104,47 +105,122 @@ internal fun ChromantisMark(modifier: Modifier = Modifier, size: Dp = 56.dp) {
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun LibraryYearsHeader(
-    today: LocalDate,
-    onAnniversary: () -> Unit,
-    resumeTitle: String?,
-    onResume: () -> Unit,
-) {
+internal fun LibraryDestinations(tabs: List<Page>, current: Level, onSelect: (Page) -> Unit) {
     val colors = MaterialTheme.colorScheme
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+    val shape = RoundedCornerShape(18.dp)
+    Surface(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+        shape = RoundedCornerShape(22.dp),
+        color = colors.surfaceContainer,
     ) {
-        Text(
-            stringResource(R.string.library_title),
-            modifier = Modifier.semantics { heading() },
-            style = MaterialTheme.typography.displaySmall,
-            fontFamily = FontFamily.Serif,
-        )
-        FlowRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            if (resumeTitle != null) {
-                FilledTonalButton(onClick = onResume) {
-                    Text(stringResource(R.string.resume_album, albumDisplayTitle(resumeTitle)))
+        Row(Modifier.selectableGroup().padding(4.dp)) {
+            for (page in tabs) {
+                val active = page.level == current
+                val icon =
+                    if (page.level == Level.YEARS) R.drawable.ic_library else R.drawable.ic_search
+                Tab(
+                    selected = active,
+                    onClick = { onSelect(page) },
+                    selectedContentColor = colors.onPrimaryContainer,
+                    unselectedContentColor = colors.onSurfaceVariant,
+                    modifier =
+                        Modifier.weight(1f)
+                            .clip(shape)
+                            .background(if (active) colors.primaryContainer else Color.Transparent),
+                ) {
+                    FlowRow(
+                        Modifier.fillMaxWidth()
+                            .heightIn(min = 50.dp)
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        horizontalArrangement =
+                            Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally),
+                        verticalArrangement = Arrangement.Center,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        LibraryIcon(icon, Modifier.size(22.dp))
+                        Text(
+                            page.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                        )
+                    }
                 }
             }
-            TextButton(onClick = onAnniversary) {
-                LibraryIcon(R.drawable.ic_day, Modifier.size(20.dp))
-                Spacer(Modifier.size(8.dp))
-                Text(stringResource(R.string.album_anniversary))
-                if (resumeTitle == null) {
-                    Spacer(Modifier.size(10.dp))
-                    Text(
-                        today.format(
-                            DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag("es"))
-                        ),
-                        color = colors.onSurfaceVariant,
-                    )
-                }
+        }
+    }
+}
+
+@Composable
+internal fun LibraryDate(
+    today: LocalDate,
+    onAnniversary: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val date =
+        remember(today) {
+            today.format(DateTimeFormatter.ofPattern("d 'de' MMMM", Locale.forLanguageTag("es")))
+        }
+    Row(
+        modifier
+            .heightIn(min = 52.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(role = Role.Button, onClick = onAnniversary),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Image(painterResource(R.drawable.ic_mantis_bookmark), null, Modifier.size(36.dp, 48.dp))
+        Column {
+            Text(
+                date,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+            )
+            Text(
+                stringResource(R.string.album_anniversary),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+    }
+}
+
+@Composable
+internal fun LibraryYearsHeader(onSearch: () -> Unit, resumeTitle: String?, onResume: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().padding(top = 10.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                stringResource(R.string.library_title),
+                modifier = Modifier.weight(1f).semantics { heading() },
+                style =
+                    if (LocalDensity.current.fontScale > 1.3f)
+                        MaterialTheme.typography.headlineSmall
+                    else MaterialTheme.typography.displaySmall,
+                fontFamily = FontFamily.Serif,
+            )
+            FilledTonalIconButton(onClick = onSearch, modifier = Modifier.size(48.dp)) {
+                Icon(painterResource(R.drawable.ic_search), stringResource(R.string.search_hint))
+            }
+        }
+        if (resumeTitle != null) {
+            FilledTonalButton(
+                onClick = onResume,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
+            ) {
+                LibraryIcon(R.drawable.ic_library, Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    stringResource(R.string.resume_album, albumDisplayTitle(resumeTitle)),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
@@ -158,23 +234,25 @@ internal fun LibraryYears(
     onOpen: (Entry) -> Unit,
     header: @Composable () -> Unit,
 ) {
-    val minYearWidth = if (LocalDensity.current.fontScale >= 1.5f) 188.dp else 132.dp
+    val minYearWidth = if (LocalDensity.current.fontScale >= 1.5f) 200.dp else 142.dp
+    val years = remember(page.entries) { page.entries.sortedByDescending { it.title } }
     LazyVerticalGrid(
         columns = GridCells.Adaptive(minYearWidth),
         modifier = Modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(14.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         contentPadding = PaddingValues(bottom = 20.dp),
     ) {
         item(span = { GridItemSpan(maxLineSpan) }) { header() }
-        items(page.entries.sortedByDescending { it.title }, key = { it.path }) { entry ->
+        itemsIndexed(
+            years,
+            key = { _, entry -> entry.path },
+            span = { index, _ -> GridItemSpan(if (index == 0 && maxLineSpan == 2) 2 else 1) },
+        ) { index, entry ->
             val colors = MaterialTheme.colorScheme
+            val shape = RoundedCornerShape(14.dp)
             Column(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).clickable(
-                    role = Role.Button
-                ) {
-                    onOpen(entry)
-                },
+                Modifier.fillMaxWidth().clip(shape).clickable(role = Role.Button) { onOpen(entry) },
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 var cover by
@@ -185,19 +263,21 @@ internal fun LibraryYears(
                         .onSuccess { cover = it }
                         .onFailure { if (it.hasStatus(401)) onExpired() }
                 }
-                Box(
-                    Modifier.fillMaxWidth()
-                        .aspectRatio(1.55f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(colors.primaryContainer),
+                BoxWithConstraints(
+                    Modifier.fillMaxWidth().clip(shape).background(colors.primaryContainer),
                     contentAlignment = Alignment.Center,
                 ) {
+                    val wide = maxWidth >= 270.dp
+                    Spacer(
+                        Modifier.fillMaxWidth()
+                            .aspectRatio(if (wide && index == 0) 1.85f else 4f / 3f)
+                    )
                     val bitmap = cover
                     if (bitmap != null) {
                         Image(
                             bitmap.asImageBitmap(),
                             null,
-                            Modifier.fillMaxSize().testTag("year-cover:${entry.title}"),
+                            Modifier.matchParentSize().testTag("year-cover:${entry.title}"),
                             contentScale = ContentScale.Crop,
                         )
                     } else
@@ -216,6 +296,7 @@ internal fun LibraryYears(
                         entry.title,
                         style = MaterialTheme.typography.headlineSmall,
                         fontFamily = FontFamily.Serif,
+                        fontWeight = FontWeight.Medium,
                     )
                     entry.albumCount?.let { count ->
                         Text(
@@ -223,7 +304,7 @@ internal fun LibraryYears(
                             modifier =
                                 Modifier.align(Alignment.CenterVertically).padding(start = 4.dp),
                             color = colors.onSurfaceVariant,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.bodyMedium,
                         )
                     }
                 }
@@ -248,16 +329,20 @@ internal fun AlbumFolderCard(
                 .onFailure { if (it.hasStatus(401)) onExpired() }
         }
     }
-    Surface(onClick = onOpen, shape = RoundedCornerShape(10.dp), color = Color.Transparent) {
+    val largeText = LocalDensity.current.fontScale >= 1.4f
+    Surface(onClick = onOpen, shape = RoundedCornerShape(12.dp), color = Color.Transparent) {
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
-                (if (api != null) Modifier.size(width = 116.dp, height = 92.dp)
+                (if (api != null)
+                        Modifier.widthIn(max = 550.dp)
+                            .fillMaxWidth(if (largeText) .32f else .4f)
+                            .aspectRatio(4f / 3f)
                     else Modifier.size(60.dp))
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(12.dp))
                     .background(MaterialTheme.colorScheme.primaryContainer),
                 contentAlignment = Alignment.Center,
             ) {

@@ -15,10 +15,10 @@
 
 ## Buscar y ver fotos
 
-- La biblioteca tiene dos pestañas: **Carpetas** y **Buscar**. En **Carpetas**, abre un año y elige un álbum, o usa **Tal día como hoy → Cambiar fecha** para buscar un día en todos los años.
-- En **Buscar**, escribe una frase como `playa 2024`, alterna entre **Fotos** y **Álbumes** y usa **Afinar** para añadir o quitar filtros.
-- En **Buscar → Etiquetas**, **Álbumes** y **Manuales** separan las etiquetas de álbum de las que la familia añade a las fotos. Si el servidor las habilita, **Automáticas** muestra sugerencias que pueden contener errores.
-- En **Buscar → Lugares**, usa **Lista** para ver todos los lugares, tengan o no coordenadas. **Mapa** solo muestra marcadores confirmados. Toca uno o usa **Elegir marcador → Ver álbumes vinculados**.
+- En **Carpetas**, toca la portada de un año y elige un álbum. **Continuar en…** te devuelve al último que abriste desde un año. Toca la fecha junto a la mantis para ver **Tal día como hoy**. Con **Cambiar fecha** puedes buscar otro día en todos los años.
+- Pulsa la lupa junto a **Tu biblioteca** y escribe, por ejemplo, `playa 2024`. Alterna entre **Fotos** y **Álbumes** y usa **Afinar** para añadir o quitar filtros.
+- En **Buscar**, pulsa una sugerencia de **Etiquetas automáticas** o **Ver todas** para explorar objetos y escenas. Aparecen si el servidor las habilita y pueden contener errores. **Etiquetas → Álbumes** y **Manuales** separan las etiquetas de álbum de las que la familia añade a las fotos.
+- En **Buscar → Mapa**, separa dos dedos para acercarte y arrastra para desplazarte. Toca un número para separar marcadores cercanos, o usa **Elegir marcador → Ver álbumes vinculados**. **Ver todos** encuadra los marcadores. **Lista** incluye también lugares sin coordenadas.
 - Para revisar álbumes pendientes, abre **Ajustes → Clasificar álbumes**. Para revisar el álbum abierto, usa **Más opciones del álbum → Etiquetar este álbum**.
 - En el visor, junta o separa dos dedos para ajustar el zoom; también puedes tocar dos veces. Con zoom, arrastra para recorrer la imagen. A tamaño normal, desliza a la izquierda para avanzar o a la derecha para volver. El navegador de invitados también admite la rueda del ratón y **Descargar foto**.
 

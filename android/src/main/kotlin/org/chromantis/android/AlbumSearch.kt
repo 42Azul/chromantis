@@ -15,6 +15,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.painterResource
@@ -37,7 +39,10 @@ internal fun AlbumSearch(
     tag: String? = null,
     onPeople: () -> Unit = {},
     onPlaces: () -> Unit = {},
+    onMap: () -> Unit = {},
     onPlace: (PlaceEntry) -> Unit = {},
+    focusSearch: Boolean = false,
+    onSearchFocused: () -> Unit = {},
     photoSearchBookmarks: List<PhotoSearchBookmark> = emptyList(),
     onSavePhotoSearch: ((PhotoSearchBookmark, Boolean) -> Unit)? = null,
 ) {
@@ -47,7 +52,9 @@ internal fun AlbumSearch(
     var refining by rememberSaveable { mutableStateOf(false) }
     var showingPhotos by rememberSaveable { mutableStateOf(tag == null) }
     var supportsPhotos by rememberSaveable { mutableStateOf(true) }
-    var showTags by rememberSaveable { mutableStateOf(false) }
+    var catalog by rememberSaveable { mutableStateOf<TagSource?>(null) }
+    var firstTag by rememberSaveable { mutableStateOf<String?>(null) }
+    var visualPage by remember(api) { mutableStateOf<TagCatalogPage?>(null) }
     var choices by remember { mutableStateOf(emptyList<Entry>()) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<Int?>(null) }
@@ -89,10 +96,24 @@ internal fun AlbumSearch(
         }
     }
 
-    BackHandler(enabled = tag == null && query != null && !showTags && !busy) { start("") }
-    if (showTags) {
-        TagSearch(api, onExpired, onOpen, onOpenPhoto, photoSearchBookmarks, onSavePhotoSearch) {
-            showTags = false
+    val initialCatalog = catalog
+    BackHandler(enabled = tag == null && query != null && initialCatalog == null && !busy) {
+        start("")
+    }
+    if (initialCatalog != null && !focusSearch) {
+        TagSearch(
+            api,
+            onExpired,
+            onOpen,
+            onOpenPhoto,
+            photoSearchBookmarks,
+            onSavePhotoSearch,
+            initialCatalog,
+            firstTag,
+            visualPage,
+        ) {
+            catalog = null
+            firstTag = null
         }
         return
     }
@@ -111,6 +132,15 @@ internal fun AlbumSearch(
                 onSubmit = { refine(refinement) },
             )
         } else {
+            val searchField = remember { FocusRequester() }
+            LaunchedEffect(focusSearch) {
+                if (focusSearch) {
+                    catalog = null
+                    firstTag = null
+                    searchField.requestFocus()
+                    onSearchFocused()
+                }
+            }
             SearchField(
                 draft,
                 {
@@ -122,6 +152,7 @@ internal fun AlbumSearch(
                 },
                 false,
                 !busy,
+                modifier = Modifier.focusRequester(searchField),
                 onClear = { start("") },
                 onSubmit = { start(draft.trim()) },
             )
@@ -137,13 +168,20 @@ internal fun AlbumSearch(
                     focus.clearFocus()
                     onPeople()
                 },
-                onTags = {
+                visualPage = visualPage,
+                onVisualPage = { visualPage = it },
+                onTags = { source, label ->
                     focus.clearFocus()
-                    showTags = true
+                    firstTag = label
+                    catalog = source
                 },
                 onPlaces = {
                     focus.clearFocus()
                     onPlaces()
+                },
+                onMap = {
+                    focus.clearFocus()
+                    onMap()
                 },
                 onPlace = {
                     focus.clearFocus()
@@ -276,6 +314,7 @@ private fun SearchField(
     onChange: (String) -> Unit,
     refine: Boolean,
     enabled: Boolean,
+    modifier: Modifier = Modifier,
     onClear: (() -> Unit)? = null,
     onSubmit: () -> Unit,
 ) {
@@ -294,7 +333,7 @@ private fun SearchField(
         shape = RoundedCornerShape(24.dp),
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
         keyboardActions = KeyboardActions(onSearch = { if (value.isNotBlank()) onSubmit() }),
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         trailingIcon = {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (onClear != null && value.isNotEmpty()) {
@@ -318,12 +357,23 @@ private fun Discover(
     api: ChromantisApi,
     onExpired: () -> Unit,
     onPeople: () -> Unit,
-    onTags: () -> Unit,
+    visualPage: TagCatalogPage?,
+    onVisualPage: (TagCatalogPage) -> Unit,
+    onTags: (TagSource, String?) -> Unit,
     onPlaces: () -> Unit,
+    onMap: () -> Unit,
     onPlace: (PlaceEntry) -> Unit,
 ) {
     var places by remember(api) { mutableStateOf<List<PlaceEntry>>(emptyList()) }
     var available by remember(api) { mutableStateOf(true) }
+    LaunchedEffect(api) {
+        // The optional catalog is absent on older servers and when visual search is disabled.
+        if (visualPage == null) {
+            attempt { api.tagCatalog(TagSource.VISUAL, "", 0) }
+                .onSuccess(onVisualPage)
+                .onFailure { if (it.hasStatus(401)) onExpired() }
+        }
+    }
     LaunchedEffect(api) {
         attempt { api.places("", 0) }
             .onSuccess { places = it.items.take(3) }
@@ -332,40 +382,127 @@ private fun Discover(
                 if (it is PlaceDirectoryUnsupported) available = false
             }
     }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
         if (available) {
-            DiscoveryLink(R.drawable.ic_place, R.string.places, onPlaces, places.isNotEmpty())
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                DiscoveryLink(
+                    R.drawable.ic_place,
+                    R.string.places,
+                    onPlaces,
+                    Modifier.weight(1f),
+                    more =
+                        if (places.isNotEmpty() && LocalDensity.current.fontScale <= 1.2f)
+                            R.string.places_show_all
+                        else null,
+                )
+                Spacer(Modifier.width(10.dp))
+                FilledTonalButton(
+                    onClick = onMap,
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                ) {
+                    Text(stringResource(R.string.place_map_view))
+                }
+            }
             if (places.isNotEmpty()) {
-                val count = if (LocalDensity.current.fontScale >= 1.3f) 2 else 3
                 Row(
-                    Modifier.widthIn(max = 520.dp).fillMaxWidth().padding(bottom = 14.dp),
+                    Modifier.fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                        .padding(bottom = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    places.take(count).forEach { place ->
+                    places.forEach { place ->
                         PlaceTile(
                             place,
                             api,
                             visible = true,
                             onExpired = onExpired,
                             compact = true,
-                            modifier = Modifier.weight(1f),
+                            modifier =
+                                Modifier.width(
+                                    146.dp * LocalDensity.current.fontScale.coerceIn(1f, 1.4f)
+                                ),
                         ) {
                             onPlace(place)
                         }
                     }
-                    repeat((count - places.size).coerceAtLeast(0)) { Spacer(Modifier.weight(1f)) }
                 }
             }
         }
-        DiscoveryLink(R.drawable.ic_people, R.string.people_directory, onPeople)
-        DiscoveryLink(R.drawable.ic_tag, R.string.search_tags, onTags)
+        FlowRow(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            maxItemsInEachRow = if (LocalDensity.current.fontScale > 1.2f) 1 else 2,
+        ) {
+            DiscoveryButton(
+                R.drawable.ic_people,
+                R.string.people_directory,
+                Modifier.weight(1f),
+                onPeople,
+            )
+            DiscoveryButton(R.drawable.ic_tag, R.string.search_tags, Modifier.weight(1f)) {
+                onTags(TagSource.ALBUM, null)
+            }
+        }
+        if (visualPage?.visualAvailable == true && visualPage.items.isNotEmpty()) {
+            Column {
+                DiscoveryLink(
+                    R.drawable.ic_photo,
+                    R.string.discover_visual_tags,
+                    { onTags(TagSource.VISUAL, null) },
+                    more = R.string.show_all_tags,
+                )
+                Text(
+                    stringResource(R.string.visual_tag_help),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    for (item in visualPage.items.sortedByDescending { it.count }.take(5)) {
+                        AssistChip(
+                            onClick = { onTags(TagSource.VISUAL, item.label) },
+                            label = { Text(item.label.replaceFirstChar { it.titlecase() }) },
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
 @Composable
-private fun DiscoveryLink(icon: Int, title: Int, onClick: () -> Unit, showAll: Boolean = false) {
+private fun DiscoveryButton(icon: Int, title: Int, modifier: Modifier, onClick: () -> Unit) {
+    Surface(
+        onClick = onClick,
+        modifier = modifier,
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainer,
+    ) {
+        Row(
+            Modifier.heightIn(min = 60.dp).padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(icon), null, tint = MaterialTheme.colorScheme.primary)
+            Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        }
+    }
+}
+
+@Composable
+private fun DiscoveryLink(
+    icon: Int,
+    title: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    more: Int? = null,
+) {
     Row(
-        Modifier.fillMaxWidth()
+        modifier
+            .fillMaxWidth()
             .heightIn(min = 56.dp)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(vertical = 8.dp),
@@ -377,10 +514,12 @@ private fun DiscoveryLink(icon: Int, title: Int, onClick: () -> Unit, showAll: B
             stringResource(title),
             Modifier.weight(1f),
             style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
         )
-        if (showAll)
+        if (more != null)
             Text(
-                stringResource(R.string.places_show_all),
+                stringResource(more),
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
             )
     }

@@ -67,6 +67,9 @@ class FamilyComposeTest {
                         "visual-tags",
                         "places",
                         "gallery",
+                        "albums",
+                        "tags",
+                        "search",
                     )
             )
                 return
@@ -431,6 +434,7 @@ class FamilyComposeTest {
         val api = mutableStateOf<ChromantisApi?>(null)
         val appearance = mutableStateOf(Appearance.LIGHT)
         val bookmark = mutableStateOf(emptyList<PhotoSearchBookmark>())
+        val resume = mutableStateOf<AlbumResume?>(null)
         val context = instrumentation.targetContext
         fun label(id: Int) = context.getString(id)
         fun await(text: String) {
@@ -493,8 +497,8 @@ class FamilyComposeTest {
                                     client,
                                     appearance.value,
                                     { appearance.value = it },
-                                    null,
-                                    {},
+                                    resume.value,
+                                    { resume.value = it },
                                     today = { java.time.LocalDate.of(2026, 10, 5) },
                                     photoSearchBookmarks = bookmark.value,
                                     onSavePhotoSearch = { saved, remove ->
@@ -692,6 +696,10 @@ class FamilyComposeTest {
             compose.onAllNodes(tab).assertCountEquals(2)
             compose.onNode(tab and hasText(label(R.string.folders))).assertIsSelected()
             compose.onNode(tab and hasText(label(R.string.search))).assertIsDisplayed()
+            compose.onNodeWithContentDescription(label(R.string.search_hint)).performClick()
+            compose.onNode(hasSetTextAction()).assertIsFocused()
+            click(label(R.string.folders))
+            await("2023")
             openAlbumClassification()
             await(albumDisplayTitle(pending.title))
             compose
@@ -940,13 +948,24 @@ class FamilyComposeTest {
             for (year in 2023..2025) awaitImage("year-cover:$year")
             capture("folders-dark")
             click(label(R.string.search))
+            compose.onNode(hasSetTextAction()).assertIsNotFocused()
             val beach = runBlocking { client.albums("", 0, tag = "playa") }.entries.single()
             val beachPhotos = runBlocking { client.photos(beach.path, 0).entries }
             awaitImage("place-cover:${beach.path}")
             awaitImage("place-cover:${album.path}")
+            await(label(R.string.discover_visual_tags))
             capture("discover-dark")
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             capture("discover-light")
+            click("Barco")
+            await(context.getString(R.string.visual_tag_results, "barco"))
+            click(label(R.string.back))
+            await("Barco · 2")
+            compose.onNodeWithText(label(R.string.visual_tag_catalog)).assertIsSelected()
+            click(label(R.string.back))
+            click(label(R.string.place_map_view))
+            await(label(R.string.place_map_empty))
+            back()
             click(label(R.string.places))
             awaitImage("place-cover:${beach.path}")
             awaitImage("place-cover:${album.path}")

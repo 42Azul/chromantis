@@ -12,8 +12,9 @@ description: Instala Chromantis en el móvil, busca fotos y prueba una compilaci
 
 La biblioteca tiene dos pestañas: **Carpetas** y **Buscar**.
 
-- **Carpetas**: abre un año y filtra por nombre o cambia el orden. **Continuar en…** vuelve a la última página visitada. En **Tal día como hoy**, usa **Cambiar fecha** para elegir otro día.
-- **Buscar**: escribe palabras, nombres, lugares o fechas y alterna entre **Fotos** y **Álbumes**. En **Lugares → Mapa**, separa dos dedos para acercarte y arrastra para desplazarte. Toca un número para separar marcadores cercanos o usa **Elegir marcador** para buscar por nombre. **Ver todos** encuadra los lugares de la biblioteca y **Mundo** vuelve a la vista general. **Lista** incluye también lugares sin coordenadas.
+- **Carpetas**: toca la portada de un año y filtra sus álbumes por nombre o cambia el orden. **Continuar en…** vuelve a la última página visitada. Toca la fecha junto a la mantis para ver **Tal día como hoy**. Usa **Cambiar fecha** para elegir otro día.
+- **Buscar**: explora lugares, personas y etiquetas, o escribe palabras, nombres o fechas y alterna entre **Fotos** y **Álbumes**. La lupa de **Tu biblioteca** abre esta misma pantalla con el teclado listo para escribir.
+- **Buscar → Mapa**: separa dos dedos para acercarte, toca dos veces para ampliar o arrastra para desplazarte. Toca un número para separar marcadores cercanos o usa **Elegir marcador** para buscar por nombre. **Ver todos** encuadra los lugares de la biblioteca y **Mundo** vuelve a la vista general. **Lista** incluye también lugares sin coordenadas. El mapa viene con la app; la biblioteca y sus marcadores se consultan en el servidor familiar.
 - **Visor**: acerca con dos dedos o dos toques y arrastra para recorrer la imagen. A tamaño normal, desliza a los lados para cambiar de foto.
 - **Compartir** envía el original desde el visor. **Compartir selección** admite hasta 10 fotos y 32 MiB en total. En Android 10 o posterior, **Guardar original** y **Guardar selección** copian a `Pictures/Chromantis` con los mismos límites. Si se interrumpe el guardado, mantén la selección para reintentar los archivos que falten.
 - **Crear collage** combina de 2 a 4 fotos de la página actual. Requiere Android 10 o posterior y miniaturas activadas. Usa **Subir** o **Quitar** y luego **Guardar collage** o **Compartir**.
@@ -22,9 +23,22 @@ La biblioteca tiene dos pestañas: **Carpetas** y **Buscar**.
 
 1. En **Carpetas**, abre un año por su portada para ver sus álbumes. En **Más opciones del álbum → Etiquetar este álbum** puedes editar el álbum abierto. Si hay títulos repetidos, comprueba la ruta. Para revisar los pendientes, entra en **Ajustes → Clasificar álbumes**.
 2. En **Buscar**, escribe `playa 2024` o combina el lugar con una etiqueta de foto, como `barcos en malaga`. Usa **Afinar** para añadir, por ejemplo, `solo 2024`; pulsa **×** para quitar el filtro.
-3. En **Buscar → Etiquetas**, **Álbumes** reúne las etiquetas de álbum y **Manuales** las que la familia ha añadido a las fotos. **Automáticas** aparece si el servidor habilita las sugerencias de objetos y escenas, que pueden contener errores. Una búsqueda de fotos por etiqueta manual o persona permite **Guardar búsqueda** y reabrirla desde **Etiquetas** (hasta tres accesos por dispositivo, que se borran al cerrar sesión).
+3. En **Buscar → Etiquetas automáticas**, toca una sugerencia para abrir las fotos o pulsa **Ver todas** para filtrar por nombre. Estas sugerencias de objetos y escenas pueden contener errores y solo aparecen si el servidor las habilita y hay resultados.
+4. En **Buscar → Etiquetas**, **Álbumes** reúne las etiquetas de álbum y **Manuales** las que la familia ha añadido a las fotos. Una búsqueda de fotos por etiqueta manual o persona permite **Guardar búsqueda** y reabrirla desde **Etiquetas** (hasta tres accesos por dispositivo, que se borran al cerrar sesión).
 
-![Búsqueda de fotos sintéticas con la frase «barcos en malaga».](../../../../assets/screenshots/android-words-light.png)
+Estas capturas usan una biblioteca de ejemplo con imágenes sintéticas.
+
+<div class="guide-grid">
+
+![Carpetas: fecha junto a la mantis, lupa y portadas por año.](../../../../assets/screenshots/android-folders-light.png)
+
+![Buscar: acceso al mapa, lugares, personas, etiquetas y sugerencias automáticas.](../../../../assets/screenshots/android-discover-light.png)
+
+![Mapa en modo oscuro con marcadores de ejemplo y dos lugares agrupados al sur.](../../../../assets/screenshots/android-map-dark.png)
+
+![Fotos encontradas con la frase «barcos en malaga».](../../../../assets/screenshots/android-words-light.png)
+
+</div>
 
 ## Etiqueta fotos individuales
 
@@ -71,7 +85,8 @@ Compara la huella SHA-256 del certificado con la de confianza. La actualización
 Usa JDK 17 o 21, Gradle 8.13, Android SDK Platform 36 y Build Tools 36.0.0. Apunta `ANDROID_HOME` al SDK y ejecuta desde la raíz:
 
 ```bash
-gradle -p android spotlessCheck testDebugUnitTest assembleDebug lintDebug
+python3 android/tools/check_resources.py
+gradle -p android spotlessCheck testDebugUnitTest --fail-fast assembleDebug lintDebug
 adb install -r android/build/outputs/apk/debug/Chromantis-debug.apk
 ```
 

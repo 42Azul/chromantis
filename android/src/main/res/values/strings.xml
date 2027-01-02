@@ -235,11 +235,13 @@
     <string name="album_tag_catalog">Álbumes</string>
     <string name="photo_tag_catalog">Manuales</string>
     <string name="visual_tag_catalog">Automáticas</string>
+    <string name="discover_visual_tags">Etiquetas automáticas</string>
+    <string name="show_all_tags">Ver todas</string>
     <string name="manual_tag_help">Etiquetas que la familia ha añadido a las fotos.</string>
     <string name="visual_tag_help">Objetos y escenas detectados en las fotos. Puede haber errores.</string>
     <string name="visual_tag_results">Etiqueta automática: %s</string>
     <string name="tag_name_filter">Nombre de la etiqueta</string>
-    <string name="filter_tags">Filtrar etiquetas</string>
+    <string name="filter_tags">Filtrar</string>
     <string name="exact_tag_results">Etiqueta: %s</string>
     <string name="make_collage">Crear collage</string>
     <string name="collage_preview">Vista previa del collage</string>

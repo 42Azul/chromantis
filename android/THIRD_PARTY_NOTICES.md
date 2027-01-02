@@ -1,10 +1,8 @@
-# Bundled icon notices
+# Recursos incluidos en la aplicación
 
-The eight `ic_*.xml` navigation, folder and close symbols (excluding `ic_chromantis.xml`)
-are adapted from [Google Material Design Icons](https://github.com/google/material-design-icons),
-rounded 24 px variants. Copyright Google LLC. Licensed under the
-[Apache License 2.0](third_party/material-icons-LICENSE).
-They are bundled vector resources; the app downloads no icon fonts.
+## Iconos
+
+Los símbolos de navegación, carpeta y cierre se adaptaron de las variantes redondeadas de 24 px de [Google Material Design Icons](https://github.com/google/material-design-icons). Copyright Google LLC. Se distribuyen bajo la [licencia Apache 2.0](third_party/material-icons-LICENSE). Los dibujos de la mantis y el marcapáginas son originales de Chromantis. La aplicación incluye los vectores y no descarga fuentes de iconos.
 
 ## Mapa sin conexión
 

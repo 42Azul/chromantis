@@ -66,8 +66,9 @@ internal fun PlaceDirectory(
     api: ChromantisApi,
     onExpired: () -> Unit,
     onOpen: (String, Long?) -> Unit,
+    startOnMap: Boolean = false,
 ) {
-    var showMap by rememberSaveable { mutableStateOf(false) }
+    var showMap by rememberSaveable { mutableStateOf(startOnMap) }
     val screens = rememberSaveableStateHolder()
     val focus = LocalFocusManager.current
     Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(4.dp)) {

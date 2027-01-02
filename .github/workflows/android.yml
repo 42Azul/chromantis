@@ -117,7 +117,7 @@ jobs:
           screenshots = {path.name: path for path in Path(sys.argv[1]).glob("*.png")}
           required = {
               f"{screen}-{theme}.png"
-              for screen in ("owner", "guest-grid", "folders", "words", "grant", "registration", "activity", "map")
+              for screen in ("owner", "guest-grid", "folders", "words", "grant", "registration", "activity", "map", "discover", "visual-tags")
               for theme in ("light", "dark")
           }
           missing = required - screenshots.keys()

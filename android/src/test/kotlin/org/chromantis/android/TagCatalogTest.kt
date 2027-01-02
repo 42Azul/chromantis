@@ -19,4 +19,12 @@ class TagCatalogTest {
         val page = decodeTagCatalog(JSONObject("""{"items":[],"next_offset":null}"""))
         assertEquals(TagCatalogPage(emptyList(), null), page)
     }
+
+    @Test
+    fun discoveryKeepsTheExactVisualLabelAndRequiresServerSupport() {
+        val response = JSONObject("""{"items":[{"tag":"río","count":3}],"next_offset":null}""")
+        assertEquals(false, decodeTagCatalog(response).visualAvailable)
+        val enabled = decodeTagCatalog(response.put("visual_tags", true))
+        assertEquals(TagCatalogPage(listOf(CatalogTag("río", 3)), null, true), enabled)
+    }
 }
