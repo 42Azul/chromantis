@@ -25,6 +25,10 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           persist-credentials: false
+      - name: Check resources and fixture syntax before SDK setup
+        run: |
+          python3 android/tools/check_resources.py
+          python3 -m py_compile tests/android_instrumentation_fixture.py tests/android_fixture.py
       - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
         with:
           distribution: temurin
@@ -77,7 +81,7 @@ jobs:
         run: >-
           gradle -p android --no-daemon --max-workers=2
           -PunsignedRelease=true -PchromantisVersionCode=${{ github.run_number }}
-          spotlessCheck testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug assembleRelease
+          spotlessCheck testDebugUnitTest --fail-fast assembleDebug assembleDebugAndroidTest lintDebug assembleRelease
       - name: Boot emulator and test Android integration
         run: |
           test -r /dev/kvm && test -w /dev/kvm || sudo chmod 666 /dev/kvm
@@ -92,9 +96,13 @@ jobs:
           done
           test "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1
           adb shell input keyevent 82
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
           status=0
           timeout --kill-after=20s 10m gradle -p android --no-daemon --max-workers=2 \
-            connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true || status=$?
+            connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.captureScreenshots=${{ github.event_name == 'workflow_dispatch' && 'true' || 'summary' }} || status=$?
           if [[ "$status" == 124 || "$status" == 137 ]]; then
             echo "::error::Android integration tests exceeded the time limit."
           fi

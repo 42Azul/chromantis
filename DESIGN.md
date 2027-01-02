@@ -13,7 +13,7 @@ Chromantis ayuda a una familia a encontrar y clasificar fotos de su archivo. And
 
 - **Buscar** abre el descubrimiento con el teclado cerrado; el acceso directo desde la biblioteca abre la consulta lista para escribir. Mantén accesibles **Lugares**, **Personas** y **Etiquetas**. **Fotos** y **Álbumes** conservan sus posiciones por separado; **Afinar** queda junto a la consulta editable y permite quitar cada filtro.
 - **Etiquetas** separa **Álbumes**, **Manuales** y **Automáticas**. Estas últimas aparecen solo si el servidor las habilita. Muestra el origen de cada coincidencia: un vínculo al álbum puede explicar el resultado de una foto sin confirmar que la persona salga en ella.
-- **Lugares** muestra portadas, recuentos y años. Distingue las etiquetas de texto de los lugares registrados, aunque compartan nombre. **Lista** incluye lugares sin coordenadas; **Mapa** dibuja contornos locales y marcadores confirmados, con **Elegir marcador** y controles visibles como alternativa a gestos. Al quitar un vínculo, conserva la etiqueta de texto. Sin geocodificación, coordenadas inferidas ni teselas externas.
+- **Lugares** muestra portadas, recuentos y años. Distingue las etiquetas de texto de los lugares registrados, aunque compartan nombre. **Lista** incluye lugares sin coordenadas. **Mapa** encuadra los marcadores confirmados sobre cartografía local. Los números agrupan marcadores cercanos y los nombres en negrita distinguen la biblioteca de las ciudades de referencia. La pinza mantiene el punto bajo los dedos y el arrastre desplaza el mapa. Ofrece **Elegir marcador**, controles de zoom, **Ver todos** y **Mundo** como alternativas. Al quitar un vínculo, conserva la etiqueta de texto. Sin geocodificación, coordenadas inferidas ni teselas externas.
 - En las listas, coloca filtros y orden justo encima de los álbumes. Usa portadas reales y una carpeta como alternativa; conserva la ruta completa y la identidad del archivo. En la galería deja las etiquetas en una fila desplazable y los nombres bajo las miniaturas 4:3. La selección muestra el recuento, las fotos marcadas y las acciones de edición y exportación. Sitúa los collages en los resultados o la selección.
 - En el visor, ajusta la foto entera sobre fondo neutro y deja **Guardar original** y **Compartir** al alcance. Pinza o doble toque para ampliar, arrastre de un dedo para mover la foto ampliada y deslizamiento a 1× para cambiar de foto, incluso entre páginas. Soltar un dedo tras la pinza no debe avanzar. Ofrece controles de zoom, encuadre y navegación; mantén las acciones ligadas a la foto visible y devuelve a la misma posición de la cuadrícula.
 - En la revisión, muestra una carpeta cada vez, explica la evidencia y ofrece botones para aceptar, dejar pendiente o abrir el editor. Selecciona personas existentes por nombre o alias, con iniciales; el etiquetado manual no identifica rostros. Mantén **Guardar** visible sin desplazar el formulario y muestra los conflictos.
@@ -28,7 +28,7 @@ Chromantis ayuda a una familia a encontrar y clasificar fotos de su archivo. And
 
 - [ ] Dar más protagonismo y espacio a las fotos; mantener **Tu biblioteca** y los años en la serif nativa.
 - [ ] Colocar una variante original de la mantis a modo de marcapáginas junto a la fecha de la biblioteca.
-- [ ] Afinar el dibujo del mapa, el gesto de pinza y el zoom, y facilitar el acceso a **Etiquetas → Automáticas** conservando la distinción de origen.
+- [ ] Facilitar el acceso a **Etiquetas → Automáticas** conservando la distinción de origen.
 
 ## Revisión de interfaz
 

@@ -1,61 +1,37 @@
 package org.chromantis.android
 
-import android.content.res.AssetManager
+import android.graphics.Paint
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculateCentroid
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathFillType
 import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.liveRegion
-import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.min
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
 
 @Composable
 internal fun PlaceMap(
@@ -64,169 +40,237 @@ internal fun PlaceMap(
     onOpen: (RegisteredPlace) -> Unit,
 ) {
     val assets = LocalContext.current.assets
-    Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(8.dp),
-    ) {
+    Column(Modifier.fillMaxSize()) {
         LoadContent(
             onExpired = onExpired,
-            load = { loadLandOutline(assets) to api.mapPlaces().filter { it.pin != null } },
+            load = {
+                val places = api.mapPlaces().filter { it.pin != null }
+                val earth =
+                    withContext(Dispatchers.IO) {
+                        assets.open("earth.bin").use { EarthMap(it.readBytes()) }
+                    }
+                earth to places
+            },
             failureLabel = {
                 if (it.hasStatus(404)) R.string.place_map_unavailable else errorLabel(it)
             },
-        ) { (land, places) ->
-            WorldPlaceMap(land, places, onOpen)
+        ) { (earth, places) ->
+            WorldPlaceMap(earth, places, onOpen)
         }
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+private val cameraSaver =
+    listSaver<MapCamera, Float>(
+        save = { listOf(it.center.x, it.center.y, it.zoom) },
+        restore = { MapCamera(Offset(it[0], it[1]), it[2]) },
+    )
+
 @Composable
-private fun WorldPlaceMap(
-    land: Path,
+internal fun WorldPlaceMap(
+    earth: EarthMap,
     places: List<RegisteredPlace>,
     onOpen: (RegisteredPlace) -> Unit,
 ) {
-    var centerX by rememberSaveable { mutableFloatStateOf(180f) }
-    var centerY by rememberSaveable { mutableFloatStateOf(90f) }
-    var zoom by rememberSaveable { mutableFloatStateOf(1f) }
+    // Zero means "fit the collection" until the first gesture, including after a resize.
+    var requested by
+        rememberSaveable(stateSaver = cameraSaver) { mutableStateOf(MapCamera(zoom = 0f)) }
     var selectedId by rememberSaveable { mutableLongStateOf(0L) }
     var canvasSize by remember { mutableStateOf(IntSize.Zero) }
     var choices by remember { mutableStateOf<List<RegisteredPlace>?>(null) }
     val density = LocalDensity.current
-    val margin = with(density) { 16.dp.toPx() }
-    val canvasCenter = Offset(canvasSize.width / 2f, canvasSize.height / 2f)
-    val view = MapViewport(canvasCenter, margin)
-    val center = view.clamp(Offset(centerX, centerY), zoom)
-    val pinPoints =
-        remember(places) {
-            places.mapNotNull { place -> place.pin?.let { place to it.toMapPoint() } }
-        }
+    val margin = with(density) { 34.dp.toPx() }
+    val view = remember(canvasSize, margin) { MapViewport(canvasSize, margin) }
+    val points = remember(places) { places.mapNotNull { it.pin?.mapPoint() } }
+    val fitted = remember(view, points) { view.fit(points) }
     val selected = places.firstOrNull { it.id == selectedId }
     val palette = MaterialTheme.colorScheme
-    val mapDescription = stringResource(R.string.place_map_description)
+    val description = stringResource(R.string.place_map_description)
 
-    fun moveMap(pivot: Offset, pan: Offset, factor: Float) {
-        val nextZoom = (zoom * factor).coerceIn(1f, maxMapZoom)
-        val nextCenter =
-            view.clamp(
-                center + (pivot - canvasCenter) / view.scale(zoom) -
-                    (pivot + pan - canvasCenter) / view.scale(nextZoom),
-                nextZoom,
-            )
-        zoom = nextZoom
-        centerX = nextCenter.x
-        centerY = nextCenter.y
+    fun current(): MapCamera =
+        if (requested.zoom == 0f) fitted else view.bounded(requested.center, requested.zoom)
+
+    fun move(pivot: Offset, pan: Offset, factor: Float) {
+        // Read state on every event: a pinch can send several updates between frames.
+        requested = view.move(current(), pivot, pan, factor)
     }
 
-    val transform by rememberUpdatedState<(Offset, Offset, Float) -> Unit>(::moveMap)
+    val camera = current()
+    val markers = view.markers(places, camera, margin, selectedId)
+    val level = stringResource(R.string.place_map_level, camera.zoom)
+    val transform by rememberUpdatedState<(Offset, Offset, Float) -> Unit>(::move)
     val tap by
         rememberUpdatedState<(Offset) -> Unit> { position ->
-            val hits =
-                pinPoints
-                    .filter { (_, point) ->
-                        val marker = view.screenPoint(point, center, zoom) - Offset(0f, margin / 2f)
-                        (marker - position).getDistance() <= margin * 1.5f
+            val target =
+                markers
+                    .minByOrNull { (it.tip - Offset(0f, margin * .32f) - position).getDistance() }
+                    ?.takeIf {
+                        (it.tip - Offset(0f, margin * .32f) - position).getDistance() <=
+                            margin * .75f
                     }
-                    .map { it.first }
-            when (hits.size) {
-                0 -> selectedId = 0L
-                1 -> selectedId = hits.single().id
-                else -> choices = hits
+            when {
+                target == null -> selectedId = 0
+                target.places.size == 1 -> selectedId = target.places.single().id
+                else -> {
+                    val members = target.places.mapNotNull { it.pin?.mapPoint() }
+                    val close = view.fit(members, maxMapZoom)
+                    if (members.distinct().size > 1 && close.zoom > camera.zoom * 1.1f) {
+                        selectedId = 0
+                        requested = close
+                    } else choices = target.places
+                }
             }
         }
 
-    Canvas(
-        Modifier.fillMaxWidth()
-            .height(242.dp)
-            .clip(MaterialTheme.shapes.medium)
-            .background(palette.surface)
-            .onSizeChanged { canvasSize = it }
-            .semantics { contentDescription = mapDescription }
-            .pointerInput(Unit) {
-                detectTransformGestures { pivot, pan, scale, _ -> transform(pivot, pan, scale) }
-            }
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = { tap(it) },
-                    onDoubleTap = { transform(it, Offset.Zero, 2f) },
-                )
-            }
-    ) {
-        val mapScale = view.scale(zoom)
-        val translation = view.screenPoint(Offset.Zero, center, zoom)
-        withTransform({
-            translate(translation.x, translation.y)
-            scale(mapScale, mapScale, pivot = Offset.Zero)
-        }) {
-            drawPath(land, lerp(palette.primaryContainer, palette.primary, 0.18f))
-            drawPath(land, palette.outline, style = Stroke(0.7.dp.toPx() / mapScale))
-        }
-        pinPoints.forEach { (place, point) ->
-            if (place.id != selectedId)
-                drawMapPin(view.screenPoint(point, center, zoom), false, palette)
-        }
-        selected?.pin?.let {
-            drawMapPin(view.screenPoint(it.toMapPoint(), center, zoom), true, palette)
-        }
-    }
-
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        TextButton(
-            onClick = { moveMap(canvasCenter, Offset.Zero, 2f) },
-            enabled = zoom < maxMapZoom,
+    @Composable
+    fun MapSurface(modifier: Modifier) {
+        Canvas(
+            modifier
+                .clip(MaterialTheme.shapes.large)
+                .onSizeChanged { canvasSize = it }
+                .semantics {
+                    contentDescription = description
+                    stateDescription = level
+                }
+                .pointerInput(Unit) {
+                    var previousTap = Offset.Zero
+                    var previousTime = 0L
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        var transformed = false
+                        do {
+                            val event = awaitPointerEvent()
+                            val change = event.changes.first()
+                            if (
+                                event.changes.size > 1 ||
+                                    (change.position - down.position).getDistance() >
+                                        viewConfiguration.touchSlop
+                            )
+                                transformed = true
+                            if (transformed) {
+                                previousTime = 0L
+                                val pivot = event.calculateCentroid(useCurrent = false)
+                                if (pivot != Offset.Unspecified) {
+                                    transform(pivot, event.calculatePan(), event.calculateZoom())
+                                }
+                            } else if (
+                                !change.pressed &&
+                                    change.uptimeMillis - down.uptimeMillis <
+                                        viewConfiguration.longPressTimeoutMillis
+                            ) {
+                                if (
+                                    previousTime != 0L &&
+                                        change.uptimeMillis - previousTime in
+                                            viewConfiguration
+                                                .doubleTapMinTimeMillis..viewConfiguration
+                                                    .doubleTapTimeoutMillis &&
+                                        (change.position - previousTap).getDistance() < 48.dp.toPx()
+                                ) {
+                                    transform(change.position, Offset.Zero, 2f)
+                                    previousTime = 0L
+                                } else {
+                                    previousTap = change.position
+                                    previousTime = change.uptimeMillis
+                                    tap(change.position)
+                                }
+                            }
+                            event.changes.forEach { it.consume() }
+                        } while (event.changes.any { it.pressed })
+                    }
+                }
         ) {
-            Text(stringResource(R.string.place_map_zoom_in))
-        }
-        TextButton(onClick = { moveMap(canvasCenter, Offset.Zero, 0.5f) }, enabled = zoom > 1f) {
-            Text(stringResource(R.string.place_map_zoom_out))
-        }
-        TextButton(
-            enabled = zoom > 1f,
-            onClick = {
-                zoom = 1f
-                centerX = 180f
-                centerY = 90f
-            },
-        ) {
-            Text(stringResource(R.string.place_map_reset))
-        }
-    }
-
-    if (places.isNotEmpty()) {
-        TextButton(onClick = { choices = places }) {
-            Text(stringResource(R.string.place_choose_marker))
-        }
-    }
-    if (selected == null) {
-        Text(
-            stringResource(
-                if (places.isEmpty()) R.string.place_map_empty else R.string.place_map_help
-            ),
-            color = palette.onSurfaceVariant,
-        )
-    } else {
-        Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
-            Text(selected.name, style = MaterialTheme.typography.titleMedium)
-            Text(
-                pluralStringResource(
-                    R.plurals.album_count,
-                    selected.albumCount,
-                    selected.albumCount,
-                )
+            if (canvasSize == IntSize.Zero) return@Canvas
+            earth.draw(this, view, camera, palette, markers, selectedId)
+            for (marker in markers) drawMapPin(
+                marker,
+                marker.places.any { it.id == selectedId },
+                palette,
             )
         }
-        if (selected.albumCount > 0) {
-            Button(onClick = { onOpen(selected) }) {
-                Text(stringResource(R.string.place_map_view_albums))
+    }
+
+    @Composable
+    fun Controls(modifier: Modifier) {
+        Column(modifier.verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
+                TextButton(
+                    onClick = { move(view.midpoint, Offset.Zero, 2f) },
+                    enabled = camera.zoom < maxMapZoom,
+                ) {
+                    Text(stringResource(R.string.place_map_zoom_in))
+                }
+                TextButton(
+                    onClick = { move(view.midpoint, Offset.Zero, .5f) },
+                    enabled = camera.zoom > 1f,
+                ) {
+                    Text(stringResource(R.string.place_map_zoom_out))
+                }
+                if (places.isNotEmpty()) {
+                    TextButton(onClick = { requested = MapCamera(zoom = 0f) }) {
+                        Text(stringResource(R.string.place_map_fit))
+                    }
+                }
+                TextButton(enabled = camera.zoom > 1f, onClick = { requested = MapCamera() }) {
+                    Text(stringResource(R.string.place_map_reset))
+                }
+            }
+            if (places.isNotEmpty()) {
+                OutlinedButton(onClick = { choices = places }, modifier = Modifier.fillMaxWidth()) {
+                    LibraryIcon(R.drawable.ic_place)
+                    Spacer(Modifier.width(6.dp))
+                    Text(stringResource(R.string.place_choose_marker))
+                }
+            }
+            if (selected == null) {
+                Text(
+                    stringResource(
+                        if (places.isEmpty()) R.string.place_map_empty else R.string.place_map_help
+                    ),
+                    modifier = Modifier.padding(vertical = 6.dp),
+                    color = palette.onSurfaceVariant,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            } else {
+                Column(Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite }) {
+                    Text(selected.name, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        pluralStringResource(
+                            R.plurals.album_count,
+                            selected.albumCount,
+                            selected.albumCount,
+                        )
+                    )
+                }
+                if (selected.albumCount > 0) {
+                    Button(onClick = { onOpen(selected) }) {
+                        Text(stringResource(R.string.place_map_view_albums))
+                    }
+                }
+            }
+            Text(
+                stringResource(R.string.place_map_credit),
+                style = MaterialTheme.typography.bodySmall,
+                color = palette.onSurfaceVariant,
+            )
+        }
+    }
+
+    // Only the controls scroll. A drag on the map always belongs to the map.
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        if (maxWidth > 520.dp && maxHeight < 360.dp) {
+            Row(Modifier.fillMaxSize(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                MapSurface(Modifier.weight(1f).fillMaxHeight())
+                Controls(Modifier.width(216.dp))
+            }
+        } else {
+            val panelHeight = minOf(232.dp, maxHeight * .48f)
+            Column(Modifier.fillMaxSize()) {
+                MapSurface(Modifier.fillMaxWidth().weight(1f))
+                Controls(Modifier.fillMaxWidth().heightIn(max = panelHeight))
             }
         }
     }
-    Text(
-        stringResource(R.string.place_map_credit),
-        style = MaterialTheme.typography.bodySmall,
-        color = palette.onSurfaceVariant,
-    )
 
     choices?.let { options ->
         RegisteredPlacePicker(
@@ -237,10 +281,7 @@ private fun WorldPlaceMap(
             onSelect = { place ->
                 selectedId = place.id
                 place.pin?.let { pin ->
-                    if (options === places) zoom = maxOf(zoom, 4f)
-                    val target = view.clamp(pin.toMapPoint(), zoom)
-                    centerX = target.x
-                    centerY = target.y
+                    requested = view.bounded(pin.mapPoint(), maxOf(current().zoom, 128f))
                 }
                 choices = null
             },
@@ -248,78 +289,39 @@ private fun WorldPlaceMap(
     }
 }
 
-private const val maxMapZoom = 64f
-
-private class MapViewport(private val midpoint: Offset, private val margin: Float) {
-    private val radius =
-        Offset((midpoint.x - margin).coerceAtLeast(1f), (midpoint.y - margin).coerceAtLeast(1f))
-    private val fitScale = min(radius.x / 180f, radius.y / 90f)
-
-    fun scale(zoom: Float) = fitScale * zoom
-
-    fun screenPoint(point: Offset, center: Offset, zoom: Float) =
-        midpoint + (point - center) * scale(zoom)
-
-    fun clamp(point: Offset, zoom: Float): Offset {
-        val xInset = (radius.x / scale(zoom)).coerceAtMost(180f)
-        val yInset = (radius.y / scale(zoom)).coerceAtMost(90f)
-        return Offset(
-            point.x.coerceIn(xInset, 360f - xInset),
-            point.y.coerceIn(yInset, 180f - yInset),
+private fun DrawScope.drawMapPin(marker: MapMarker, selected: Boolean, palette: ColorScheme) {
+    val count = marker.places.size
+    val radius = (if (count > 1) 15.dp else if (selected) 12.dp else 9.dp).toPx()
+    val head = marker.tip - Offset(0f, if (count > 1) 10.dp.toPx() else radius * 1.4f)
+    val fill = if (selected) palette.tertiary else palette.primary
+    val detail = if (selected) palette.onTertiary else palette.onPrimary
+    if (count == 1) {
+        val tip =
+            Path().apply {
+                moveTo(head.x - radius * .85f, head.y + radius * .5f)
+                lineTo(head.x + radius * .85f, head.y + radius * .5f)
+                lineTo(marker.tip.x, marker.tip.y + 2.dp.toPx())
+                close()
+            }
+        drawPath(tip, fill)
+    }
+    drawCircle(detail, radius + 1.5.dp.toPx(), head)
+    drawCircle(fill, radius, head)
+    if (count == 1) {
+        drawCircle(detail, radius * .35f, head)
+    } else {
+        val text =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = detail.toArgb()
+                textSize = 13.dp.toPx()
+                textAlign = Paint.Align.CENTER
+                isFakeBoldText = true
+            }
+        drawContext.canvas.nativeCanvas.drawText(
+            if (count > 99) "99+" else count.toString(),
+            head.x,
+            head.y - (text.ascent() + text.descent()) / 2f,
+            text,
         )
     }
 }
-
-private fun PlacePin.toMapPoint() = Offset(longitude.toFloat() + 180f, 90f - latitude.toFloat())
-
-private fun DrawScope.drawMapPin(tip: Offset, selected: Boolean, palette: ColorScheme) {
-    val radius = (if (selected) 10.dp else 8.dp).toPx()
-    if (tip.x !in -radius..(size.width + radius) || tip.y !in 0f..(size.height + radius * 2)) return
-    val head = tip - Offset(0f, radius * 1.25f)
-    val marker =
-        Path().apply {
-            moveTo(tip.x, tip.y)
-            cubicTo(tip.x - radius, head.y, tip.x - radius, head.y, head.x - radius, head.y)
-            arcTo(
-                Rect(head - Offset(radius, radius), Size(radius * 2, radius * 2)),
-                180f,
-                180f,
-                false,
-            )
-            cubicTo(tip.x + radius, head.y, tip.x + radius, head.y, tip.x, tip.y)
-            close()
-        }
-    val fill = if (selected) palette.tertiaryContainer else palette.primary
-    val detail = if (selected) palette.onTertiaryContainer else palette.onPrimary
-    drawPath(marker, fill)
-    drawPath(marker, detail, style = Stroke(1.5.dp.toPx()))
-    drawCircle(detail, radius * 0.28f, head)
-}
-
-private suspend fun loadLandOutline(assets: AssetManager): Path =
-    withContext(Dispatchers.IO) {
-        val features =
-            assets.open("ne_110m_land.geojson").bufferedReader().use {
-                JSONObject(it.readText()).getJSONArray("features")
-            }
-        Path().apply {
-            fillType = PathFillType.EvenOdd
-            for (index in 0 until features.length()) {
-                val rings =
-                    features
-                        .getJSONObject(index)
-                        .getJSONObject("geometry")
-                        .getJSONArray("coordinates")
-                for (ringIndex in 0 until rings.length()) {
-                    val ring = rings.getJSONArray(ringIndex)
-                    for (vertex in 0 until ring.length()) {
-                        val position = ring.getJSONArray(vertex)
-                        val point =
-                            PlacePin(position.getDouble(1), position.getDouble(0)).toMapPoint()
-                        if (vertex == 0) moveTo(point.x, point.y) else lineTo(point.x, point.y)
-                    }
-                    close()
-                }
-            }
-        }
-    }

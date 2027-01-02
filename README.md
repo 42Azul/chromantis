@@ -56,11 +56,14 @@ Para comprobar la búsqueda de fotos y el catálogo de etiquetas con datos sint�
 **Android.** Usa JDK 17 o 21, Gradle 8.13 y Android SDK Platform 36 con Build Tools 36.0.0. Define `ANDROID_HOME`. El segundo comando necesita un emulador o dispositivo de pruebas conectado.
 
 ```bash
-gradle -p android spotlessCheck testDebugUnitTest assembleDebug assembleDebugAndroidTest lintDebug
+python3 android/tools/check_resources.py
+gradle -p android spotlessCheck testDebugUnitTest --fail-fast assembleDebug assembleDebugAndroidTest lintDebug
 gradle -p android connectedDebugAndroidTest
 ```
 
 La [verificación en GitHub](.github/workflows/android.yml) comprueba el APK de distribución firmado en `main`. El [flujo de publicación](.github/workflows/android-release.yml) solo publica si el commit verificado sigue siendo el último de `main`. Para ejecutar la verificación manualmente usa `gh workflow run android.yml --ref main`; para reintentar la publicación, `gh workflow run android-release.yml --ref main`.
+
+El mapa se incluye en el APK. Para regenerarlo desde los datos públicos de Natural Earth, instala `numpy` y `shapely==2.1.2` en un entorno local y ejecuta `python android/tools/build_map.py data/natural-earth`. El script comprueba cada descarga y no necesita acceso a la biblioteca.
 
 <a name="android-ci-signing"></a>
 

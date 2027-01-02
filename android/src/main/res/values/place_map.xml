@@ -3,15 +3,17 @@
     <string name="place_list_view">Lista</string>
     <string name="place_map_view">Mapa</string>
     <string name="place_map_description">Mapa de lugares registrados. Usa Elegir marcador para explorar sin gestos.</string>
-    <string name="place_map_help">Toca un marcador para ver sus álbumes. Los lugares sin coordenadas se consultan en la lista.</string>
+    <string name="place_map_help">Toca un marcador para ver sus álbumes o un número para separar lugares. Amplía con dos dedos.</string>
+    <string name="place_map_level">Zoom %1$.1f×</string>
+    <string name="place_map_fit">Ver todos</string>
     <string name="place_map_empty">Aún no hay lugares con coordenadas. Los lugares de texto siguen disponibles en la lista.</string>
     <string name="place_map_unavailable">Este servidor aún no ofrece el mapa de lugares.</string>
     <string name="place_map_zoom_in">Acercar</string>
     <string name="place_map_zoom_out">Alejar</string>
-    <string name="place_map_reset">Ver el mundo</string>
+    <string name="place_map_reset">Mundo</string>
     <string name="place_map_view_albums">Ver álbumes vinculados</string>
     <string name="place_choose_marker">Elegir marcador</string>
-    <string name="place_map_credit">Contornos: Natural Earth · dominio público</string>
+    <string name="place_map_credit">Mapa sin conexión · Natural Earth</string>
     <string name="place_without_pin">Sin marcador</string>
 
     <string name="owner_places">Administrar lugares</string>

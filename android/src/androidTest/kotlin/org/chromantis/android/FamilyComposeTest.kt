@@ -50,8 +50,28 @@ class FamilyComposeTest {
     @get:Rule val compose = createComposeRule()
 
     private fun capture(name: String, node: SemanticsNodeInteraction = compose.onRoot()) {
+        val mode = InstrumentationRegistry.getArguments().getString("captureScreenshots")
+        if (mode == "summary") {
+            if (
+                name.substringBeforeLast('-') !in
+                    setOf(
+                        "owner",
+                        "guest-grid",
+                        "folders",
+                        "words",
+                        "grant",
+                        "registration",
+                        "activity",
+                        "map",
+                        "discover",
+                        "visual-tags",
+                        "places",
+                        "gallery",
+                    )
+            )
+                return
+        } else if (mode != "true") return
         Log.i("ChromantisFixture", "Capture $name")
-        if (InstrumentationRegistry.getArguments().getString("captureScreenshots") != "true") return
         if (Build.VERSION.SDK_INT < 29) return
         val values =
             ContentValues().apply {
@@ -82,6 +102,62 @@ class FamilyComposeTest {
             resolver.delete(uri, null, null)
             throw error
         }
+    }
+
+    @Test
+    fun mapKeepsPinchAndPanOnTheCanvas() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val earth = context.assets.open("earth.bin").use { EarthMap(it.readBytes()) }
+        val dark = mutableStateOf(false)
+        val places =
+            listOf(
+                RegisteredPlace(1, "Lisboa", PlacePin(38.72, -9.14), 3),
+                RegisteredPlace(2, "Madrid", PlacePin(40.42, -3.70), 5),
+                RegisteredPlace(3, "Barcelona", PlacePin(41.38, 2.17), 2),
+                RegisteredPlace(4, "Málaga", PlacePin(36.72, -4.42), 4),
+                RegisteredPlace(5, "Torre del Mar", PlacePin(36.74, -4.09), 1),
+                RegisteredPlace(6, "Bilbao", PlacePin(43.26, -2.94), 2),
+            )
+        compose.setContent {
+            MaterialTheme(colorScheme = if (dark.value) darkPalette else lightPalette) {
+                Surface(Modifier.fillMaxSize()) {
+                    Column(Modifier.padding(16.dp)) {
+                        androidx.compose.material3.Text(
+                            context.getString(R.string.places),
+                            style = MaterialTheme.typography.headlineMedium,
+                        )
+                        WorldPlaceMap(earth, places) {}
+                    }
+                }
+            }
+        }
+        val map =
+            compose.onNodeWithContentDescription(context.getString(R.string.place_map_description))
+        fun zoom() = map.fetchSemanticsNode().config[SemanticsProperties.StateDescription]
+        map.assertIsDisplayed()
+        val initial = zoom()
+        capture("map-light")
+        compose.runOnIdle { dark.value = true }
+        capture("map-dark")
+        map.performTouchInput {
+            val distance = width * .09f
+            down(0, center - Offset(distance, 0f))
+            down(1, center + Offset(distance, 0f))
+            repeat(8) { i ->
+                val delta = Offset(distance * (1f + (i + 1) / 8f), 0f)
+                updatePointerTo(0, center - delta)
+                updatePointerTo(1, center + delta)
+                move()
+            }
+            up(0)
+            up(1)
+        }
+        val afterPinch = zoom()
+        check(initial != afterPinch)
+        map.performTouchInput { swipeUp() }
+        assertEquals(afterPinch, zoom())
+        compose.onNodeWithText(context.getString(R.string.place_map_fit)).performClick()
+        assertEquals(initial, zoom())
     }
 
     @Test
@@ -890,7 +966,7 @@ class FamilyComposeTest {
             }
             click(label(R.string.place_map_view))
             await(label(R.string.place_choose_marker))
-            capture("map-dark")
+            capture("map-picker-dark")
             click(label(R.string.place_choose_marker))
             await("Islote de prueba")
             click("Islote de prueba")
@@ -898,7 +974,7 @@ class FamilyComposeTest {
             compose.runOnIdle { appearance.value = Appearance.LIGHT }
             val viewAlbums = compose.onNodeWithText(label(R.string.place_map_view_albums))
             viewAlbums.performScrollTo()
-            capture("map-light")
+            capture("map-picker-light")
             viewAlbums.performClick()
             await(albumDisplayTitle(album.title))
             runBlocking { mapOwner.setAlbumPlace(client, album.path, originalPlace.id) }

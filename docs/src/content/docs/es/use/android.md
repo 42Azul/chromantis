@@ -13,7 +13,7 @@ description: Instala Chromantis en el móvil, busca fotos y prueba una compilaci
 La biblioteca tiene dos pestañas: **Carpetas** y **Buscar**.
 
 - **Carpetas**: abre un año y filtra por nombre o cambia el orden. **Continuar en…** vuelve a la última página visitada. En **Tal día como hoy**, usa **Cambiar fecha** para elegir otro día.
-- **Buscar**: escribe palabras, nombres, lugares o fechas y alterna entre **Fotos** y **Álbumes**. En **Lugares**, el **Mapa** solo muestra marcadores confirmados; **Lista** incluye también lugares sin coordenadas.
+- **Buscar**: escribe palabras, nombres, lugares o fechas y alterna entre **Fotos** y **Álbumes**. En **Lugares → Mapa**, separa dos dedos para acercarte y arrastra para desplazarte. Toca un número para separar marcadores cercanos o usa **Elegir marcador** para buscar por nombre. **Ver todos** encuadra los lugares de la biblioteca y **Mundo** vuelve a la vista general. **Lista** incluye también lugares sin coordenadas.
 - **Visor**: acerca con dos dedos o dos toques y arrastra para recorrer la imagen. A tamaño normal, desliza a los lados para cambiar de foto.
 - **Compartir** envía el original desde el visor. **Compartir selección** admite hasta 10 fotos y 32 MiB en total. En Android 10 o posterior, **Guardar original** y **Guardar selección** copian a `Pictures/Chromantis` con los mismos límites. Si se interrumpe el guardado, mantén la selección para reintentar los archivos que falten.
 - **Crear collage** combina de 2 a 4 fotos de la página actual. Requiere Android 10 o posterior y miniaturas activadas. Usa **Subir** o **Quitar** y luego **Guardar collage** o **Compartir**.
@@ -93,7 +93,7 @@ PYTHONPATH=src python tests/android_instrumentation_fixture.py \
 
 En otra terminal, ejecuta `gradle -p android connectedDebugAndroidTest`. Reinicia el servidor de prueba entre ejecuciones para renovar el código. Ctrl+C elimina el recurso temporal. Sin ese recurso solo se ejecutan las pruebas de Keystore.
 
-Para exportar capturas sintéticas localmente en un emulador API 29+, añade `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` a Gradle. Se guardan en `Download/chromantis-compose/`. Tras pasar las pruebas de integración en la [verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml), descarga el artefacto `chromantis-compose-screenshots` en un plazo de tres días. Usa únicamente capturas sintéticas; no publiques capturas privadas.
+Para exportar capturas sintéticas localmente en un emulador API 29+, añade `-Pandroid.testInstrumentationRunnerArguments.captureScreenshots=true` a Gradle. Se guardan en `Download/chromantis-compose/`. La [verificación de Android](https://github.com/42Azul/chromantis/actions/workflows/android.yml) guarda las pantallas principales en cada cambio y el recorrido completo en ejecuciones manuales. Descarga el artefacto `chromantis-compose-screenshots` en un plazo de tres días. Usa únicamente capturas sintéticas; no publiques capturas privadas.
 
 ## Firma un APK para distribuirlo en privado
 
